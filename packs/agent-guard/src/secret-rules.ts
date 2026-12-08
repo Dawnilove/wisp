@@ -8,7 +8,8 @@ const SAFE_SUFFIX = /\.(example|sample|template|dist|pub)$/i
 const READ_VERB = /(^|[\s;|&(])(cat|type|gc|get-content|head|tail|less|more|bat|select-string|grep|rg|base64|xxd|od|strings)(\.exe)?(?=[\s]|$)/i
 
 export function secretPath(path: string): string | null {
-  const name = path.split(/[\\/]/).pop() ?? ''
+  const raw = path.split(/[\\/]/).pop() ?? ''
+  const name = raw.split(':')[0].replace(/[. ]+$/, '')
   if (name === '' || SAFE_SUFFIX.test(name)) return null
   return SECRET_NAME.test(name) ? name : null
 }

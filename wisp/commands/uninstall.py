@@ -24,8 +24,11 @@ def run(argv: list[str]) -> int:
         print(f"  - {display_path(path)} (WISP 관리 구간만 지움)")
     for path in sync.recorded_vaults():
         print(f"  - {display_path(path)} (볼트: WISP 관리 구간만 지움)")
-    for path in packs.all_installed_folders():
+    pack_folders, pack_errors = packs.all_installed_folders()
+    for path in pack_folders:
         print(f"  - {display_path(path)} (설치된 팩)")
+    for error in pack_errors:
+        print(f"  - (설치된 팩 확인 실패: {error})")
     write, skipped = orca_profile_targets()
     for path in write:
         print(f"  - {path} (Orca 프로필: wisp 훅 항목만, 백업 없음)")

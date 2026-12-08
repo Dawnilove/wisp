@@ -1,24 +1,19 @@
 """승인 적용: 검증 → 적용 → 커밋 → 큐 삭제 → sync."""
 
 import json
-import re
-import unicodedata
 from pathlib import Path
 
 from wisp.core import privacy
 from wisp.core.atomic import is_link
 from wisp.core.paths import pending_dir, profile_dir
 from wisp.core.profile_repo import GitError, run_git
+from wisp.core.proposal import OPS, check_body
 from wisp.core.region import has_marker
 from wisp.core.rules import RULE_FILE_RE, RULE_ID_RE, parse_rule, rules_dir
 from wisp.core.sync import sync_all
 
 APPROVAL_SUBJECT = "wisp approve "
-MAX_TEXT_CHARS = 4000  # 규칙은 3개 에이전트의 매 턴 컨텍스트에 실린다.
 MAX_QUEUED_BYTES = 64 * 1024
-_OPS = ("append", "replace", "remove")
-# 방향 제어 문자는 확인 화면의 글 순서를 바꿔 보이게 한다.
-_BIDI = re.compile(f"[{chr(0x202A)}-{chr(0x202E)}{chr(0x2066)}-{chr(0x2069)}]")
 
 
 class ApprovalError(ValueError):
@@ -41,18 +36,13 @@ def _target_path(target: object) -> Path:
 
 
 def _rule_text(text: object) -> str:
-    if not isinstance(text, str) or not text.strip():
-        raise ApprovalError("payload.text가 비었다.")
-    if len(text) > MAX_TEXT_CHARS:
-        raise ApprovalError(f"payload.text가 {MAX_TEXT_CHARS}자를 넘는다.")
-    if has_marker(text):
+    try:
+        body = check_body(text, detailed=True)
+    except ValueError as error:
+        raise ApprovalError(f"payload.{error}") from None
+    if has_marker(body):
         raise ApprovalError("payload.text에 관리 구간 마커 문자열이 있다.")
-    text = text.replace("\r\n", "\n")
-    if any(unicodedata.category(char) == "Cc" and char not in "\n\t" for char in text):
-        raise ApprovalError("payload.text에 제어 문자가 있다.")
-    if _BIDI.search(text):
-        raise ApprovalError("payload.text에 방향 제어 문자가 있다.")
-    return text.strip("\n")
+    return body
 
 
 def _plan_change(proposal_id: str, proposal: object) -> tuple[str, Path, bytes | None]:
@@ -63,7 +53,7 @@ def _plan_change(proposal_id: str, proposal: object) -> tuple[str, Path, bytes |
     if not isinstance(payload, dict):
         raise ApprovalError("payload가 없다.")
     op = payload.get("op")
-    if op not in _OPS or proposal.get("kind") != op:
+    if op not in OPS or proposal.get("kind") != op:
         raise ApprovalError("kind와 payload.op는 같고 append · replace · remove 중 하나여야 한다.")
     path = _target_path(payload.get("target"))
     if op == "remove":

@@ -41,6 +41,18 @@ cd wisp
 
 Orca를 쓰면 `--orca` 또는 `--orca-vault <경로>`를 더한다.
 
+### 에이전트에게 설치를 맡길 때
+
+아래 명령은 **PowerShell에서 실행한다** (Git Bash에서는 `cmd /c`와 `.\install.cmd`가 경로 변환 때문에 동작하지 않는다).
+
+1. 지우거나 옮기지 않을 폴더에 clone한다 (임시 폴더 금지).
+2. PowerShell에서 입력을 주지 않고 한 번 실행한다: `cmd /c ".\install.cmd < NUL"`. 바꿀 파일 목록만 보이고 취소(종료 코드 1)되며 아무것도 바뀌지 않는다. 종료 코드 1과 `취소했다` 줄이 보이지 않으면 멈추고 사용자에게 알린다.
+3. 그 목록을 사용자에게 보여 주고 동의를 받는다. 동의 없이 다음 단계로 가지 않는다.
+4. PowerShell에서 `.\install.cmd --yes`로 설치한다. 2단계에서 다른 옵션(`--orca`, `--with` 등)을 썼으면 같은 옵션을 쓴다.
+5. 새 터미널에서 `wisp doctor`를 실행한다 (같은 터미널에서는 사용자 PATH가 아직 반영되지 않으므로 PowerShell은 `& "$env:USERPROFILE\.wisp\bin\wisp.cmd" doctor`, cmd는 `"%USERPROFILE%\.wisp\bin\wisp.cmd" doctor`를 실행한다).
+
+- `--yes`로 설치하면 수집은 꺼진 채로 남는다. 켜려면 사용자가 직접 `wisp privacy consent`를 실행한다 (비대화형 터미널에서는 90초 `wisp 수집 동의` 확인 창이 뜨며, 거부는 `wisp privacy consent --no`로 기록한다).
+
 ## 확인
 
 새 터미널에서 실행한다.
@@ -140,6 +152,7 @@ wisp uninstall
 - `py` 실행기가 없고 `%LOCALAPPDATA%` · `%USERPROFILE%`로 줄여도 ASCII가 아닌 Python 경로에서는 `wisp.cmd` shim을 만들지 않는다.
 - 만료 신호 정리 중에는 새 신호 1건이 기록되지 않을 수 있다.
 - 팩 내려받기의 전송량 · 임시 디스크에는 상한이 없다 (크기 검사는 받은 뒤 한다).
+- 선택 플러그인의 `secret-guard`는 `Grep`의 `path`가 비밀 파일일 때만 막는다. 폴더 전체 검색이나 `glob`으로 비밀 파일을 고르는 검색은 막지 못한다.
 
 ## 라이선스
 

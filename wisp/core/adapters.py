@@ -105,17 +105,6 @@ def skill_desired(folder: Path, agent: str) -> list[tuple[Path, bytes]] | None:
     ]
 
 
-def plan_skill(folder: Path, agent: str) -> list[tuple[Path, bytes]] | None:
-    """바뀔 (파일, 새 바이트). 같은 이름의 wisp 것이 아닌 폴더가 있으면 None (건드리지 않는다)."""
-    desired = skill_desired(folder, agent)
-    if desired is None:
-        return None
-    return [
-        (target, data) for target, data in desired
-        if not target.is_file() or target.read_bytes() != data
-    ]
-
-
 _RULES_MARK = b"# wisp-rules"
 
 

@@ -21,7 +21,7 @@ from unittest import mock
 from tests.home import human_yes, isolate_home
 from wisp.commands import doctor as doctor_command
 from wisp.commands import init, uninstall
-from wisp.core import adapters, doctor, install, profile_repo, settings_edit, state
+from wisp.core import adapters, atomic, doctor, install, profile_repo, settings_edit, state
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALL_CMD = ROOT / "install.cmd"
@@ -194,14 +194,14 @@ class UninstallFixTest(TempHome):
         self.assertEqual(code, 0, output)
         self.assertEqual(settings.read_bytes().count(b"wisp-hook.py"), 2, "옛 command가 남으면 안 된다")
         self.assertEqual(settings.read_bytes().count(b"C:/new/python.exe"), 2)
-        self.assertEqual(settings_edit.backup_file(settings).read_bytes(), original)
+        self.assertEqual(atomic.backup_path(settings).read_bytes(), original)
         self.assertTrue(install.read_runtime()["path_added"])
 
     def test_readonly_backup_keeps_shim_and_path(self):
         settings = self.write(".claude/settings.json", b'{"model": "x"}')
         code, output = self.call(init, "--yes")
         self.assertEqual(code, 0, output)
-        bak = settings_edit.backup_file(settings)
+        bak = atomic.backup_path(settings)
         self.assertTrue(bak.exists())
         os.chmod(bak, stat.S_IREAD)
         self.addCleanup(lambda: bak.exists() and os.chmod(bak, stat.S_IWRITE | stat.S_IREAD))
@@ -841,6 +841,19 @@ class SafeDefaultsTest(unittest.TestCase):
             files += [p for p in (ROOT / folder).rglob("*") if p.is_file() and p.suffix != ".pyc"]
         hits = {str(p) for p in files if self.BANNED.search(p.read_text(encoding="utf-8", errors="replace"))}
         self.assertEqual(hits, set())
+
+
+class FailureWarningTest(TempHome):
+    def test_init_failure_still_prints_backup_warning(self):
+        (self.home / ".claude").mkdir()
+        code, output = self.call(init, "--yes")
+        self.assertEqual(code, 0, output)
+        skill = self.home / ".claude" / "skills" / "evolve" / "SKILL.md"
+        skill.write_text(skill.read_text(encoding="utf-8") + "\n사용자 메모\n", encoding="utf-8")
+        with mock.patch.object(install, "_write_extra_files", side_effect=OSError("쓰기 실패")):
+            code, output = self.call(init, "--yes")
+        self.assertEqual(code, 1, output)
+        self.assertIn("사본을 남겼다:", output)
 
 
 if __name__ == "__main__":

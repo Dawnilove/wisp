@@ -26,5 +26,7 @@ def run(argv: list[str]) -> int:
         print(line)
     for line in doctor.notice_lines():
         print(line)
+    for line in doctor.orca_profile_notices():
+        print(line)
     print_other_hooks()
     return 1 if problems else 0

@@ -71,7 +71,7 @@ def init_profile(agents: list[str]) -> None:
     settings = root / "profile.json"
     if not settings.exists():
         data = {"language": "ko", "agents": list(agents)}
-        settings.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        write_atomic(settings, _encode_profile(data), backup=False)
     if not (root / ".git").is_dir():
         _git("init", "-q")
     for key, value in _LOCAL_CONFIG.items():

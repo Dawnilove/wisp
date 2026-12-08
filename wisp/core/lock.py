@@ -19,7 +19,7 @@ class Busy(RuntimeError):
 
     def __init__(self) -> None:
         super().__init__(
-            "다른 wisp 명령(approve · reject · edit · rollback · later)이 진행 중이다. "
+            "다른 wisp 명령(approve · reject · edit · rollback · later · packs)이 진행 중이다. "
             "그 명령이 끝난 뒤 다시 실행한다.")
 
 

@@ -34,6 +34,13 @@ test('비밀 파일 경로와 읽기 명령을 알아본다', () => {
   assert.equal(secretPath('C:\\Users\\me\\.claude\\.credentials.json'), '.credentials.json')
   assert.equal(secretPath('/home/me/.ssh/id_ed25519'), 'id_ed25519')
   assert.equal(secretPath('/proj/server.pem'), 'server.pem')
+  assert.equal(secretPath('C:\\proj\\.env.'), '.env')
+  assert.equal(secretPath('C:\\proj\\.env '), '.env')
+  assert.equal(secretPath('C:\\proj\\.env::$DATA'), '.env')
+  assert.equal(secretPath('C:\\proj\\server.pem::$DATA'), 'server.pem')
+  assert.equal(secretPath('C:\\.env'), '.env')
+  assert.equal(secretPath('C:\\'), null)
+  assert.equal(secretPath('C:'), null)
   assert.equal(secretPath('/proj/.env.example'), null)
   assert.equal(secretPath('/proj/id_ed25519.pub'), null)
   assert.equal(secretPath('/proj/environment.ts'), null)
@@ -66,6 +73,7 @@ test('훅: 깨뜨리는 명령과 비밀 파일 읽기는 한국어 사유로 �
 
   for (const [tool, input] of [
     ['Read', { file_path: 'C:\\proj\\.env' }],
+    ['Grep', { path: 'C:\\proj\\.env', pattern: 'KEY' }],
     ['Bash', { command: 'cat .env' }],
   ] as const) {
     const d = await worker.hooks.fire('agent.tool.before', before(tool, input))
@@ -78,6 +86,8 @@ test('훅: 깨뜨리는 명령과 비밀 파일 읽기는 한국어 사유로 �
     ['Bash', { command: 'ls -la' }],
     ['Bash', { command: 'rm -rf build' }],
     ['Read', { file_path: 'C:\\proj\\.env.example' }],
+    ['Grep', { path: 'C:\\proj\\.env.example', pattern: 'KEY' }],
+    ['Grep', { path: 'C:\\proj\\src', pattern: 'KEY' }],
     ['Edit', { file_path: 'a.ts' }],
     ['Bash', {}],
   ] as const) {
@@ -105,6 +115,7 @@ test('설정: 가드마다 끌 수 있고, 다른 가드는 계속 막는다', a
   const secretOff = await mountWorker(main, { host: mockHost({ settings: { secretGuard: false } }) })
   await tick()
   assert.equal((await secretOff.hooks.fire('agent.tool.before', env)).kind, 'continue')
+  assert.equal((await secretOff.hooks.fire('agent.tool.before', before('Grep', { path: 'C:\\proj\\.env' }))).kind, 'continue')
   assert.equal((await secretOff.hooks.fire('agent.tool.before', before('Bash', { command: 'cat .env' }))).kind, 'continue')
   assert.equal((await secretOff.hooks.fire('agent.tool.before', sed)).kind, 'deny')
   await secretOff.deactivate()

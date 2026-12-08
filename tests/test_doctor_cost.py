@@ -63,7 +63,22 @@ class DoctorProblemTest(Installed):
 
     def test_profile_json_broken(self):
         (self.home / ".wisp/profile/profile.json").write_text("{oops", encoding="utf-8")
-        self.assert_problem("profile.json이 깨졌다", "wisp init")
+        output = self.assert_problem("profile.json이 깨졌다", "checkout HEAD -- profile.json")
+        self.assertIn("diff HEAD -- profile.json", output)
+        self.assertNotIn("고치는 명령: wisp init", output)
+
+    def test_profile_json_invalid_value_guides_key_fix_not_checkout(self):
+        (self.home / ".wisp/profile/profile.json").write_text(
+            '{"language": "en", "agents": ["claude", "gemini"]}\n', encoding="utf-8"
+        )
+        output = self.assert_problem("profile.json 형식이 틀렸다", "오류가 가리키는 키를 고친다")
+        self.assertNotIn("checkout HEAD", output)
+
+    def test_init_profile_uses_write_atomic(self):
+        (self.home / ".wisp/profile/profile.json").unlink()
+        with mock.patch.object(profile_repo, "write_atomic", wraps=profile_repo.write_atomic) as atomic:
+            profile_repo.init_profile(["claude"])
+        self.assertGreaterEqual(atomic.call_count, 1)
 
     def test_salt_missing(self):
         (self.tmp / "local/wisp/state.json").write_text("{}", encoding="utf-8")

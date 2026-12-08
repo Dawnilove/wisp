@@ -286,14 +286,9 @@ def plan_install(path: Path, agent: str, rows: list[Row | tuple[str, str]]) -> b
         raise SettingsError(f"{path}: {error}") from None
 
 
-def backup_file(path: Path) -> Path:
-    """`atomic.write_atomic`이 만드는 백업 경로."""
-    return backup_path(path)
-
-
 def _made_by_wisp(path: Path) -> bool:
     """`{}`만 남은 파일을 지워도 되는가. 사용자의 원본이 그 모양이었으면 남긴다."""
-    backup = backup_file(path)
+    backup = backup_path(path)
     return not path.is_symlink() and not (backup.exists() and backup.read_bytes() == _CREATED)
 
 

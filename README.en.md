@@ -41,6 +41,18 @@ Toggle optional features with `--with` / `--without`, e.g. `.\install.cmd --with
 
 For Orca, add `--orca` or `--orca-vault <path>`.
 
+### Installing through an agent
+
+Run the commands below in **PowerShell** (they do not work in Git Bash because Git Bash rewrites `/c` and `.\install.cmd`).
+
+1. Clone into a folder you will not move or delete (do not use a temporary folder).
+2. In PowerShell, run it once with no input: `cmd /c ".\install.cmd < NUL"`. It prints the planned changes, cancels (exit code 1), and changes nothing. If you do not see exit code 1 and the `취소했다` line, stop and tell the user.
+3. Show that list to the user and get confirmation. Do not continue without it.
+4. In PowerShell, install with `.\install.cmd --yes`. Pass the same extra options (`--orca`, `--with`, etc.) if used in step 2.
+5. Open a new terminal and run `wisp doctor` (in the same terminal, the updated user PATH is not loaded yet, so run `& "$env:USERPROFILE\.wisp\bin\wisp.cmd" doctor` in PowerShell or `"%USERPROFILE%\.wisp\bin\wisp.cmd" doctor` in cmd).
+
+- Installing with `--yes` leaves signal collection off. To turn it on, the user runs `wisp privacy consent` (in a non-interactive terminal this opens a 90-second `wisp 수집 동의` confirmation window; to record refusal, run `wisp privacy consent --no`).
+
 ## Check
 
 In a new terminal:
@@ -140,6 +152,7 @@ wisp uninstall
 - Without the `py` launcher, wisp refuses to create `wisp.cmd` if the Python path is still non-ASCII after replacing `%LOCALAPPDATA%` / `%USERPROFILE%`.
 - While expired signals are being pruned, a single concurrent new signal may be dropped.
 - Pack downloads have no transfer or temporary disk cap (the 5 MB / 500-file check runs after download).
+- In the optional plugins, `secret-guard` blocks `Grep` only when `path` points to a secret file, not folder-wide searches or searches selecting a secret file with `glob`.
 
 ## License
 

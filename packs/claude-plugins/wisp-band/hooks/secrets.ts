@@ -14,6 +14,10 @@ export const register: Register = on => {
     const hit = secretPath(String((e as any).file_path ?? ''))
     return hit === null ? next(e) : secretDeny(hit)
   })
+  on('tool.call', { tool: 'Grep' }, ($, e, next) => {
+    const hit = secretPath(String((e as any).path ?? ''))
+    return hit === null ? next(e) : secretDeny(hit)
+  })
   const shell = (e: any, next: any) => {
     const hit = secretInCommand(String(e.command ?? ''))
     return hit === null ? next(e) : secretDeny(hit)

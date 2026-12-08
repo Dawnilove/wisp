@@ -162,6 +162,7 @@ def run(argv: list[str]) -> int:
     if problem:
         print(f"설치를 시작하지 않는다: {problem}", file=sys.stderr)
         return 1
+    warnings: list[str] = []
     try:
         if args.orca_vault is not None:
             profile_repo.check_vault_dir(args.orca_vault)  # 미리보기 · 승인 전에 거부한다
@@ -173,8 +174,8 @@ def run(argv: list[str]) -> int:
         if not confirm(args.yes):
             print("취소했다. 바꾼 것이 없다.")
             return 1
-        changed, warnings = install.install(
-            agents, args.orca, args.orca_vault, args.with_extras, args.without_extras
+        changed, _ = install.install(
+            agents, args.orca, args.orca_vault, args.with_extras, args.without_extras, warnings=warnings
         )
         for path in changed:
             print(f"썼다: {path}")
@@ -184,6 +185,8 @@ def run(argv: list[str]) -> int:
             print("안내: 볼트 안의 Claude도 이 양식을 받게 하려면 볼트 `CLAUDE.md`에 `@AGENTS.md` 한 줄을 직접 넣는다 (wisp는 그 파일을 쓰지 않는다).")
             print("안내: 백업 `.AGENTS.md.wisp-bak`이 볼트 안에 생긴다. 볼트가 git · 동기화 폴더면 `.*.wisp-bak`을 무시 목록에 넣는다.")
     except (OSError, ValueError, RuntimeError) as error:
+        for warning in warnings:
+            print(f"경고: {warning}")
         print(f"설치 실패: {error}", file=sys.stderr)
         print("원인을 고친 뒤 `wisp init`을 다시 실행한다 (다시 실행해도 결과는 같다).", file=sys.stderr)
         return 1

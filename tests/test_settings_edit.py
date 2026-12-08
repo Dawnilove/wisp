@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from wisp.core import settings_edit as se
-from wisp.core.atomic import write_atomic
+from wisp.core.atomic import backup_path, write_atomic
 
 CMD = "py -3 wisp-hook.py --dummy"
 USER = '{"type": "command", "command": "korean-reply-guard"}'
@@ -171,7 +171,7 @@ class FileTest(unittest.TestCase):
         self.path.write_bytes(original)
         for event in ("Stop", "UserPromptSubmit"):
             install_hook(self.path, event)
-        self.assertEqual(se.backup_file(self.path).read_bytes(), original)
+        self.assertEqual(backup_path(self.path).read_bytes(), original)
 
     def test_crlf_bom_roundtrip_and_backup(self):
         original = b"\xef\xbb\xbf" + SETTINGS.replace("\n", "\r\n").encode("utf-8")

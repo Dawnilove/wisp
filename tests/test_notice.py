@@ -30,26 +30,26 @@ class NotifiedTest(QueueHome):
         notified.write_last("claude", NOW)
         data = json.loads(paths.notified_file("claude").read_text(encoding="utf-8"))
         self.assertEqual(data, {"v": 1, "last": "2026-12-04T08:00:00Z", "ids": []})
-        self.assertEqual(notified.read_last("claude"), NOW)
+        self.assertEqual(notified.read("claude").last, NOW)
         self.assertEqual(list(paths.notified_file("claude").parent.glob("*.tmp")), [])
 
     def test_agents_have_separate_files(self):
         notified.write_last("claude", NOW)
-        self.assertIsNone(notified.read_last("codex"))
+        self.assertIsNone(notified.read("codex").last)
         notified.write_last("codex", NOW + timedelta(hours=1))
-        self.assertEqual(notified.read_last("claude"), NOW)
-        self.assertEqual(notified.read_last("codex"), NOW + timedelta(hours=1))
+        self.assertEqual(notified.read("claude").last, NOW)
+        self.assertEqual(notified.read("codex").last, NOW + timedelta(hours=1))
 
     def test_unreadable_is_none(self):
-        self.assertIsNone(notified.read_last("claude"), "파일 없음")
+        self.assertIsNone(notified.read("claude").last, "파일 없음")
         for raw in ("{깨짐", "[1]", '{"v": 2, "last": "2026-12-04T08:00:00Z"}', '{"v": 1, "last": "어제"}',
                     '{"v": 1}', b"\xff\xfe", '{"v": 1, "last": "2026-12-04T08:00:00Z", "x": "' + "a" * 5000 + '"}'):
             with self.subTest(raw=raw[:30]):
                 self.put("claude", raw)
-                self.assertIsNone(notified.read_last("claude"))
+                self.assertIsNone(notified.read("claude").last)
         self.put("claude", '{"v": 1, "last": "2026-12-04T08:00:00Z"}')
         with mock.patch.object(Path, "read_text", side_effect=PermissionError("잠김")):
-            self.assertIsNone(notified.read_last("claude"))
+            self.assertIsNone(notified.read("claude").last)
 
     def test_link_is_not_read_or_written(self):
         target = self.put("codex", '{"v": 1, "last": "2026-12-04T08:00:00Z"}')
@@ -58,14 +58,14 @@ class NotifiedTest(QueueHome):
             os.symlink(target, link)
         except OSError:
             self.skipTest("이 환경에서는 링크를 만들 수 없다")
-        self.assertIsNone(notified.read_last("claude"))
+        self.assertIsNone(notified.read("claude").last)
         with self.assertRaises(OSError):
             notified.write_last("claude", NOW)
         self.assertIn("2026-12-04T08:00:00Z", target.read_text(encoding="utf-8"), "링크 대상을 덮어쓰지 않는다")
 
     def test_unknown_agent_is_value_error(self):
         with self.assertRaises(ValueError):
-            notified.read_last("gemini")
+            notified.read("gemini")
         with self.assertRaises(ValueError):
             notified.write_last("gemini", NOW)
         with self.assertRaises(ValueError):
@@ -108,7 +108,7 @@ class NoticeLineTest(QueueHome):
         self.assertIsNone(notice.notice_line("claude", NOW + timedelta(hours=1)))
         pending.snooze(second, 1, NOW)  # 미룸으로 0건 → 알림 없음 · 파일 유지
         self.assertIsNone(notice.notice_line("claude", NOW + timedelta(hours=2)))
-        self.assertEqual(notified.read_last("claude"), NOW)
+        self.assertEqual(notified.read("claude").last, NOW)
 
     def test_broken_notified_notifies_once(self):
         self.queue(now=NOW)
@@ -130,7 +130,7 @@ class NoticeLineTest(QueueHome):
             with self.subTest(ahead=ahead):
                 notified.write_last("claude", NOW + ahead)
                 self.assertEqual(notice.notice_line("claude", NOW), TEXT_1, "now보다 미래인 last는 무효다")
-                self.assertEqual(notified.read_last("claude"), NOW)
+                self.assertEqual(notified.read("claude").last, NOW)
 
     def test_same_second_entry_is_not_missed_and_old_one_not_repeated(self):
         first = self.queue(now=NOW)
@@ -150,8 +150,7 @@ class NoticeLineTest(QueueHome):
         self.assertEqual(notice.notice_line("claude", NOW + timedelta(minutes=3)), "[wisp] 규칙 제안 2건 대기. 확인: wisp pending")
 
     def test_no_pending_does_not_read_notified(self):
-        with mock.patch.object(notified, "read", side_effect=AssertionError("읽지 않는다")), \
-                mock.patch.object(notified, "read_last", side_effect=AssertionError("읽지 않는다")):
+        with mock.patch.object(notified, "read", side_effect=AssertionError("읽지 않는다")):
             self.assertIsNone(notice.notice_line("claude", NOW))
 
     def test_write_permission_error_does_not_sleep(self):
@@ -173,7 +172,7 @@ class NoticeLineTest(QueueHome):
         with mock.patch.object(notified, "read", return_value=notified.Seen(None, None)):  # 두 프로세스가 같은 상태를 본다
             lines = [notice.notice_line("claude", NOW), notice.notice_line("claude", NOW)]
         self.assertEqual(lines, [TEXT_1, TEXT_1])
-        self.assertEqual(notified.read_last("claude"), NOW)
+        self.assertEqual(notified.read("claude").last, NOW)
         self.assertIsNone(notice.notice_line("claude", NOW))
 
 

@@ -24,9 +24,9 @@ const secretDeny = (name: string) =>
 
 /** 거부할 이유(한국어 사유 전체). 막을 것이 없거나 그 가드가 꺼져 있으면 null. 입출력이 없다. */
 export function denyReason(tool: string, input: unknown, flags: Flags = DEFAULT_FLAGS): string | null {
-  if (tool === 'Read') {
+  if (tool === 'Read' || tool === 'Grep') {
     if (!flags.secretGuard) return null
-    const hit = secretPath(field(input, 'file_path'))
+    const hit = secretPath(field(input, tool === 'Read' ? 'file_path' : 'path'))
     return hit === null ? null : secretDeny(hit)
   }
   if (!SHELLS.has(tool)) return null

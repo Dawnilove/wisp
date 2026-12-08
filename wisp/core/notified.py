@@ -42,11 +42,6 @@ def read(agent: str) -> Seen:
     return Seen(pending.parse_time(data.get("last")), ids)
 
 
-def read_last(agent: str) -> datetime | None:
-    """마지막 알림 시각(UTC)만."""
-    return read(agent).last
-
-
 def write_last(agent: str, now: datetime, ids=()) -> None:
     """`last`와 알린 id를 쓴다. 실패는 OSError. 링크 파일은 쓰지 않는다.
 

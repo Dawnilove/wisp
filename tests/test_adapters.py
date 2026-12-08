@@ -162,6 +162,25 @@ class ReinitTest(AgentHome):
         with self.assertRaisesRegex(ValueError, "removed_agents"):
             profile_repo.read_profile()
 
+    def test_init_does_not_revive_removed_agent(self):
+        self.ok(init)
+        data = profile_repo.read_profile()
+        data["agents"].remove("codex")
+        data["removed_agents"] = ["codex"]
+        (profile_repo.profile_dir() / "profile.json").write_text(
+            json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        profile_repo.run_git("add", "-f", "--", "profile.json")
+        profile_repo.run_git("commit", "-q", "-m", "remove codex", "--", "profile.json")
+        (self.home / ".codex" / "hooks.json").unlink()
+        shutil.rmtree(self.home / ".agents" / "skills" / "evolve")
+
+        self.assertEqual(install.planned_agents(), (["claude", "antigravity"], []))
+        output = self.ok(init)
+        self.assertNotIn("agents에 추가: codex", output)
+        self.assertFalse((self.home / ".codex" / "hooks.json").exists())
+        self.assertFalse((self.home / ".agents" / "skills" / "evolve").exists())
+
 
 ORCA_SETTINGS = b'{\n  "env": {\n    "KEEP": "1"\n  },\n  "model": "m"\n}\n'
 
@@ -416,10 +435,33 @@ class OrcaProfileTest(AgentHome):
         self.assertIn(f"{a}: 훅 설치됨", output)
         self.assertIn(f"{b}: 훅 없음", output)
         self.assertIn(f"{c}: 훅 읽지 못함", output)
-        self.assertEqual(sum("Orca 프로필" in problem for problem, _ in doctor.check()), 1)
+        self.assertEqual(sum("Orca 프로필" in problem for problem, _ in doctor.check()), 0)
+        self.assertIn("Orca 세션을 새로 시작한다", output)
+        self.assertNotIn("wisp uninstall", output)
         self.assertNoSecretOpen(list(seen))  # 아래 비교가 여는 파일은 세지 않는다
         self.assertEqual([(p.read_bytes(), p.stat().st_mtime_ns) for p in files], before)
         self.assertEqual(list(self.profiles.rglob("*wisp-*")), [])
+
+    def test_doctor_profile_without_hook_after_init_is_notice_not_problem(self):
+        self.ok(init)
+        b = self.profile("b")
+        code, output = self.call(doctor_command)
+        self.assertEqual(code, 0, output)
+        self.assertIn("문제 없음", output)
+        self.assertIn(f"안내: 아직 wisp 훅이 없는 Orca 프로필이 있다: {b}", output)
+        self.assertIn("Orca 세션을 새로 시작한다", output)
+        self.assertNotIn("wisp uninstall", output)
+
+    def test_doctor_profile_with_leftover_hook_after_uninstall_is_problem(self):
+        self.ok(init)
+        a = self.profile("a", hooked=True)
+        # `~/.claude/settings.json`에서 훅이 빠진 뒤(제거 후) Orca 프로필에만 남은 상태
+        (self.home / ".claude" / "settings.json").write_bytes(ORCA_SETTINGS)
+        code, output = self.call(doctor_command)
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"문제: Orca 프로필에 wisp 훅이 남아 있다: {a}", output)
+        self.assertIn("wisp uninstall을 다시 실행한다", output)
+        self.assertNotIn("Orca 세션을 새로 시작한다", output)
 
     def test_doctor_broken_or_outside_gives_no_problem(self):  # 시험 10
         self.ok(init)

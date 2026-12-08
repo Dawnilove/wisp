@@ -125,16 +125,7 @@ def plan() -> SyncPlan:
         for agent in profile["agents"]
     ]
     vaults = _plan_vaults(profile)
-    # 볼트 목표 바이트도 포함해 변경분 필터 전에 충돌을 검사한다.
-    target = vault_file(profile)
-    vault_desired: list[tuple[Path, bytes]] = []
-    if target and str(target) in vaults.record and target.parent.is_dir():
-        try:
-            _, _, vnew = _desired(target, lambda old: apply_region(old, render_vault()))
-            vault_desired.append((target, vnew))
-        except (OSError, RegionError):
-            pass
-    dedupe_plans([(path, new) for path, _, new in agent_desired] + vault_desired + vaults.plans)
+    dedupe_plans([(path, new) for path, _, new in agent_desired] + vaults.plans)
     changed_agents = [(path, new) for path, old, new in agent_desired if new != old]
     return vaults._replace(plans=dedupe_plans(changed_agents + vaults.plans))
 

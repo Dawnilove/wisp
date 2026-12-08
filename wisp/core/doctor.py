@@ -224,8 +224,17 @@ def _profile() -> list[tuple[str, str]]:
         read_profile()
     except FileNotFoundError:
         return [("profile.json이 없다", "wisp init")]
+    except json.JSONDecodeError as error:
+        folder = profile_dir()
+        return [(
+            f"profile.json이 깨졌다: {error}",
+            f'먼저 `git -C "{folder}" diff HEAD -- profile.json`으로 확인한 뒤 `git -C "{folder}" checkout HEAD -- profile.json`',
+        )]
     except (OSError, ValueError, RecursionError) as error:
-        return [(f"profile.json이 깨졌다: {error}", "wisp init")]
+        return [(
+            f"profile.json 형식이 틀렸다: {error}",
+            f"{profile_dir() / 'profile.json'}에서 오류가 가리키는 키를 고친다",
+        )]
     return []
 
 
@@ -262,14 +271,28 @@ def _unknown_extras() -> list[tuple[str, str]]:
 
 
 def _orca_profiles() -> list[tuple[str, str]]:
-    """Orca 프로필의 훅 상태가 `~/.claude`와 다르면 문제 1행. 읽지 못한 프로필은 건너뛴다."""
-    base = _claude_file_state(settings_file("claude"))
-    differs = [p for p in orca_profile_settings() if _claude_file_state(p) not in (base, "읽지 못함")]
-    if not differs:
+    """`~/.claude`에서 제거했는데 Orca 프로필에 wisp 훅이 남아 있으면 문제 1행. 읽지 못한 프로필은 건너뛴다."""
+    if _claude_file_state(settings_file("claude")) != "없음":
         return []
-    files = ", ".join(str(p) for p in differs)
-    return [(f"Orca 프로필의 wisp 훅 상태가 ~/.claude와 다르다: {files}",
-             "Orca 세션을 새로 시작한다. 그래도 남으면 wisp uninstall을 다시 실행한다")]
+    leftover = [p for p in orca_profile_settings() if _claude_file_state(p) == "설치됨"]
+    if not leftover:
+        return []
+    files = ", ".join(str(p) for p in leftover)
+    return [(f"Orca 프로필에 wisp 훅이 남아 있다: {files}", "wisp uninstall을 다시 실행한다")]
+
+
+def orca_profile_notices() -> list[str]:
+    """`~/.claude`에는 설치됐지만 아직 훅이 없는 Orca 프로필(새 세션 전 정상 상태) 안내."""
+    if _claude_file_state(settings_file("claude")) != "설치됨":
+        return []
+    pending = [p for p in orca_profile_settings() if _claude_file_state(p) == "없음"]
+    if not pending:
+        return []
+    files = ", ".join(str(p) for p in pending)
+    return [
+        f"안내: 아직 wisp 훅이 없는 Orca 프로필이 있다: {files}",
+        "      Orca 세션을 새로 시작한다.",
+    ]
 
 
 def _vault_path() -> Path | None:

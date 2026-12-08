@@ -36,12 +36,15 @@ def _install(name: str, assume_yes: bool) -> int:
     if not confirm(assume_yes):
         print("취소했다. 바꾼 것이 없다.")
         return 1
-    installed, warnings = packs.install(pack)
-    for folder in installed:
-        print(f"설치: {folder}")
-    for warning in warnings:
-        print(f"경고: {warning}")
-    if not installed and not any("이미 최신이라 건너뛰었다" in w for w in warnings):
+    warnings: list[str] = []
+    try:
+        result = packs.install(pack, warnings)
+        for folder in result.installed:
+            print(f"설치: {folder}")
+    finally:
+        for warning in warnings:
+            print(f"경고: {warning}")
+    if not result.installed and not result.up_to_date:
         return 1
     return 0
 
@@ -57,11 +60,13 @@ def _remove(name: str, assume_yes: bool) -> int:
         print("취소했다. 바꾼 것이 없다.")
         return 1
     warnings: list[str] = []
-    removed = packs.remove(name, warnings)
-    for folder in removed:
-        print(f"지움: {folder}")
-    for warning in warnings:
-        print(f"경고: {warning}")
+    try:
+        removed = packs.remove(name, warnings)
+        for folder in removed:
+            print(f"지움: {folder}")
+    finally:
+        for warning in warnings:
+            print(f"경고: {warning}")
     return 0 if removed else 1
 
 

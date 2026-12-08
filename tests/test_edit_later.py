@@ -248,7 +248,7 @@ class SubmissionTest(Home):
         self.assertFalse(path.exists())
         path = self.submission({"proposals": [], "used": [self.RULE, "../x", 1, None, self.RULE + "\n"]})
         self.assertEqual(proposal.read_submission(path), ([], [self.RULE]))
-        self.assertEqual(proposal.read_inbox(self.submission({"proposals": []})), [])
+        self.assertEqual(proposal.read_submission(self.submission({"proposals": []}))[0], [])
         path = self.submission({"proposals": [], "used": ["x", *[self.RULE] * 250]})
         self.assertEqual(len(proposal.read_submission(path)[1]), 200)
 

@@ -11,6 +11,7 @@ import stat
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 from wisp.core import adapters, lock, paths, profile_repo
 from wisp.core.atomic import dedupe_paths, is_link
@@ -26,6 +27,12 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 
 class PackError(ValueError):
     """매니페스트 · 출처가 규칙에 맞지 않거나 내려받지 못했다."""
+
+
+class InstallResult(NamedTuple):
+    installed: list[Path]
+    warnings: list[str]
+    up_to_date: list[Path]
 
 
 def manifest_path() -> Path:
@@ -152,6 +159,29 @@ def _remove_tree(folder: Path) -> None:
     shutil.rmtree(folder, onerror=_writable_and_retry)
 
 
+def _unlink_writable(path: Path) -> None:
+    try:
+        os.unlink(path)
+    except OSError:
+        os.chmod(path, stat.S_IWRITE)
+        os.unlink(path)
+
+
+def _remove_pristine_tree(folder: Path) -> None:
+    """표식(`.wisp-pack.json`)을 마지막에 지운다. 중간에 실패해도 재실행이 잔여 폴더를 찾을 수 있다."""
+    mark = folder / MARK
+    for entry in sorted(folder.iterdir()):
+        if entry == mark:
+            continue
+        if entry.is_dir() and not is_link(entry):
+            _remove_tree(entry)
+        else:
+            _unlink_writable(entry)
+    if os.path.lexists(mark):
+        _unlink_writable(mark)
+    folder.rmdir()
+
+
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -224,7 +254,8 @@ def _backup_folder(folder: Path, label: str) -> Path:
 def _dispose_pack_folder(folder: Path, label: str, warnings: list[str]) -> None:
     """설치한 그대로이면 삭제하고, 아니면 `~/.wisp/backup/packs/`로 통째 이동한다."""
     if _is_pristine(folder):
-        _remove_tree(folder)
+        staging = _rename_into(folder, folder.parent, f".{folder.name}.wisp-rm")
+        _remove_pristine_tree(staging)
         return
     dest = _backup_folder(folder, label)
     warnings.append(f"{folder}: 사용자가 추가 · 수정했거나 판정할 수 없는 파일이 있어 백업으로 옮겼다: {dest}")
@@ -343,20 +374,23 @@ def _replace_folder(
             shutil.rmtree(new, ignore_errors=True)
 
 
-def install(pack: dict) -> tuple[list[Path], list[str]]:
-    """(설치한 폴더, 경고). 실패는 PackError · OSError · lock.Busy."""
+def install(pack: dict, warnings: list[str] | None = None) -> InstallResult:
+    """(설치한 폴더, 경고, 이미 최신이라 건너뛴 폴더). 실패는 PackError · OSError · lock.Busy."""
     installed: list[Path] = []
-    warnings: list[str] = []
+    up_to_date: list[Path] = []
+    notes = warnings if warnings is not None else []
     with _pack_lock():
         usable = []
         for target in targets(pack):
-            _recover_interrupted(target, warnings)
+            _recover_interrupted(target, notes)
             if state(pack, target) == "비-wisp 폴더":
-                warnings.append(f"{target}: wisp 것이 아닌 같은 이름의 폴더가 있어 건너뛰었다")
+                notes.append(f"{target}: wisp 것이 아닌 같은 이름의 폴더가 있어 건너뛰었다")
             else:
                 usable.append(target)
         if not usable:
-            return installed, warnings or [f"{pack['name']}: 설치할 에이전트가 profile에 없다"]
+            if not notes:
+                notes.append(f"{pack['name']}: 설치할 에이전트가 profile에 없다")
+            return InstallResult(installed, notes, up_to_date)
         temp = Path(tempfile.mkdtemp(prefix="wisp-pack-"))
         try:
             if pack["source"] == "local":
@@ -371,66 +405,66 @@ def install(pack: dict) -> tuple[list[Path], list[str]]:
                 mark = _read_mark(target) if _is_pack(target) else {}
                 if (_is_pristine(target) and mark.get("name") == pack["name"]
                         and mark.get("commit") == pack.get("commit") and mark.get("files") == new_hashes):
-                    warnings.append(f"{target}: 이미 최신이라 건너뛰었다")
+                    notes.append(f"{target}: 이미 최신이라 건너뛰었다")
+                    up_to_date.append(target)
                     continue
-                _replace_folder(pack, source, files, new_hashes, target, warnings)
+                _replace_folder(pack, source, files, new_hashes, target, notes)
                 installed.append(target)
         finally:
             try:
                 _remove_tree(temp)
             except OSError as error:
-                warnings.append(f"{temp}: 임시 폴더를 지우지 못했다: {error}")
-    return installed, warnings
+                notes.append(f"{temp}: 임시 폴더를 지우지 못했다: {error}")
+    return InstallResult(installed, notes, up_to_date)
 
 
 # --- 제거 -------------------------------------------------------------------------
 
 
 def installed_folders(name: str) -> list[Path]:
-    """`name` 팩의 표시 파일이 있는 폴더. 매니페스트에서 빠진 팩도 찾는다."""
+    """`name` 팩의 표시 파일이 있는 폴더(중단된 삭제 잔여 폴더 포함). 매니페스트에서 빠진 팩도 찾는다."""
     if not _NAME.fullmatch(name):  # 명령 인자다. `..`로 스킬 폴더 밖을 가리키지 못하게 한다.
         return []
-    folders = [root / name for root in _skill_roots()]
+    prefix = f".{name}.wisp-rm-"
+    folders: list[Path] = []
+    for root in _skill_roots():
+        folders.append(root / name)
+        if root.is_dir():
+            folders += [f for f in sorted(root.iterdir()) if f.name.startswith(prefix)]
     return dedupe_paths([f for f in folders if _is_pack(f) and _read_mark(f).get("name") == name])
 
 
-def all_installed_folders() -> list[Path]:
-    """모든 에이전트 스킬 폴더에서 `.wisp-pack.json`이 있는 폴더 (실제 경로 중복 제거)."""
+def all_installed_folders() -> tuple[list[Path], list[str]]:
+    """모든 에이전트 스킬 폴더에서 `.wisp-pack.json`이 있는 폴더와 읽기 오류 (실제 경로 중복 제거)."""
     found: list[Path] = []
+    errors: list[str] = []
     for root in _skill_roots():
-        if root.is_dir():
-            found += [f for f in sorted(root.iterdir()) if _is_pack(f)]
-    return dedupe_paths(found)
+        try:
+            if root.is_dir():
+                found += [f for f in sorted(root.iterdir()) if _is_pack(f)]
+        except OSError as error:
+            errors.append(f"{root}: {error}")
+    return dedupe_paths(found), errors
 
 
 def remove(name: str, warnings: list[str] | None = None) -> list[Path]:
     folders = installed_folders(name)
     if not folders:
         return []
-    notes: list[str] = []
+    notes = warnings if warnings is not None else []
     removed: list[Path] = []
     with _pack_lock():
         for folder in installed_folders(name):
             _dispose_pack_folder(folder, folder.name, notes)
             removed.append(folder)
-    if warnings is not None:
-        warnings += notes
     return removed
 
 
 def remove_all(warnings: list[str] | None = None) -> list[Path]:
     """`uninstall`용. 표시 파일이 있는 폴더 전부. 1개가 실패해도 나머지를 처리하고 끝에 올린다."""
-    candidates: list[Path] = []
-    errors: list[str] = []
-    for root in _skill_roots():
-        try:
-            if root.is_dir():
-                candidates += [f for f in sorted(root.iterdir()) if _is_pack(f)]
-        except OSError as error:
-            errors.append(f"{root}: {error}")
-    candidates = dedupe_paths(candidates)
+    candidates, errors = all_installed_folders()
     removed: list[Path] = []
-    notes: list[str] = []
+    notes = warnings if warnings is not None else []
     if candidates:
         with _pack_lock():
             for folder in candidates:
@@ -439,8 +473,6 @@ def remove_all(warnings: list[str] | None = None) -> list[Path]:
                     removed.append(folder)
                 except OSError as error:
                     errors.append(f"{folder}: {error}")
-    if warnings is not None:
-        warnings += notes
     if errors:
         raise PackError("팩을 지우지 못했다: " + " / ".join(errors))
     return removed

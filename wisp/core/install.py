@@ -8,7 +8,7 @@ from pathlib import Path
 
 from wisp.core import adapters, agent_defs, lock, packs, profile_repo, settings_edit, state, sync
 from wisp.core.adapters import repo_root
-from wisp.core.atomic import check_writable, dedupe_plans, is_link, keep_copy, write_atomic
+from wisp.core.atomic import backup_path, check_writable, dedupe_paths, dedupe_plans, is_link, keep_copy, write_atomic
 from wisp.core.paths import (
     AGENTS, PROFILE_SETTINGS_MAX_BYTES, agent_global_file, file_backup_dir, is_safe_profile_settings,
     orca_profile_targets, profile_dir, runtime_file, wisp_dir,
@@ -37,8 +37,10 @@ def planned_agents() -> tuple[list[str], list[str]]:
     detected = detect_agents()
     if not (profile_dir() / "profile.json").exists():
         return detected, []
-    current = profile_repo.read_profile()["agents"]
-    added = [a for a in detected if a not in current]
+    profile = profile_repo.read_profile()
+    current = profile["agents"]
+    skip = set(current) | set(profile.get("removed_agents", []))
+    added = [a for a in detected if a not in skip]
     return current + added, added
 
 
@@ -413,7 +415,7 @@ def agent_def_folder(agent: str) -> Path:
 
 
 def agent_def_names(agent: str) -> list[str]:
-    """에이전트가 받는 정의 파일 이름 (렌더하지 않고 원본 이름과 확장자로 정한다)."""
+    """에이전트가 받는 정의 파일 이름."""
     return list(agent_defs.render_all(agent))
 
 
@@ -493,12 +495,14 @@ def _plan_skills(agents: list[str]) -> tuple[list[tuple[Path, bytes]], list[str]
 def install(
     agents: list[str], orca: bool = False, orca_vault: str | None = None,
     with_extras: list[str] = (), without_extras: list[str] = (),
+    warnings: list[str] | None = None,
 ) -> tuple[list[Path], list[str]]:
     """(바뀐 파일, 경고). PATH는 호출자가 따로 한다. `orca` · `orca_vault`는 `profile.json`의 `orca` 키를 쓴다.
 
     `with_extras` · `without_extras`는 승인 뒤 여기서 `profile.json`의 `extras`에 쓴다 (미리보기 · 승인 전에는 쓰지 않는다).
     실패할 수 있는 검사(shim 형식, 지시 파일, 설정 JSON, 쓰기 가능)를 모두 끝낸 뒤에 쓴다.
     """
+    notes = warnings if warnings is not None else []
     if orca_vault is not None:
         profile_repo.check_vault_dir(orca_vault)  # profile을 만들기 전에 거부한다
     add = profile_repo.check_extra_names(list(with_extras))
@@ -509,8 +513,9 @@ def install(
     wanted, language = profile_repo.next_extras(add, drop), profile_language()
     installed, skipped = split_extras(wanted, agents, language)
     hooks = _plan_hooks(agents, installed)
-    skills, warnings = _plan_skills(agents)
-    warnings += [f"{name}: {reason}. 건너뛰었다" for name, reason in skipped if not is_quiet_skip(name, agents, language)]
+    skills, skill_warnings = _plan_skills(agents)
+    notes += skill_warnings
+    notes += [f"{name}: {reason}. 건너뛰었다" for name, reason in skipped if not is_quiet_skip(name, agents, language)]
     rules, defs = _plan_extra_files(agents, installed, language)
     def_paths = [folder / name for folder, files in defs for name in files]
     for path in [runtime_file(), shim_file(), run_file(), *(path for path, _ in hooks + skills), *def_paths,
@@ -530,10 +535,10 @@ def install(
     for path, data in hooks:
         write_atomic(path, data)
     for path, data in skills:
-        _keep_user_copy(path, data, warnings)
+        _keep_user_copy(path, data, notes)
         write_atomic(path, data, backup=False)
-    files = _write_extra_files(rules, defs, wanted, language, warnings)
-    return changed + [path for path, _ in hooks + skills] + files, warnings
+    files = _write_extra_files(rules, defs, wanted, language, notes)
+    return changed + [path for path, _ in hooks + skills] + files, notes
 
 
 def is_quiet_skip(name: str, agents: list[str], language: str) -> bool:
@@ -594,23 +599,24 @@ def _write_extra_files(rules, defs, wanted: list[str], language: str, warnings: 
         changed += [folder / name for name in written]
         warnings += notes
     if "codex-rules" not in wanted:
-        _keep_rules_copy(warnings)
-        if adapters.remove_rules(adapters.rules_target()):
-            changed.append(adapters.rules_target())
+        changed += _remove_rules_file(warnings)
     if "agents" not in wanted:
-        changed += _remove_agent_defs(language, warnings)
+        for agent in AGENTS:
+            changed += _remove_agent_def_folder(agent, language, warnings)
     _prune_made_dirs()
     return changed
 
 
-def _remove_agent_defs(language: str, warnings: list[str]) -> list[Path]:
-    """세 에이전트 폴더의 wisp 소유 정의 파일. 비-wisp 파일은 남긴다."""
-    removed: list[Path] = []
-    for agent in AGENTS:
-        folder = agent_def_folder(agent)
-        _keep_agent_def_copies(folder, agent_defs.render_all(agent, language), warnings)
-        removed += [folder / name for name in agent_defs.remove(folder, agent_def_names(agent))]
-    return removed
+def _remove_rules_file(warnings: list[str]) -> list[Path]:
+    _keep_rules_copy(warnings)
+    return [adapters.rules_target()] if adapters.remove_rules(adapters.rules_target()) else []
+
+
+def _remove_agent_def_folder(agent: str, language: str, warnings: list[str]) -> list[Path]:
+    """한 에이전트 폴더의 wisp 소유 정의 파일. 비-wisp 파일은 남긴다."""
+    folder = agent_def_folder(agent)
+    _keep_agent_def_copies(folder, agent_defs.render_all(agent, language), warnings)
+    return [folder / name for name in agent_defs.remove(folder, agent_def_names(agent))]
 
 
 # --- 사용자 수정본 사본 (S20 높음 3) --------------------------------------------------
@@ -645,12 +651,7 @@ def _keep_skill_copies(folder: Path, agent: str, warnings: list[str]) -> None:
 
 
 def _remove_hooks_and_skills(changed, warnings, errors) -> None:
-    seen_hooks: set[str] = set()
-    for path, _ in hook_targets(AGENTS):
-        key = os.path.normcase(path.resolve())
-        if key in seen_hooks:
-            continue
-        seen_hooks.add(key)
+    for path in dedupe_paths([path for path, _ in hook_targets(AGENTS)]):
         try:
             done, notes = settings_edit.uninstall_hooks(path)
         except (settings_edit.SettingsError, OSError, RecursionError) as error:
@@ -678,17 +679,14 @@ def _remove_hooks_and_skills(changed, warnings, errors) -> None:
 def _remove_extra_files(changed, warnings, errors) -> None:
     """Codex 규칙과 에이전트 정의: 소유 표시가 있는 파일만 지운다. 파일마다 따로 처리한다."""
     try:
-        _keep_rules_copy(warnings)
-        if adapters.remove_rules(adapters.rules_target()):
-            changed.append(adapters.rules_target())
+        changed += _remove_rules_file(warnings)
     except OSError as error:
         errors.append(f"{adapters.rules_target()}: {error}")
     language = profile_language()
     for agent in AGENTS:
         folder = agent_def_folder(agent)
         try:
-            _keep_agent_def_copies(folder, agent_defs.render_all(agent, language), warnings)
-            changed += [folder / name for name in agent_defs.remove(folder, agent_def_names(agent))]
+            changed += _remove_agent_def_folder(agent, language, warnings)
         except OSError as error:
             errors.append(f"{folder}: {error}")
     try:
@@ -749,7 +747,7 @@ def _remove_command(warnings: list[str], errors: list[str]) -> None:
             errors.append(f"{path}: {error}")
     # 백업은 설정의 env 값까지 담은 사본이다. 제거가 끝나면 남길 이유가 없다.
     for path in instructions + [path for path, _ in hook_targets(AGENTS)]:
-        bak = settings_edit.backup_file(path)
+        bak = backup_path(path)
         try:
             bak.unlink(missing_ok=True)
         except OSError as error:

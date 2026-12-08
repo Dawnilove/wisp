@@ -19,7 +19,7 @@ MAX_SUMMARY = 120
 MAX_TEXT = 4000
 MAX_PREVIEW_BYTES = 32 * 1024  # 한글 `MAX_TEXT`자를 전부 바꾸는 diff는 약 24KB다.
 MAX_USED = 200
-_OPS = ("append", "replace", "remove")
+OPS = ("append", "replace", "remove")
 # 방향 제어 문자는 확인 화면의 글자 순서를 바꿔 승인 내용을 속인다.
 _BIDI = frozenset(map(chr, (*range(0x202A, 0x202F), *range(0x2066, 0x206A))))
 _TARGET_RE = re.compile(rf"rules/({RULE_ID_RE.pattern})\.md")
@@ -33,10 +33,6 @@ class SubmitError(ValueError):
 def _has_control(text: str, allowed: str = "") -> bool:
     # Cs(짝 없는 대리 문자)는 UTF-8로 쓸 수 없다.
     return any(ch not in allowed and unicodedata.category(ch) in ("Cc", "Cs") for ch in text)
-
-
-def read_inbox(path: Path) -> list[dict]:
-    return read_submission(path)[0]
 
 
 def read_submission(path: Path) -> tuple[list[dict], list[str]]:
@@ -64,14 +60,21 @@ def read_submission(path: Path) -> tuple[list[dict], list[str]]:
     return items, [x for x in used if isinstance(x, str) and RULE_ID_RE.fullmatch(x)][:MAX_USED]
 
 
-def _body(text: object) -> str:
-    """검사를 통과한 규칙 본문. `approval`이 적용하는 모양과 같게 정리한다."""
-    if not isinstance(text, str):
-        raise ValueError("text 오류")
-    text = text.replace("\r\n", "\n")
-    if (not text.strip() or len(text) > MAX_TEXT or _has_control(text, allowed="\n\t")
-            or not _BIDI.isdisjoint(text)):
-        raise ValueError("text 오류")
+def check_body(text: object, *, detailed: bool = False) -> str:
+    """검사를 통과한 규칙 본문. `approval`과 `proposal`이 같이 쓴다."""
+    problem = None
+    if not isinstance(text, str) or not text.strip():
+        problem = "비었다"
+    else:
+        text = text.replace("\r\n", "\n")
+        if len(text) > MAX_TEXT:
+            problem = f"{MAX_TEXT}자를 넘는다"
+        elif _has_control(text, allowed="\n\t"):
+            problem = "제어 문자가 있다"
+        elif not _BIDI.isdisjoint(text):
+            problem = "방향 제어 문자가 있다"
+    if problem is not None:
+        raise ValueError(f"text가 {problem}." if detailed else "text 오류")
     return text.strip("\n")
 
 
@@ -93,7 +96,7 @@ def _rule_body(rule_id: str) -> str:
 
 def render_preview(payload: dict) -> str:
     """`payload`에서 변경 미리보기를 만든다. 큐 파일은 믿지 않으므로 여기서도 형식을 검사한다."""
-    if not isinstance(payload, dict) or payload.get("op") not in _OPS:
+    if not isinstance(payload, dict) or payload.get("op") not in OPS:
         raise ValueError("op 오류")
     target = payload.get("target")
     match = _TARGET_RE.fullmatch(target) if isinstance(target, str) else None
@@ -103,7 +106,7 @@ def render_preview(payload: dict) -> str:
     if op == "remove":
         old = _rule_body(rule_id).split("\n")
         return "\n".join([f"- 규칙 {rule_id} 삭제", *(f"- {line}" for line in old)])
-    text = _body(payload.get("text"))
+    text = check_body(payload.get("text"))
     lines = text.split("\n")
     warn = "핵심 규칙" in text or any(line.lstrip().startswith("#") for line in lines)
     if op == "append":
@@ -139,7 +142,7 @@ def revise(entry: dict, text: str) -> dict:
     if (entry.get("v") != 1 or kind not in ("append", "replace")
             or not isinstance(payload, dict) or payload.get("op") != kind):
         raise ValueError("제안 파일의 형식이 틀렸다")
-    payload = {**payload, "text": _body(text)}
+    payload = {**payload, "text": check_body(text)}
     _check_content(entry.get("summary"), payload["text"])
     return {**entry, "preview": _checked_preview(payload), "payload": payload}
 
@@ -147,7 +150,7 @@ def revise(entry: dict, text: str) -> dict:
 def build(item: dict, agent: str, now: datetime | None = None) -> dict:
     """제출 항목 1개 → pending 건. 거부하면 ValueError(거부 이유)."""
     op = item.get("op") if isinstance(item, dict) else None
-    if op not in _OPS:
+    if op not in OPS:
         raise ValueError("op 오류")
     summary = item.get("summary")
     if (not isinstance(summary, str) or not summary.strip() or len(summary) > MAX_SUMMARY
@@ -159,7 +162,7 @@ def build(item: dict, agent: str, now: datetime | None = None) -> dict:
             raise ValueError("text 오류")
         text = None
     else:
-        text = _body(item.get("text"))
+        text = check_body(item.get("text"))
     rule_id = None
     if op != "append":
         rule_id = item.get("rule")
