@@ -1,0 +1,525 @@
+"""M5-b: 팩 매니페스트 · 설치 · 제거. 출처는 임시 폴더의 git 저장소뿐이고 소켓은 막는다."""
+
+import functools
+import json
+import os
+import shutil
+import socket
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from tests.test_pending import QueueHome
+from wisp.core import adapters, install, packs
+
+BASE = {"name": "demo", "kind": "skill", "description": "시험 팩", "license": "MIT",
+        "commit": "a" * 40, "source": "https://example.invalid/demo.git", "agents": ["claude"]}
+
+
+class PackHome(QueueHome):
+    def setUp(self):
+        super().setUp()
+        for target, name, value in (
+            (socket, "socket", mock.Mock(side_effect=AssertionError("네트워크를 쓰면 안 된다"))),
+            (install, "read_user_path", lambda: ("", 2)),
+            (install, "write_user_path", mock.Mock(side_effect=AssertionError("실제 PATH"))),
+        ):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.skills = self.home / ".claude" / "skills"
+        self.source = self.tmp / "source"
+        self.commit = self.make_source({"SKILL.md": "v1", "sub/a.txt": "a"})
+
+    def git(self, *args) -> str:
+        done = subprocess.run(
+            ["git", "-C", str(self.source), "-c", "user.name=t", "-c", "user.email=t@localhost",
+             "-c", "commit.gpgsign=false", "-c", "core.hooksPath=none", *args],
+            check=True, capture_output=True, encoding="utf-8")
+        return done.stdout.strip()
+
+    def make_source(self, files: dict) -> str:
+        self.source.mkdir(exist_ok=True)
+        if not (self.source / ".git").is_dir():
+            self.git("init", "-q")
+        for relative, text in files.items():
+            path = self.source / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "pack")
+        return self.git("rev-parse", "HEAD")
+
+    def pack(self, **changes) -> dict:
+        url = self.source.as_uri()
+        self.assertTrue(url.startswith("file://"), "시험의 출처는 로컬이어야 한다")
+        return {**BASE, "source": url, "commit": self.commit, **changes}
+
+    def manifest(self, *items) -> Path:
+        path = self.tmp / "manifest.json"
+        path.write_text(json.dumps({"v": 1, "packs": list(items)}), encoding="utf-8")
+        return path
+
+
+class ManifestTest(PackHome):
+    def test_shipped_manifest_loads(self):
+        items = {p["name"]: p for p in packs.load_manifest()}
+        self.assertLessEqual({"humanizer", "improve", "nothing-design", "stageshow", "harvest", "design-clash",
+                              "prompt-check", "refresh", "handoff", "ship", "data-iso", "humanizer-ko"}, items.keys())
+        repo = adapters.repo_root()
+        for name in (n for n, p in items.items() if p["source"] == "local"):
+            with self.subTest(name=name):
+                self.assertTrue((repo / "packs" / name / "SKILL.md").is_file())
+                packs._source_files(repo, repo / "packs" / name)
+
+    def test_accepts(self):
+        local = {k: v for k, v in BASE.items() if k != "commit"} | {"name": "mine", "source": "local"}
+        items = [{**BASE, "path": "a/b", "extra": 1}, local]
+        self.assertEqual(packs.load_manifest(self.manifest(*items)), items)
+
+    def test_rejects(self):
+        cases = [
+            {"name": "Demo"}, {"name": "../x"}, {"name": "evolve"}, {"name": "a" * 41}, {"kind": "hook"},
+            {"description": ""}, {"description": "a\nb"}, {"description": "a" * 201},
+            {"source": "git@host:x"}, {"source": "C:/x"}, {"commit": "a" * 39}, {"commit": "A" * 40},
+            {"commit": None}, {"path": "../x"}, {"path": "a/../b"}, {"path": "/abs"}, {"path": "C:/x"},
+            {"path": "a\\b"}, {"license": ""}, {"agents": []}, {"agents": ["gpt"]}, {"source": "local"},
+        ]
+        for changes in cases:
+            with self.subTest(changes=changes), self.assertRaises(packs.PackError):
+                packs.load_manifest(self.manifest({**BASE, **changes}))
+        for raw in ("{", "[]", '{"v": 2, "packs": []}', '{"v": true, "packs": []}', '{"v": 1, "packs": {}}'):
+            path = self.tmp / "bad.json"
+            path.write_text(raw, encoding="utf-8")
+            with self.subTest(raw=raw), self.assertRaises(packs.PackError):
+                packs.load_manifest(path)
+        with self.assertRaises(packs.PackError):
+            packs.load_manifest(self.manifest(BASE, BASE))
+        with self.assertRaises(packs.PackError):
+            packs.load_manifest(self.tmp / "없음.json")
+
+
+    def test_file_source_is_for_tests_only(self):
+        path = self.manifest(self.pack())
+        with self.assertRaisesRegex(packs.PackError, "source"):
+            packs.load_manifest(path)
+        self.assertEqual(packs.load_manifest(path, allow_file=True), [self.pack()])
+        with mock.patch.object(packs, "manifest_path", return_value=path):
+            code, output = self.call("packs", "install", "demo", "--yes")
+        self.assertEqual(code, 1, output)
+        self.assertFalse((self.skills / "demo").exists())
+
+
+class InstallTest(PackHome):
+    def test_install_reinstall_remove(self):
+        installed, warnings = packs.install(self.pack())
+        target = self.skills / "demo"
+        self.assertEqual((installed, warnings), ([target], []))
+        self.assertEqual((target / "sub/a.txt").read_text(encoding="utf-8"), "a")
+        self.assertFalse((target / ".git").exists())
+        mark = json.loads((target / packs.MARK).read_text(encoding="utf-8"))
+        self.assertEqual((mark["name"], mark["commit"], mark["license"]), ("demo", self.commit, "MIT"))
+        self.assertEqual(packs.state(self.pack(), target), "설치됨")
+
+        (self.source / "sub/a.txt").unlink()
+        self.commit = self.make_source({"SKILL.md": "v2"})
+        self.assertEqual(packs.state(self.pack(), target), "다른 커밋")
+        packs.install(self.pack())
+        self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), "v2")
+        self.assertFalse((target / "sub").exists())
+        self.assertEqual([p.name for p in self.skills.iterdir()], ["demo"])
+
+        self.assertEqual(packs.remove("demo"), [target])
+        self.assertFalse(target.exists())
+        self.assertEqual(packs.state(self.pack(), target), "없음")
+
+    def test_only_agent_skill_folder_is_a_target(self):  # B′: Orca 프로필 폴더는 대상이 아니다
+        orca = self.tmp / "orca"
+        orca.mkdir()
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(orca)}):
+            installed, _ = packs.install(self.pack())
+        self.assertEqual(installed, [self.skills / "demo"])
+        self.assertFalse((orca / "skills").exists())
+
+    def test_subfolder_path(self):
+        self.commit = self.make_source({"inner/SKILL.md": "in"})
+        packs.install(self.pack(path="inner"))
+        self.assertEqual(sorted(p.name for p in (self.skills / "demo").iterdir()), [packs.MARK, "SKILL.md"])
+
+    def test_other_sha_is_refused(self):
+        self.git("tag", "-a", "v1", "-m", "t")
+        for commit in ("0" * 40, self.git("rev-parse", "v1")):  # 없는 커밋 · 태그 객체
+            with self.subTest(commit=commit), self.assertRaises(packs.PackError):
+                packs.install(self.pack(commit=commit))
+        self.assertFalse((self.skills / "demo").exists())
+
+    def test_limits(self):
+        for name, value in (("MAX_FILES", 1), ("MAX_BYTES", 2)):
+            with self.subTest(name=name), mock.patch.object(packs, name, value):
+                with self.assertRaises(packs.PackError):
+                    packs.install(self.pack())
+        self.assertFalse((self.skills / "demo").exists())
+
+    def test_needs_skill_md_and_inside_repo(self):
+        for path in ("sub", "없는-폴더"):
+            with self.subTest(path=path), self.assertRaises(packs.PackError):
+                packs.install(self.pack(path=path))
+
+    def test_temp_folder_is_removed(self):
+        temp = self.tmp / "wisp-pack-test"
+        temp.mkdir()
+        with mock.patch.object(packs.tempfile, "mkdtemp", return_value=str(temp)):
+            packs.install(self.pack())
+        self.assertFalse(temp.exists())
+
+    def test_foreign_folder_is_kept(self):
+        mine = self.skills / "demo"
+        mine.mkdir(parents=True)
+        (mine / "SKILL.md").write_text("내 것", encoding="utf-8")
+        installed, warnings = packs.install(self.pack())
+        self.assertEqual(installed, [])
+        self.assertIn("건너뛰었다", warnings[0])
+        self.assertEqual(packs.state(self.pack(), mine), "비-wisp 폴더")
+        self.assertEqual(packs.remove("demo"), [])
+        self.assertEqual((mine / "SKILL.md").read_text(encoding="utf-8"), "내 것")
+
+    def test_failed_swap_restores_old(self):
+        packs.install(self.pack())
+        self.commit = self.make_source({"SKILL.md": "v2", "sub/a.txt": "a"})
+        real = os.rename
+
+        def rename(source, target):
+            if str(source).endswith(".wisp-new"):
+                raise PermissionError("잠김")
+            real(source, target)
+
+        with mock.patch.object(packs.os, "rename", rename), self.assertRaises(PermissionError):
+            packs.install(self.pack())
+        self.assertEqual([p.name for p in self.skills.iterdir()], ["demo"])
+        self.assertTrue((self.skills / "demo" / "SKILL.md").exists())
+
+    def test_local_source(self):
+        root = self.tmp / "repo"
+        (root / "packs" / "demo").mkdir(parents=True)
+        (root / "packs" / "demo" / "SKILL.md").write_text("local", encoding="utf-8")
+        local = {k: v for k, v in BASE.items() if k != "commit"} | {"source": "local"}
+        with mock.patch.object(adapters, "repo_root", return_value=root):
+            packs.install(local)
+        self.assertEqual(packs.state(local, self.skills / "demo"), "설치됨")
+
+    def test_reinstall_and_remove_backup_modified_pack(self):
+        packs.install(self.pack())
+        target = self.skills / "demo"
+        (target / "memo.md").write_text("내 메모", encoding="utf-8")
+        self.commit = self.make_source({"SKILL.md": "v2", "sub/a.txt": "a"})
+        (target / "SKILL.md").write_text("내가 고친 스킬", encoding="utf-8")
+        installed, warnings = packs.install(self.pack())
+        self.assertEqual(installed, [target])
+        self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), "v2")
+        self.assertTrue(any("백업으로 옮겼다" in w for w in warnings), warnings)
+        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        self.assertEqual(len(backups), 1)
+        self.assertEqual((backups[0] / "memo.md").read_text(encoding="utf-8"), "내 메모")
+        self.assertEqual((backups[0] / "SKILL.md").read_text(encoding="utf-8"), "내가 고친 스킬")
+
+        # 수정 후 개별 제거 시에도 통째 백업으로 옮긴다
+        (target / "memo2.md").write_text("제거 전 메모", encoding="utf-8")
+        remove_warnings: list[str] = []
+        removed = packs.remove("demo", remove_warnings)
+        self.assertEqual(removed, [target])
+        self.assertFalse(target.exists())
+        self.assertTrue(any("백업으로 옮겼다" in w for w in remove_warnings), remove_warnings)
+        self.assertEqual(len(list((self.home / ".wisp" / "backup" / "packs").iterdir())), 2)
+
+    def test_same_version_unchanged_skips_reinstall(self):
+        packs.install(self.pack())
+        with mock.patch.object(packs, "_replace_folder", side_effect=AssertionError("교체하면 안 된다")):
+            installed, warnings = packs.install(self.pack())
+        self.assertEqual(installed, [])
+        self.assertTrue(any("이미 최신" in w for w in warnings), warnings)
+
+    def test_legacy_mark_without_files_is_backed_up_on_update_and_remove(self):
+        target = self.skills / "demo"
+        target.mkdir(parents=True)
+        (target / packs.MARK).write_text(
+            json.dumps({"v": 1, "name": "demo", "source": "local", "commit": None, "license": "MIT"}),
+            encoding="utf-8",
+        )
+        (target / "memo.md").write_text("옛 표식 메모", encoding="utf-8")
+        installed, warnings = packs.install(self.pack())
+        self.assertEqual(installed, [target])
+        self.assertTrue(any("백업으로 옮겼다" in w for w in warnings), warnings)
+        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        self.assertEqual((backups[0] / "memo.md").read_text(encoding="utf-8"), "옛 표식 메모")
+
+        # 옛 표식 폴더 제거도 통째 백업으로 성공한다
+        (target / packs.MARK).write_text(
+            json.dumps({"v": 1, "name": "demo", "source": "local", "commit": None, "license": "MIT"}),
+            encoding="utf-8",
+        )
+        rem_warnings: list[str] = []
+        self.assertEqual(packs.remove("demo", rem_warnings), [target])
+        self.assertFalse(target.exists())
+        self.assertTrue(any("백업으로 옮겼다" in w for w in rem_warnings), rem_warnings)
+
+    def test_interrupted_wisp_old_recovered_before_download_and_wisp_new_no_mark(self):
+        packs.install(self.pack())
+        target = self.skills / "demo"
+        old = self.skills / "demo.wisp-old"
+        new = self.skills / "demo.wisp-new"
+        (target / "memo.md").write_text("중단 전 메모", encoding="utf-8")
+        os.rename(target, old)
+        new.mkdir()  # 표식 없는 .wisp-new도 다음 설치를 막지 않고 백업으로 옮긴다
+        (new / "partial.txt").write_text("p", encoding="utf-8")
+
+        # 다운로드가 실패해도 먼저 .wisp-old가 원래 자리로 복구된다
+        with mock.patch.object(packs, "_download", side_effect=packs.PackError("네트워크 실패")):
+            with self.assertRaises(packs.PackError):
+                packs.install(self.pack())
+        self.assertTrue(target.exists())
+        self.assertFalse(old.exists())
+        self.assertFalse(new.exists())
+        self.assertEqual((target / "memo.md").read_text(encoding="utf-8"), "중단 전 메모")
+
+    def test_both_target_and_wisp_old_backs_up_old_even_on_same_version(self):
+        packs.install(self.pack())
+        target = self.skills / "demo"
+        old = self.skills / "demo.wisp-old"
+        old.mkdir()
+        (old / packs.MARK).write_text("{broken", encoding="utf-8")  # 손상된 표식도 통째 백업
+        (old / "old-memo.md").write_text("옛 메모", encoding="utf-8")
+        installed, warnings = packs.install(self.pack())
+        self.assertEqual(installed, [])  # target은 이미 최신
+        self.assertFalse(old.exists())
+        self.assertTrue(any("백업으로 옮겼다" in w for w in warnings), warnings)
+        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        self.assertEqual((backups[0] / "old-memo.md").read_text(encoding="utf-8"), "옛 메모")
+
+    @unittest.skipUnless(os.name == "nt", "정션은 Windows 전용")
+    def test_pack_inner_junction_keeps_outside_files(self):
+        packs.install(self.pack())
+        target = self.skills / "demo"
+        outside = self.tmp / "outside-secret"
+        outside.mkdir()
+        secret = outside / "keep.txt"
+        secret.write_text("바깥 파일", encoding="utf-8")
+        inner_link = target / "linked-dir"
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(inner_link), str(outside)],
+                       check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        rem_warnings: list[str] = []
+        packs.remove("demo", rem_warnings)
+        self.assertEqual(secret.read_text(encoding="utf-8"), "바깥 파일")
+        self.assertTrue(any("백업으로 옮겼다" in w for w in rem_warnings), rem_warnings)
+        # 정리 시 백업 안 정션을 제거해 임시 폴더 정리가 깔끔히 끝나게 한다
+        for b in (self.home / ".wisp" / "backup" / "packs").iterdir():
+            if (b / "linked-dir").exists():
+                os.rmdir(b / "linked-dir")
+
+    def test_case_renamed_file_is_backed_up_not_deleted(self):
+        packs.install(self.pack())
+        target = self.skills / "demo"
+        # Windows 대소문자만 바꾼 뒤 수정해도 _is_pristine이 False여야 한다
+        os.rename(target / "SKILL.md", target / "skill.md")
+        (target / "skill.md").write_text("대소문자 수정본", encoding="utf-8")
+        rem_warnings: list[str] = []
+        packs.remove("demo", rem_warnings)
+        self.assertFalse(target.exists())
+        self.assertTrue(any("백업으로 옮겼다" in w for w in rem_warnings), rem_warnings)
+        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        self.assertEqual((backups[0] / "skill.md").read_text(encoding="utf-8"), "대소문자 수정본")
+
+    def test_corrupted_mark_is_backed_up_not_deleted(self):
+        packs.install(self.pack())
+        target = self.skills / "demo"
+        (target / packs.MARK).write_text("{corrupted json", encoding="utf-8")
+        (target / "note.txt").write_text("보존", encoding="utf-8")
+        self.commit = self.make_source({"SKILL.md": "v2", "sub/a.txt": "a"})
+        installed, warnings = packs.install(self.pack())
+        self.assertEqual(installed, [target])
+        self.assertTrue(any("백업으로 옮겼다" in w for w in warnings), warnings)
+        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        self.assertEqual((backups[0] / "note.txt").read_text(encoding="utf-8"), "보존")
+
+    def test_backup_rename_failure_deletes_nothing(self):
+        packs.install(self.pack())
+        target = self.skills / "demo"
+        (target / "memo.md").write_text("중요 메모", encoding="utf-8")
+        with mock.patch.object(packs, "_backup_folder", side_effect=OSError("EXDEV")):
+            with self.assertRaises(OSError):
+                packs.remove("demo")
+        self.assertEqual((target / "memo.md").read_text(encoding="utf-8"), "중요 메모")
+
+    def test_pack_operations_use_lock_held(self):
+        from wisp.core import lock
+
+        with lock.held():
+            with self.assertRaises(lock.Busy):
+                packs.install(self.pack())
+        packs.install(self.pack())
+        with lock.held():
+            with self.assertRaises(lock.Busy):
+                packs.remove("demo")
+
+    def test_uninstall_keeps_pack_backups(self):
+        packs.install(self.pack())
+        target = self.skills / "demo"
+        (target / "memo.md").write_text("제거 후 백업", encoding="utf-8")
+        changed, warnings, errors = install.uninstall()
+        self.assertEqual(errors, [])
+        self.assertIn(target, changed)
+        self.assertFalse(target.exists())
+        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        self.assertEqual(len(backups), 1)
+        self.assertEqual((backups[0] / "memo.md").read_text(encoding="utf-8"), "제거 후 백업")
+
+    @unittest.skipUnless(os.name == "nt", "정션은 Windows 전용")
+    def test_junction_shared_skill_root_installs_and_removes_once(self):
+        # ~/.claude/skills와 ~/.agents/skills가 같은 실제 폴더를 정션으로 공유한다
+        shared = self.tmp / "shared-skills"
+        shared.mkdir()
+        (self.home / ".claude").mkdir(exist_ok=True)
+        (self.home / ".agents").mkdir(exist_ok=True)
+        if self.skills.exists():
+            self.skills.rmdir()
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(self.skills), str(shared)],
+                       check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.addCleanup(lambda: self.skills.exists() and os.rmdir(self.skills))
+        codex_skills = self.home / ".agents" / "skills"
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(codex_skills), str(shared)],
+                       check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.addCleanup(lambda: codex_skills.exists() and os.rmdir(codex_skills))
+        from wisp.core import profile_repo
+        profile_repo.merge_agents(["codex"])
+
+        pack = self.pack(agents=["claude", "codex"])
+        self.assertEqual(len(packs.targets(pack)), 1)
+        installed, warnings = packs.install(pack)
+        self.assertEqual(len(installed), 1, warnings)
+        self.assertEqual(len(packs.installed_folders("demo")), 1)
+        self.assertEqual(len(packs.remove("demo")), 1)
+        self.assertFalse((shared / "demo").exists())
+
+    def test_download_uses_depth_1_blob_none_and_no_cone_sparse_checkout(self):
+        self.commit = self.make_source({"root-big.txt": "x" * 1024, "inner/SKILL.md": "in", "outside/other.txt": "other"})
+        temp = self.tmp / "dl"
+        temp.mkdir()
+        repo = packs._download(self.pack(path="inner"), temp)
+        self.assertTrue((repo / "inner" / "SKILL.md").is_file())
+        self.assertFalse((repo / "root-big.txt").exists(), "--no-cone이면 루트 파일도 체크아웃하지 않는다")
+        self.assertFalse((repo / "outside" / "other.txt").exists())
+
+
+class RemoveAllTest(PackHome):
+    def test_uninstall_removes_only_marked(self):
+        packs.install(self.pack())
+        mine = self.skills / "mine"
+        mine.mkdir()
+        (mine / "SKILL.md").write_text("내 것", encoding="utf-8")
+        changed, _, errors = install.uninstall()
+        self.assertEqual(errors, [])
+        self.assertIn(self.skills / "demo", changed)
+        self.assertFalse((self.skills / "demo").exists())
+        self.assertTrue(mine.exists())
+
+    def test_pack_error_does_not_stop_uninstall(self):
+        with mock.patch.object(packs, "remove_all", side_effect=packs.PackError("팩 실패")):
+            changed, _, errors = install.uninstall()
+        self.assertEqual(errors, ["팩 실패"])
+
+    def test_remove_rejects_path_name(self):
+        self.assertEqual(packs.remove("../x"), [])
+
+
+class CommandTest(PackHome):
+    def test_list_install_remove(self):
+        allowing = functools.partial(packs.load_manifest, allow_file=True)  # 출처가 로컬 `file://`이다.
+        with mock.patch.object(packs, "manifest_path", return_value=self.manifest(self.pack())), \
+                mock.patch.object(packs, "load_manifest", allowing):
+            code, output = self.call("packs")
+            self.assertEqual((code, output), (0, f"demo  MIT  {self.commit[:7]}  claude  없음\n"))
+            with mock.patch("builtins.input", return_value="n"):
+                self.assertEqual(self.call("packs", "install", "demo")[0], 1)
+            self.assertFalse((self.skills / "demo").exists())
+            code, output = self.call("packs", "install", "demo", "--yes")
+            self.assertEqual(code, 0, output)
+            self.assertIn(f"설치: {self.skills / 'demo'}", output)
+            self.assertIn("설치됨", self.call("packs")[1])
+            self.assertEqual(self.call("packs", "install", "none", "--yes")[0], 1)
+        code, output = self.call("packs", "remove", "demo", "--yes")
+        self.assertEqual(code, 0, output)
+        self.assertIn("지움: ", output)
+        self.assertEqual(self.call("packs", "remove", "demo", "--yes")[0], 1)
+
+    def test_install_zero_targets_returns_nonzero(self):
+        allowing = functools.partial(packs.load_manifest, allow_file=True)
+        # 대상 에이전트가 profile에 없음 (codex 전용 팩, profile은 claude만)
+        codex_pack = self.pack(agents=["codex"])
+        with mock.patch.object(packs, "manifest_path", return_value=self.manifest(codex_pack)), \
+                mock.patch.object(packs, "load_manifest", allowing):
+            code, output = self.call("packs", "install", "demo", "--yes")
+        self.assertEqual(code, 1, output)
+        self.assertIn("경고:", output)
+
+        # 모든 대상이 비-wisp 폴더
+        mine = self.skills / "demo"
+        mine.mkdir(parents=True)
+        (mine / "SKILL.md").write_text("내 것", encoding="utf-8")
+        with mock.patch.object(packs, "manifest_path", return_value=self.manifest(self.pack())), \
+                mock.patch.object(packs, "load_manifest", allowing):
+            code, output = self.call("packs", "install", "demo", "--yes")
+        self.assertEqual(code, 1, output)
+
+
+_REAL_LOCALAPPDATA = os.environ.get("LOCALAPPDATA")  # isolate_home이 바꾸기 전 값
+
+
+def _other_volume_dir(test: unittest.TestCase, near: Path) -> Path:
+    """`near`와 다른 드라이브의 임시 폴더. 없으면 건너뛴다."""
+    drive = os.path.splitdrive(str(near))[0].upper()
+    for base in ([Path(_REAL_LOCALAPPDATA) / "Temp"] if _REAL_LOCALAPPDATA else []) + [Path("C:/Temp"), Path("D:/Temp")]:
+        if base.is_dir() and os.path.splitdrive(str(base))[0].upper() not in ("", drive):
+            folder = Path(tempfile.mkdtemp(prefix="wisp-xvol-", dir=base))
+            test.addCleanup(shutil.rmtree, folder, True)
+            return folder
+    test.skipTest("다른 볼륨의 임시 폴더가 없다")
+
+
+@unittest.skipUnless(os.name == "nt", "정션은 Windows 전용")
+class CrossVolumeTest(PackHome):
+    """S20 높음 1: 스킬 루트가 다른 볼륨으로 가는 정션이면 `~/.wisp/backup/packs/`로 이름을 바꿀 수 없다."""
+
+    def setUp(self):
+        super().setUp()
+        self.real = _other_volume_dir(self, self.home) / "skills"
+        self.real.mkdir()
+        self.skills.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(self.skills), str(self.real)],
+                       check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.addCleanup(lambda: self.skills.exists() and os.rmdir(self.skills))
+
+    def test_update_and_remove_modified_pack_across_volumes(self):
+        packs.install(self.pack())
+        target = self.skills / "demo"
+        (target / "memo.md").write_text("갱신 전 메모", encoding="utf-8")
+        self.commit = self.make_source({"SKILL.md": "v2", "sub/a.txt": "a"})
+        installed, warnings = packs.install(self.pack())
+        self.assertEqual(installed, [target])
+        self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), "v2")
+        backup_root = self.real.parent / "wisp-pack-backup"
+        self.assertTrue(any(str(backup_root) in w for w in warnings), warnings)
+        (first,) = backup_root.iterdir()
+        self.assertEqual((first / "memo.md").read_text(encoding="utf-8"), "갱신 전 메모")
+
+        (target / "memo.md").write_text("제거 전 메모", encoding="utf-8")
+        notes: list[str] = []
+        self.assertEqual(packs.remove("demo", notes), [target])
+        self.assertFalse(target.exists())
+        self.assertTrue(any(str(backup_root) in w for w in notes), notes)
+        memos = sorted((b / "memo.md").read_text(encoding="utf-8") for b in backup_root.iterdir())
+        self.assertEqual(memos, ["갱신 전 메모", "제거 전 메모"])
+
+
+if __name__ == "__main__":
+    unittest.main()

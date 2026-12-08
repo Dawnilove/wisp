@@ -1,0 +1,3 @@
+#!/bin/sh
+# 개발 저장소 전용 개인정보 가드. 설치: git config --local core.hooksPath tools/hooks
+exec py -3 "$(dirname "$0")/../pre_commit.py"

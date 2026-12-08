@@ -1,0 +1,105 @@
+{"v": 1, "packs": [
+  {
+    "name": "humanizer",
+    "kind": "skill",
+    "description": "Rewrites AI-sounding English prose so it reads like a person wrote it (26 patterns). Korean text: use humanizer-ko.",
+    "source": "https://github.com/blader/humanizer.git",
+    "commit": "a32f24407364c74c812b43c15926d638bee1e072",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "improve",
+    "kind": "skill",
+    "description": "Audits a codebase read-only and writes prioritized implementation plans for other agents to execute.",
+    "source": "https://github.com/shadcn/improve.git",
+    "commit": "cac56e1ebd3c279aa9153616cfeac7b174ab90f9",
+    "path": "skills/improve",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "nothing-design",
+    "kind": "skill",
+    "description": "Monochrome, typography-driven UI design system inspired by Nothing. Used only when asked for by name.",
+    "source": "https://github.com/dominikmartn/nothing-design-skill.git",
+    "commit": "6bec3c79022db860c739531e1c3bcecef3922d89",
+    "path": "nothing-design",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "stageshow",
+    "kind": "skill",
+    "description": "Builds faux product UI and cursor demos in React and CSS. Bundled app icons and brand marks keep their owners' terms (see NOTICE.md).",
+    "source": "https://github.com/benjitaylor/skills.git",
+    "commit": "299140fafd08df55a9c234e610c3f64af3f45531",
+    "path": "stageshow",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "harvest",
+    "kind": "skill",
+    "description": "Second-brain harvest pipeline for an Obsidian-style vault: sync Orca projects, triage inbox, distill notes into wiki, lint.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "design-clash",
+    "kind": "skill",
+    "description": "Builds three design drafts with three different design skills, compares them in one picker, then merges the best parts of the others.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "prompt-check",
+    "kind": "skill",
+    "description": "Finds wording in instruction files that stalls work or wastes tokens and proposes rewrites without editing.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "refresh",
+    "kind": "skill",
+    "description": "Updates the roadmap, runs independent work in parallel, archives unused sessions, and reports pending decisions.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "handoff",
+    "kind": "skill",
+    "description": "Writes a HANDOFF.md so the next session can continue, recording as done only what has run evidence.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "data-iso",
+    "kind": "skill",
+    "description": "Draws measured data (robot paths, sensor logs, floor plans) as true-to-scale isometric SVG figures with an optional time slider.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "humanizer-ko",
+    "kind": "skill",
+    "description": "Rewrites AI-sounding Korean prose so it reads like a person wrote it. A Korean adaptation of blader/humanizer.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "ship",
+    "kind": "skill",
+    "description": "Runs a pre-commit and pre-push checklist (remote, tests, docs, secrets) and shows a result table.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  }
+]}

@@ -1,0 +1,2 @@
+# sh 훅은 CRLF면 실행되지 않는다.
+hooks/* text eol=lf

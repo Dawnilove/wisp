@@ -1,0 +1,446 @@
+"""외부 스킬 팩: 매니페스트 검사, commit SHA 고정 설치, 통째 백업 규칙으로 안전한 교체 · 제거."""
+
+import contextlib
+import errno
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from wisp.core import adapters, lock, paths, profile_repo
+from wisp.core.atomic import dedupe_paths, is_link
+from wisp.core.paths import AGENTS
+
+MARK = ".wisp-pack.json"
+MAX_FILES = 500
+MAX_BYTES = 5 * 1024 * 1024
+GIT_TIMEOUT = 120
+_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+class PackError(ValueError):
+    """매니페스트 · 출처가 규칙에 맞지 않거나 내려받지 못했다."""
+
+
+def manifest_path() -> Path:
+    return adapters.repo_root() / "packs" / "manifest.json"
+
+
+@contextlib.contextmanager
+def _pack_lock():
+    paths.wisp_dir().mkdir(parents=True, exist_ok=True)
+    with lock.held():
+        yield
+
+
+# --- 매니페스트 ------------------------------------------------------------------
+
+
+def _line(value: object, limit: int) -> bool:
+    # 미리보기에 그대로 보인다. `isprintable`이 개행 · 제어 · 방향 제어 문자를 막는다.
+    return isinstance(value, str) and 0 < len(value) <= limit and value.isprintable()
+
+
+def _relative(value: object) -> bool:
+    return (_line(value, 200) and "\\" not in value and ":" not in value
+            and not value.startswith("/") and ".." not in value.split("/"))
+
+
+def _problem(pack: object, schemes: tuple[str, ...]) -> str | None:
+    """틀린 필드 이름. 맞으면 None."""
+    if not isinstance(pack, dict):
+        return "항목"
+    name, source, agents = pack.get("name"), pack.get("source"), pack.get("agents")
+    if not isinstance(name, str) or not _NAME.fullmatch(name) or name == "evolve":
+        return "name"
+    if pack.get("kind") != "skill":
+        return "kind"
+    if not _line(pack.get("description"), 200):
+        return "description"
+    if source == "local":
+        if "commit" in pack or "path" in pack:
+            return "commit · path (local에는 없어야 한다)"
+    else:
+        if not _line(source, 500) or not source.startswith(schemes):
+            return "source"
+        commit = pack.get("commit")
+        if not isinstance(commit, str) or not _SHA.fullmatch(commit):
+            return "commit"
+        if "path" in pack and not _relative(pack["path"]):
+            return "path"
+    if not _line(pack.get("license"), 64):
+        return "license"
+    if not isinstance(agents, list) or not agents or any(agent not in AGENTS for agent in agents):
+        return "agents"
+    return None
+
+
+def load_manifest(path: Path | None = None, allow_file: bool = False) -> list[dict]:
+    """하나라도 틀리면 매니페스트 전체를 거부한다. `allow_file`(`file://` 출처)은 시험만 쓴다."""
+    schemes = ("https://", "file://") if allow_file else ("https://",)
+    path = path or manifest_path()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, RecursionError) as error:
+        raise PackError(f"{path}을 읽지 못했다: {error}") from None
+    if not (isinstance(data, dict) and type(data.get("v")) is int and data["v"] == 1
+            and isinstance(data.get("packs"), list)):
+        raise PackError(f'{path}: 최상위는 {{"v": 1, "packs": [...]}}여야 한다')
+    names = set()
+    for number, pack in enumerate(data["packs"], 1):
+        problem = _problem(pack, schemes)
+        if problem is None and pack["name"] in names:
+            problem = "name (겹친다)"
+        if problem:
+            raise PackError(f"{path}: {number}번째 팩의 {problem}이 틀렸다")
+        names.add(pack["name"])
+    return data["packs"]
+
+
+# --- 대상 폴더 --------------------------------------------------------------------
+
+
+def targets(pack: dict) -> list[Path]:
+    """profile의 에이전트 ∩ 팩의 에이전트마다 1곳. 정션으로 같은 실제 폴더를 공유하면 1번만 포함한다."""
+    agents = [a for a in profile_repo.read_profile()["agents"] if a in pack["agents"]]
+    return dedupe_paths([adapters.skill_target(a).parent / pack["name"] for a in agents])
+
+
+def _skill_roots() -> list[Path]:
+    return dedupe_paths([adapters.skill_target(a).parent for a in AGENTS])
+
+
+def _is_pack(folder: Path) -> bool:
+    # 링크 폴더는 wisp가 만들지 않는다. 지우면 가리키는 쪽이 지워진다.
+    return not is_link(folder) and (folder / MARK).is_file() and not is_link(folder / MARK)
+
+
+def _read_mark(folder: Path) -> dict:
+    try:
+        data = json.loads((folder / MARK).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def state(pack: dict, folder: Path) -> str:
+    """"설치됨" | "없음" | "다른 커밋" | "비-wisp 폴더"."""
+    if not os.path.lexists(folder):
+        return "없음"
+    if not _is_pack(folder):
+        return "비-wisp 폴더"
+    mark = _read_mark(folder)
+    same = mark.get("name") == pack["name"] and mark.get("commit") == pack.get("commit")
+    return "설치됨" if same else "다른 커밋"
+
+
+# --- 설치 · 백업 · 정리 -----------------------------------------------------------
+
+
+def _writable_and_retry(function, path, _) -> None:
+    os.chmod(path, stat.S_IWRITE)  # git 객체는 읽기 전용이라 Windows에서 지워지지 않는다.
+    function(path)
+
+
+def _remove_tree(folder: Path) -> None:
+    shutil.rmtree(folder, onerror=_writable_and_retry)
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _mark_files(mark: dict) -> dict[str, str] | None:
+    files = mark.get("files")
+    if isinstance(files, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in files.items()):
+        return files
+    return None
+
+
+def _is_pristine(folder: Path) -> bool:
+    """폴더가 설치한 그대로(유효한 표식 해시와 실제 파일 목록이 대소문자 포함 일치, 링크 · 정션 없음)인가."""
+    if not _is_pack(folder):
+        return False
+    mark = _read_mark(folder)
+    if type(mark.get("v")) is not int or mark["v"] != 1 or not isinstance(mark.get("name"), str):
+        return False
+    recorded = _mark_files(mark)
+    if recorded is None:
+        return False
+    scanned: dict[str, Path] = {}
+    for current, names, found in os.walk(folder):
+        for name in names:
+            if is_link(Path(current, name)):
+                return False  # 하위 정션 · 링크가 있으면 절대 지우지 않는다.
+        for name in found:
+            path = Path(current, name)
+            if is_link(path):
+                return False
+            rel = path.relative_to(folder)
+            if rel == Path(MARK):
+                continue
+            scanned[rel.as_posix()] = path
+    if set(scanned) != set(recorded):
+        return False
+    for key, path in scanned.items():
+        if _sha256(path) != recorded[key]:
+            return False
+    return True
+
+
+def _rename_into(folder: Path, root: Path, label: str) -> Path:
+    """폴더를 `root` 아래 겹치지 않는 이름으로 `os.rename`한다."""
+    root.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    base = f"{label}-{stamp}"
+    dest = root / base
+    seq = 1
+    while os.path.lexists(dest):
+        dest = root / f"{base}-{seq}"
+        seq += 1
+    os.rename(folder, dest)
+    return dest
+
+
+def _backup_folder(folder: Path, label: str) -> Path:
+    """폴더를 통째 `~/.wisp/backup/packs/`로 `os.rename`한다. 복사 후 삭제하지 않는다.
+
+    다른 볼륨이라 옮길 수 없으면(스킬 루트가 다른 드라이브로 가는 정션) 같은 볼륨인 실제 스킬 루트의 부모 아래
+    `wisp-pack-backup/`으로 옮긴다. 에이전트가 스킬로 읽는 폴더 밖이다."""
+    try:
+        return _rename_into(folder, paths.pack_backup_dir(), label)
+    except OSError as error:
+        if error.errno != errno.EXDEV:  # Windows 오류 17(ERROR_NOT_SAME_DEVICE)도 EXDEV로 온다
+            raise
+    return _rename_into(folder, Path(os.path.realpath(folder)).parent.parent / "wisp-pack-backup", label)
+
+
+def _dispose_pack_folder(folder: Path, label: str, warnings: list[str]) -> None:
+    """설치한 그대로이면 삭제하고, 아니면 `~/.wisp/backup/packs/`로 통째 이동한다."""
+    if _is_pristine(folder):
+        _remove_tree(folder)
+        return
+    dest = _backup_folder(folder, label)
+    warnings.append(f"{folder}: 사용자가 추가 · 수정했거나 판정할 수 없는 파일이 있어 백업으로 옮겼다: {dest}")
+
+
+def _recover_interrupted(target: Path, warnings: list[str]) -> None:
+    """다운로드 전에 직전 교체 중단 잔여물(`.wisp-old`, `.wisp-new`)을 복구 · 정리한다."""
+    old = target.with_name(target.name + ".wisp-old")
+    new = target.with_name(target.name + ".wisp-new")
+    if os.path.lexists(old):
+        if is_link(old):
+            raise PackError(f"링크인 잔여 폴더가 있다: {old}")
+        if not os.path.lexists(target):
+            os.rename(old, target)
+        else:
+            _dispose_pack_folder(old, f"{target.name}-old", warnings)
+    if os.path.lexists(new):
+        if is_link(new):
+            raise PackError(f"링크인 잔여 폴더가 있다: {new}")
+        _dispose_pack_folder(new, f"{target.name}-new", warnings)
+
+
+def _download(pack: dict, temp: Path) -> Path:
+    """`commit`을 체크아웃한 저장소 폴더."""
+    repo = temp / "repo"
+    repo.mkdir()
+    options = ("-c", "core.symlinks=false")
+    try:
+        profile_repo.git_at(repo, *options, "init", "-q", timeout=GIT_TIMEOUT)
+        profile_repo.git_at(repo, "remote", "add", "origin", pack["source"], timeout=GIT_TIMEOUT)
+        profile_repo.git_at(
+            repo, *options, "fetch", "--quiet", "--depth", "1", "--filter=blob:none",
+            "--no-tags", "origin", pack["commit"], timeout=GIT_TIMEOUT,
+        )
+        if pack.get("path"):
+            pattern = f"/{pack['path'].strip('/')}/"
+            profile_repo.git_at(repo, "sparse-checkout", "init", "--no-cone", timeout=GIT_TIMEOUT)
+            profile_repo.git_at(repo, "sparse-checkout", "set", "--", pattern, timeout=GIT_TIMEOUT)
+        profile_repo.git_at(repo, *options, "checkout", "--quiet", "--detach", "FETCH_HEAD",
+                            timeout=GIT_TIMEOUT)
+        head = profile_repo.git_at(repo, "rev-parse", "HEAD").strip()
+    except profile_repo.GitError as error:
+        raise PackError(f"{pack['name']}: 내려받지 못했다. {error}") from None
+    if head != pack["commit"]:
+        raise PackError(f"{pack['name']}: 받은 커밋 {head}이 매니페스트의 {pack['commit']}와 다르다")
+    return repo
+
+
+def _source_files(repo: Path, origin: Path) -> tuple[Path, list[Path]]:
+    """(원본 폴더, 복사할 파일의 상대 경로). `.git`과 링크는 뺀다."""
+    folder = origin.resolve()
+    if not folder.is_relative_to(repo.resolve()) or not folder.is_dir():
+        raise PackError(f"원본 폴더가 없거나 저장소 밖이다: {origin.name}")
+    if not (folder / "SKILL.md").is_file() or is_link(folder / "SKILL.md"):
+        raise PackError("원본 폴더에 SKILL.md가 없다")
+    files: list[Path] = []
+    size = 0
+    for current, names, found in os.walk(folder):
+        # os.walk는 정션을 따라간다. 여기서 뺀다.
+        names[:] = [n for n in names if n.lower() != ".git" and not is_link(Path(current, n))]
+        for name in found:
+            path = Path(current, name)
+            if name.lower() == ".git" or is_link(path):
+                continue
+            files.append(path.relative_to(folder))
+            size += path.stat().st_size
+            if len(files) > MAX_FILES or size > MAX_BYTES:
+                raise PackError(f"팩이 너무 크다 (파일 {MAX_FILES}개 · 5MB까지)")
+    return folder, files
+
+
+def _replace_folder(
+    pack: dict, source: Path, files: list[Path], new_hashes: dict[str, str], target: Path, warnings: list[str]
+) -> None:
+    """새 폴더를 옆에 만들고 이름 바꾸기로 교체한다. 기존 폴더가 그대로가 아니면 통째 백업으로 옮긴다."""
+    new = target.with_name(target.name + ".wisp-new")
+    old = target.with_name(target.name + ".wisp-old")
+    mark = {"v": 1, "name": pack["name"], "source": pack["source"], "commit": pack.get("commit"),
+            "license": pack["license"], "files": new_hashes}
+    try:
+        new.mkdir(parents=True)
+        (new / MARK).write_text(json.dumps(mark, ensure_ascii=False) + "\n", encoding="utf-8")
+        for relative in files:
+            if relative == Path(MARK):
+                continue
+            (new / relative).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / relative, new / relative)
+
+        if not os.path.lexists(target):
+            os.rename(new, target)
+            return
+
+        if _is_pristine(target):
+            os.rename(target, old)
+            try:
+                os.rename(new, target)
+            except OSError:
+                os.rename(old, target)
+                raise
+            try:
+                _remove_tree(old)
+            except OSError as error:
+                warnings.append(f"{old}: 옛 폴더를 지우지 못했다: {error}")
+            return
+
+        # 설치한 그대로가 아니다: 통째 백업으로 이동 실패 시 target을 건드리지 않고 그대로 실패한다.
+        dest = _backup_folder(target, target.name)
+        try:
+            os.rename(new, target)
+        except OSError:
+            os.rename(dest, target)
+            raise
+        warnings.append(f"{target}: 사용자가 추가 · 수정했거나 판정할 수 없는 파일이 있어 백업으로 옮겼다: {dest}")
+    finally:
+        if new.exists():
+            shutil.rmtree(new, ignore_errors=True)
+
+
+def install(pack: dict) -> tuple[list[Path], list[str]]:
+    """(설치한 폴더, 경고). 실패는 PackError · OSError · lock.Busy."""
+    installed: list[Path] = []
+    warnings: list[str] = []
+    with _pack_lock():
+        usable = []
+        for target in targets(pack):
+            _recover_interrupted(target, warnings)
+            if state(pack, target) == "비-wisp 폴더":
+                warnings.append(f"{target}: wisp 것이 아닌 같은 이름의 폴더가 있어 건너뛰었다")
+            else:
+                usable.append(target)
+        if not usable:
+            return installed, warnings or [f"{pack['name']}: 설치할 에이전트가 profile에 없다"]
+        temp = Path(tempfile.mkdtemp(prefix="wisp-pack-"))
+        try:
+            if pack["source"] == "local":
+                repo = adapters.repo_root()
+                origin = repo / "packs" / pack["name"]
+            else:
+                repo = _download(pack, temp)
+                origin = repo / pack.get("path", "")
+            source, files = _source_files(repo, origin)
+            new_hashes = {rel.as_posix(): _sha256(source / rel) for rel in files if rel != Path(MARK)}
+            for target in usable:
+                mark = _read_mark(target) if _is_pack(target) else {}
+                if (_is_pristine(target) and mark.get("name") == pack["name"]
+                        and mark.get("commit") == pack.get("commit") and mark.get("files") == new_hashes):
+                    warnings.append(f"{target}: 이미 최신이라 건너뛰었다")
+                    continue
+                _replace_folder(pack, source, files, new_hashes, target, warnings)
+                installed.append(target)
+        finally:
+            try:
+                _remove_tree(temp)
+            except OSError as error:
+                warnings.append(f"{temp}: 임시 폴더를 지우지 못했다: {error}")
+    return installed, warnings
+
+
+# --- 제거 -------------------------------------------------------------------------
+
+
+def installed_folders(name: str) -> list[Path]:
+    """`name` 팩의 표시 파일이 있는 폴더. 매니페스트에서 빠진 팩도 찾는다."""
+    if not _NAME.fullmatch(name):  # 명령 인자다. `..`로 스킬 폴더 밖을 가리키지 못하게 한다.
+        return []
+    folders = [root / name for root in _skill_roots()]
+    return dedupe_paths([f for f in folders if _is_pack(f) and _read_mark(f).get("name") == name])
+
+
+def all_installed_folders() -> list[Path]:
+    """모든 에이전트 스킬 폴더에서 `.wisp-pack.json`이 있는 폴더 (실제 경로 중복 제거)."""
+    found: list[Path] = []
+    for root in _skill_roots():
+        if root.is_dir():
+            found += [f for f in sorted(root.iterdir()) if _is_pack(f)]
+    return dedupe_paths(found)
+
+
+def remove(name: str, warnings: list[str] | None = None) -> list[Path]:
+    folders = installed_folders(name)
+    if not folders:
+        return []
+    notes: list[str] = []
+    removed: list[Path] = []
+    with _pack_lock():
+        for folder in installed_folders(name):
+            _dispose_pack_folder(folder, folder.name, notes)
+            removed.append(folder)
+    if warnings is not None:
+        warnings += notes
+    return removed
+
+
+def remove_all(warnings: list[str] | None = None) -> list[Path]:
+    """`uninstall`용. 표시 파일이 있는 폴더 전부. 1개가 실패해도 나머지를 처리하고 끝에 올린다."""
+    candidates: list[Path] = []
+    errors: list[str] = []
+    for root in _skill_roots():
+        try:
+            if root.is_dir():
+                candidates += [f for f in sorted(root.iterdir()) if _is_pack(f)]
+        except OSError as error:
+            errors.append(f"{root}: {error}")
+    candidates = dedupe_paths(candidates)
+    removed: list[Path] = []
+    notes: list[str] = []
+    if candidates:
+        with _pack_lock():
+            for folder in candidates:
+                try:
+                    _dispose_pack_folder(folder, folder.name, notes)
+                    removed.append(folder)
+                except OSError as error:
+                    errors.append(f"{folder}: {error}")
+    if warnings is not None:
+        warnings += notes
+    if errors:
+        raise PackError("팩을 지우지 못했다: " + " / ".join(errors))
+    return removed
