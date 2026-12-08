@@ -19,7 +19,7 @@ Claude Code · Codex · Antigravity의 설정(하네스)을 한 곳에서 관리
 ## 설치
 
 ```powershell
-git clone https://github.com/Dawnilove/wisp wisp
+git clone https://github.com/DotoriLab/wisp wisp
 cd wisp
 .\install.cmd
 ```

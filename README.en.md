@@ -19,7 +19,7 @@ Manage the settings (harness) of Claude Code, Codex and Antigravity in one place
 ## Install
 
 ```powershell
-git clone https://github.com/Dawnilove/wisp wisp
+git clone https://github.com/DotoriLab/wisp wisp
 cd wisp
 .\install.cmd
 ```
