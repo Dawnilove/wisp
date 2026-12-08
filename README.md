@@ -102,7 +102,7 @@ wisp packs remove <이름>
 | `handoff` | 이 저장소 | `HANDOFF.md` 작성 |
 | `ship` | 이 저장소 | 커밋 · push 전 점검 |
 | `data-iso` | 이 저장소 (일부는 [anatomy](https://github.com/wheresryan22/anatomy), MIT) | 측정 자료의 등각 SVG 그림 |
-| `humanizer-ko` | 이 저장소 (blader/humanizer의 한국어 판, MIT) | AI 같은 한국어 글 다듬기 |
+| `humanizer-ko` | 이 저장소 (`blader/humanizer` · `IsaacEryn/humanizer-ko` · `rkttu/humanizer-ko` 참고, MIT) | AI 같은 한국어 글 다듬기 (32패턴 + SNS 기준) |
 
 외부 팩은 고정한 커밋을 내려받는다. 같은 이름의 폴더가 이미 있고 wisp가 만든 것이 아니면 건너뛴다. 같은 버전의 변경 없는 재설치는 생략하며, 재설치 · 제거 때 사용자가 추가하거나 고친 파일(또는 판정할 수 없는 파일)이 있으면 폴더를 통째 `~/.wisp/backup/packs/`로 옮기고 경로를 알린다.
 

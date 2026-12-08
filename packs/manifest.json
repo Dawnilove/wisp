@@ -89,7 +89,7 @@
   {
     "name": "humanizer-ko",
     "kind": "skill",
-    "description": "Rewrites AI-sounding Korean prose so it reads like a person wrote it. A Korean adaptation of blader/humanizer.",
+    "description": "Rewrites AI-sounding Korean prose so it reads like a person wrote it (32 Korean patterns + SNS guide). Adapted from blader/humanizer, IsaacEryn/humanizer-ko, and rkttu/humanizer-ko.",
     "source": "local",
     "license": "MIT",
     "agents": ["claude", "codex", "antigravity"]

@@ -102,7 +102,7 @@ wisp packs remove <name>
 | `handoff` | this repo | Write `HANDOFF.md` |
 | `ship` | this repo | Pre-commit / pre-push checklist |
 | `data-iso` | this repo (partly from [anatomy](https://github.com/wheresryan22/anatomy), MIT) | Isometric SVG figures of measured data |
-| `humanizer-ko` | this repo (Korean adaptation of blader/humanizer, MIT) | De-AI Korean prose |
+| `humanizer-ko` | this repo (adapted from `blader/humanizer`, `IsaacEryn/humanizer-ko`, `rkttu/humanizer-ko`, MIT) | De-AI Korean prose (32 patterns + SNS guide) |
 
 External packs are downloaded at a pinned commit. A folder with the same name that wisp did not create is left alone. Unchanged reinstalls of the same version are skipped. If a pack folder has files you added or edited (or anything that cannot be verified), wisp moves the whole folder to `~/.wisp/backup/packs/` and prints the path.
 
