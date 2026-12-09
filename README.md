@@ -1,10 +1,10 @@
 English | [한국어](README.ko.md)
 
 <p align="center">
-  <img src="assets/clew-mascot.jpg" alt="clew (실뭉치)" width="180" />
+  <img src="assets/clew-mascot.jpg" alt="clew (실타래)" width="180" />
 </p>
 
-<h1 align="center">clew (실타레)</h1>
+<h1 align="center">clew (실타래)</h1>
 
 <p align="center"><b>An evolving harness that manages instruction files and hooks for Claude Code, Codex, and Antigravity from one place, and keeps only the rules a human approved.</b></p>
 

@@ -1,10 +1,10 @@
 [English](README.md) | 한국어
 
 <p align="center">
-  <img src="assets/clew-mascot.jpg" alt="clew (실뭉치)" width="180" />
+  <img src="assets/clew-mascot.jpg" alt="clew (실타래)" width="180" />
 </p>
 
-<h1 align="center">clew (실뭉치)</h1>
+<h1 align="center">clew (실타래)</h1>
 
 <p align="center"><b>Claude Code · Codex · Antigravity의 지시 파일과 훅을 한 곳에서 관리하고, 사람이 승인한 규칙만 쌓아 가는 진화형 하네스.</b></p>
 
