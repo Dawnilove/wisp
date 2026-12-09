@@ -119,6 +119,19 @@ class ToggleTest(ExtrasHome):
         self.assertEqual(self.extras(), ["codex-rules", "agents"])
         self.assertEqual(self.kinds(), sorted(BASE))
 
+    def test_project_rules_install_and_remove(self):
+        self.init("--with", "project-rules")
+        self.assertIn("project-rules", self.extras())
+        self.assertEqual(self.kinds(), sorted([*BASE, ("SessionStart", None, "project_rules")]))
+        hooks = json.loads(self.settings.read_text(encoding="utf-8"))["hooks"]
+        (entry,) = hooks["SessionStart"]
+        self.assertNotIn("matcher", entry)
+        self.assertEqual(entry["hooks"][0]["timeout"], 10)
+
+        self.init("--without", "project-rules")
+        self.assertNotIn("project-rules", self.extras())
+        self.assertEqual(self.kinds(), sorted(BASE))
+
 
 class SkipTest(ExtrasHome):
     def test_user_hooks_with_same_job_are_skipped_with_warning(self):
@@ -319,6 +332,29 @@ class HookProcessTest(ExtrasHome):
         self.assertEqual(result["decision"], "block")
         self.assertIn("broken.py", result["reason"])
 
+    def test_project_rules_hook_runs_when_on_and_silent_when_off_or_empty(self):
+        from clew.core import project_rules
+
+        payload = json.dumps({"cwd": str(self.work)}).encode("utf-8")
+
+        self.set_profile(extras=["project-rules"])
+        empty = self.run_hook("project_rules", payload)
+        self.assertEqual((empty.returncode, empty.stdout, empty.stderr), (0, b"", b""))
+
+        project_rules.add_rule("style", "프로젝트 전용 규칙 본문이다.", self.work)
+
+        self.set_profile(extras=[])
+        off = self.run_hook("project_rules", payload)
+        self.assertEqual((off.returncode, off.stdout, off.stderr), (0, b"", b""))
+
+        self.set_profile(extras=["project-rules"])
+        on = self.run_hook("project_rules", payload)
+        self.assertEqual((on.returncode, on.stderr), (0, b""))
+        self.assertTrue(on.stdout.isascii())
+        specific = json.loads(on.stdout)["hookSpecificOutput"]
+        self.assertEqual(specific["hookEventName"], "SessionStart")
+        self.assertIn("프로젝트 전용 규칙 본문이다.", specific["additionalContext"])
+
     def test_extras_do_not_run_for_other_agents_or_unknown_kind(self):
         self.set_profile(extras=["reply-guard", "compact-handoff"])
         for agent, kind in (("codex", "reply_guard"), ("claude", "nope")):
@@ -342,6 +378,11 @@ class AdapterTableTest(unittest.TestCase):
         self.assertEqual(
             adapters.EXTRA_HOOKS["verify-gate"],
             adapters.ExtraHook("claude", "Stop", None, "verify_gate", 15, "clew-verify-gate"),
+        )
+        self.assertIn("project-rules", adapters.EXTRA_NAMES)
+        self.assertEqual(
+            adapters.EXTRA_HOOKS["project-rules"],
+            adapters.ExtraHook("claude", "SessionStart", None, "project_rules", 10, "clew-project-rules"),
         )
 
     def test_hook_agent_table_matches_adapters(self):  # reviewfix 5: hook.main의 허용 표와 adapters 표가 어긋나면 실패

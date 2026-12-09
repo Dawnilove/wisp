@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import subprocess
 import tempfile
@@ -238,6 +239,41 @@ class TestProjectRules(unittest.TestCase):
         # wipe()는 사용자 작성 프로젝트 규칙 원본(projects/)을 지우지 않는다.
         datastore.wipe()
         self.assertEqual(project_rules.list_rules(git_repo), ["repo-wide"])
+
+    def test_run_hook_silent_when_no_rules_or_invalid_input(self) -> None:
+        self.assertEqual(project_rules.run_hook(json.dumps({"cwd": str(self.repo_a)})), "")
+        self.assertEqual(project_rules.run_hook("{not json"), "")
+        self.assertEqual(project_rules.run_hook("[]"), "")
+        self.assertEqual(project_rules.run_hook(json.dumps({"cwd": 123})), "")
+        with mock.patch("clew.core.project_rules.render_project_rules", side_effect=RuntimeError("boom")):
+            self.assertEqual(project_rules.run_hook(json.dumps({"cwd": str(self.repo_a)})), "")
+
+    def test_run_hook_injects_rules_for_git_root_and_subdir(self) -> None:
+        git_repo = Path(self._tmp.name) / "git-hook-project"
+        nested = git_repo / "pkg" / "sub"
+        nested.mkdir(parents=True)
+        subprocess.run(
+            ["git", "init"],
+            cwd=str(git_repo),
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        project_rules.add_rule("coding-style", "모든 함수에 타입 힌트를 적는다.", git_repo)
+
+        for target in (git_repo, nested):
+            with self.subTest(target=str(target)):
+                out = project_rules.run_hook(json.dumps({"cwd": str(target)}))
+                self.assertTrue(out)
+                self.assertTrue(out.isascii())
+                parsed = json.loads(out)
+                specific = parsed["hookSpecificOutput"]
+                self.assertEqual(specific["hookEventName"], "SessionStart")
+                self.assertIn("## coding-style", specific["additionalContext"])
+                self.assertIn("모든 함수에 타입 힌트를 적는다.", specific["additionalContext"])
+
+        # 규칙이 없는 다른 프로젝트는 토큰 0(빈 문자열)이어야 한다.
+        self.assertEqual(project_rules.run_hook(json.dumps({"cwd": str(self.repo_b)})), "")
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ class ExtraHook(NamedTuple):
 
 # `profile.json`의 `extras`에 쓸 수 있는 이름. `reply-guard` · `compact-handoff` · `token-gate-*`는 훅, `agents` · `codex-rules`는 파일(에이전트 정의 · Codex 규칙)이다.
 EXTRA_NAMES = ("reply-guard", "compact-handoff", "token-gate-claude", "token-gate-codex", "token-gate-antigravity",
-               "session-length-claude", "session-length-codex", "verify-gate", "agents", "codex-rules")
+               "session-length-claude", "session-length-codex", "verify-gate", "project-rules", "agents", "codex-rules")
 FILE_EXTRAS = ("agents", "codex-rules")
 # `profile.json`에 `extras` 키가 없을 때의 기본값. 키가 있으면 (빈 목록이어도) 그 값만 쓴다. 끄면 `[]`가 남는다.
 DEFAULT_EXTRAS = ("codex-rules",)
@@ -42,6 +42,7 @@ EXTRA_HOOKS = {
     "session-length-claude": ExtraHook("claude", "UserPromptSubmit", None, "session_length", 10, "session-length"),
     "session-length-codex": ExtraHook("codex", "UserPromptSubmit", None, "session_length", 10, "session-length"),
     "verify-gate": ExtraHook("claude", "Stop", None, "verify_gate", 15, "clew-verify-gate"),
+    "project-rules": ExtraHook("claude", "SessionStart", None, "project_rules", 10, "clew-project-rules"),
 }
 STATUS = {"claude": "검증됨", "codex": "미검증", "antigravity": "검증됨"}
 # 에이전트 훅은 검증됐어도 이 선택 훅의 이벤트 이름 · 입력 모양 · 거부 JSON은 실제 에이전트에서 확인하지 못했다 (삭제하지 않는다)

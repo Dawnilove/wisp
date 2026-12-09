@@ -7,6 +7,7 @@ Git 저장소 안에는 파일을 전혀 만들지 않고, 사용자 로컬 격�
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -150,3 +151,34 @@ def render_project_rules(cwd: Path | None = None) -> str:
         if body:
             sections.append(f"## {name}\n\n{body}")
     return ("\n\n".join(sections) + "\n") if sections else ""
+
+
+def run_hook(stdin_text: str) -> str:
+    """Claude SessionStart 훅: stdin JSON의 `cwd` 프로젝트 규칙을 컨텍스트 JSON으로 돌려준다.
+
+    규칙이 없거나 오류가 나면 빈 문자열을 돌려준다(토큰 0, fail-open).
+    """
+    try:
+        payload = json.loads(stdin_text) if isinstance(stdin_text, str) and stdin_text.strip() else {}
+        if not isinstance(payload, dict):
+            return ""
+        raw_cwd = payload.get("cwd")
+        if raw_cwd is None or raw_cwd == "":
+            target = Path.cwd()
+        elif isinstance(raw_cwd, str):
+            target = Path(raw_cwd)
+        else:
+            return ""
+        rendered = render_project_rules(target)
+        if not rendered:
+            return ""
+        context = f"# 프로젝트 규칙 (clew project)\n\n{rendered.strip()}\n"
+        output = {
+            "hookSpecificOutput": {
+                "hookEventName": "SessionStart",
+                "additionalContext": context,
+            }
+        }
+        return json.dumps(output, ensure_ascii=True)
+    except Exception:
+        return ""
