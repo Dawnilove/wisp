@@ -153,7 +153,8 @@ class SkipTest(ExtrasHome):
         self.assertEqual(self.kinds(), sorted([*BASE, COMPACT]))
         _, report = self.call(doctor_command)
         self.assertNotIn("문제: 선택 훅", report)
-        self.assertIn("reply-guard 건너뜀 (언어 en은 지원하지 않는다)", report)
+        self.assertNotIn("Issue: ", report)
+        self.assertIn("reply-guard skipped (언어 en은 지원하지 않는다)", report)
 
     def test_unknown_name_in_profile_is_ignored_with_one_doctor_warning(self):
         self.init()
@@ -300,6 +301,24 @@ class HookProcessTest(ExtrasHome):
         done = self.run_hook("compact_handoff", b"{}")
         self.assertEqual((done.returncode, done.stdout), (0, b""))
 
+    def test_verify_gate_hook_runs_when_on_and_silent_when_off(self):
+        subprocess.run(
+            ["git", "-C", str(self.work), "init", "-q"],
+            check=True, capture_output=True,
+        )
+        (self.work / "broken.py").write_text("def broken(:\n", encoding="utf-8")
+
+        self.set_profile(extras=[])
+        off = self.run_hook("verify_gate", self.stop_payload())
+        self.assertEqual((off.returncode, off.stdout, off.stderr), (0, b"", b""))
+
+        self.set_profile(extras=["verify-gate"])
+        on = self.run_hook("verify_gate", self.stop_payload())
+        self.assertEqual((on.returncode, on.stderr), (0, b""))
+        result = json.loads(on.stdout.decode("utf-8"))
+        self.assertEqual(result["decision"], "block")
+        self.assertIn("broken.py", result["reason"])
+
     def test_extras_do_not_run_for_other_agents_or_unknown_kind(self):
         self.set_profile(extras=["reply-guard", "compact-handoff"])
         for agent, kind in (("codex", "reply_guard"), ("claude", "nope")):
@@ -319,6 +338,11 @@ class AdapterTableTest(unittest.TestCase):
                          {"token-gate-claude", "token-gate-codex", "token-gate-antigravity"})
         self.assertEqual({hook.agent for hook in adapters.EXTRA_HOOKS.values()}, {"claude", "codex", "antigravity"})
         self.assertTrue(set(adapters.EXTRA_HOOKS) <= set(adapters.EXTRA_NAMES))
+        self.assertIn("verify-gate", adapters.EXTRA_NAMES)
+        self.assertEqual(
+            adapters.EXTRA_HOOKS["verify-gate"],
+            adapters.ExtraHook("claude", "Stop", None, "verify_gate", 15, "clew-verify-gate"),
+        )
 
     def test_hook_agent_table_matches_adapters(self):  # reviewfix 5: hook.main의 허용 표와 adapters 표가 어긋나면 실패
         from clew.core import hook

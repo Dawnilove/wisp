@@ -1,0 +1,244 @@
+"""`clew project` 및 `clew.core.project_rules` 단위 · CLI 시험 (격리 HOME 전용)."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from clew.commands import project as project_cmd
+from clew.core import datastore, paths, project_rules
+from tests.home import isolate_home
+
+
+def _run_cli(argv: list[str]) -> tuple[int, str, str]:
+    out = io.StringIO()
+    err = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = project_cmd.run(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+class TestProjectRules(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        root = Path(self._tmp.name)
+        self.home = root / "home"
+        self.local = root / "local"
+        self.repo_a = root / "repo-alpha"
+        self.repo_b = root / "repo-beta"
+        for folder in (self.home, self.local, self.repo_a, self.repo_b):
+            folder.mkdir()
+        isolate_home(self, self.home, self.local)
+
+    def test_two_projects_are_isolated_and_repos_remain_untouched(self) -> None:
+        id_a = project_rules.project_id(self.repo_a)
+        id_b = project_rules.project_id(self.repo_b)
+        self.assertEqual(len(id_a), 12)
+        self.assertEqual(len(id_b), 12)
+        self.assertNotEqual(id_a, id_b)
+        self.assertEqual(id_a, project_rules.project_id(self.repo_a))
+
+        dir_a = project_rules.project_rules_dir(self.repo_a)
+        dir_b = project_rules.project_rules_dir(self.repo_b)
+        self.assertEqual(dir_a, paths.local_dir() / "projects" / id_a / "rules")
+        self.assertEqual(dir_b, paths.local_dir() / "projects" / id_b / "rules")
+        self.assertNotEqual(dir_a, dir_b)
+
+        project_rules.add_rule("style", "들여쓰기는 스페이스 4칸을 쓴다.", self.repo_a)
+        project_rules.add_rule("testing", "통합 시험은 격리 HOME에서만 돌린다.", self.repo_b)
+
+        self.assertEqual(project_rules.list_rules(self.repo_a), ["style"])
+        self.assertEqual(project_rules.list_rules(self.repo_b), ["testing"])
+
+        # 프로젝트 폴더(Git 저장소) 자체에는 파일이 0개 생성돼야 한다.
+        self.assertEqual(list(self.repo_a.rglob("*")), [])
+        self.assertEqual(list(self.repo_b.rglob("*")), [])
+
+    def test_windows_normcase_determinism(self) -> None:
+        if os.name != "nt":
+            self.skipTest("Windows normcase 전용 검증")
+        upper_path = Path(str(self.repo_a).upper())
+        lower_path = Path(str(self.repo_a).lower())
+        self.assertEqual(
+            project_rules.project_id(upper_path),
+            project_rules.project_id(lower_path),
+        )
+
+    def test_cli_round_trip_and_confirm_human_rejection(self) -> None:
+        # 1. path 출력
+        code, out, err = _run_cli(["path", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.strip(), str(project_rules.project_rules_dir(self.repo_a)))
+
+        # 2. 초기 list (비어 있음)
+        code, out, err = _run_cli(["list", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("없다", out)
+
+        # 3. add: confirm_human 거부 시 무변경
+        with mock.patch("clew.commands.project.confirm_human", return_value=False) as mocked:
+            code, out, err = _run_cli(["add", "api-style", "REST 응답은 JSON으로 반환한다.", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 1)
+        self.assertIn("취소", out)
+        mocked.assert_called_once()
+        self.assertEqual(mocked.call_args[0][0], "clew 프로젝트 규칙 추가")
+        self.assertEqual(project_rules.list_rules(self.repo_a), [])
+
+        # 4. add: confirm_human 승인 시 저장
+        with mock.patch("clew.commands.project.confirm_human", return_value=True) as mocked:
+            code, out, err = _run_cli(["add", "api-style", "REST 응답은 JSON으로 반환한다.", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("저장했다", out)
+        self.assertEqual(mocked.call_args[0][0], "clew 프로젝트 규칙 추가")
+
+        # 5. list / show / render_project_rules
+        code, out, err = _run_cli(["list", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.strip().splitlines(), ["api-style"])
+
+        code, out, err = _run_cli(["show", "api-style", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.strip(), "REST 응답은 JSON으로 반환한다.")
+
+        rendered = project_rules.render_project_rules(self.repo_a)
+        self.assertIn("## api-style", rendered)
+        self.assertIn("REST 응답은 JSON으로 반환한다.", rendered)
+
+        # 6. remove: confirm_human 거부 시 무변경
+        with mock.patch("clew.commands.project.confirm_human", return_value=False) as mocked:
+            code, out, err = _run_cli(["remove", "api-style", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 1)
+        self.assertIn("취소", out)
+        self.assertEqual(mocked.call_args[0][0], "clew 프로젝트 규칙 삭제")
+        self.assertEqual(project_rules.list_rules(self.repo_a), ["api-style"])
+
+        # 7. remove: confirm_human 승인 시 삭제
+        with mock.patch("clew.commands.project.confirm_human", return_value=True) as mocked:
+            code, out, err = _run_cli(["remove", "api-style", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("삭제했다", out)
+        self.assertEqual(mocked.call_args[0][0], "clew 프로젝트 규칙 삭제")
+        self.assertEqual(project_rules.list_rules(self.repo_a), [])
+        self.assertEqual(project_rules.render_project_rules(self.repo_a), "")
+        self.assertEqual(list(self.repo_a.rglob("*")), [])
+
+    def test_no_yes_flag_and_pipe_bypass_blocked(self) -> None:
+        # --yes 플래그는 존재하지 않아야 한다.
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as ctx:
+                project_cmd.run(["add", "rule-1", "본문", "--yes", "--cwd", str(self.repo_a)])
+        self.assertEqual(ctx.exception.code, 2)
+
+        # 비대화형 파이프(stdin.isatty() == False) + CLEW_NO_WINDOW=1 환경에서는 거부된다.
+        fake_stdin = mock.Mock(isatty=mock.Mock(return_value=False))
+        with mock.patch("sys.stdin", fake_stdin):
+            code, out, err = _run_cli(["add", "rule-1", "본문", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 1)
+        self.assertEqual(project_rules.list_rules(self.repo_a), [])
+
+    def test_secrets_and_personal_paths_are_rejected(self) -> None:
+        # 테스트 파일 자체가 개인정보 가드에 걸리지 않도록 런타임에 조립한다.
+        fake_token = "sk-" + "proj-" + "1234567890abcdef1234567890"
+        fake_privkey = "-----BEGIN " + "PRIVATE KEY-----"
+        fake_assign = "api_" + "key=" + "AbCdEf1234567890XyZ"
+        fake_home_path = "C:\\Us" + "ers\\alice\\secret.txt"
+
+        for secret_body in (
+            f"키: {fake_token}",
+            fake_privkey,
+            fake_assign,
+            f"경로: {fake_home_path}",
+        ):
+            with self.assertRaises(ValueError):
+                project_rules.add_rule("bad-rule", secret_body, self.repo_a)
+
+            with mock.patch("clew.commands.project.confirm_human", return_value=True) as mocked:
+                code, _out, err = _run_cli(["add", "bad-rule", secret_body, "--cwd", str(self.repo_a)])
+            self.assertEqual(code, 1)
+            self.assertIn("민감 정보", err)
+            mocked.assert_not_called()
+
+        self.assertEqual(project_rules.list_rules(self.repo_a), [])
+
+    def test_invalid_names_and_missing_rules_are_rejected(self) -> None:
+        bad_names = [
+            "../evil",
+            "..\\evil",
+            "a/b",
+            "UPPER",
+            "-leading",
+            "",
+            "a" * 41,
+            "name.md",
+            "space name",
+        ]
+        for bad in bad_names:
+            with self.assertRaises(ValueError):
+                project_rules.add_rule(bad, "정상 본문", self.repo_a)
+            with mock.patch("clew.commands.project.confirm_human", return_value=True) as mocked:
+                code, _out, err = _run_cli(["add", "--cwd", str(self.repo_a), "--", bad, "정상 본문"])
+            self.assertEqual(code, 1)
+            self.assertIn("잘못된 규칙 이름", err)
+            mocked.assert_not_called()
+
+        # 없는 규칙 조회 · 삭제 실패
+        with self.assertRaises(FileNotFoundError):
+            project_rules.read_rule("missing", self.repo_a)
+        with self.assertRaises(FileNotFoundError):
+            project_rules.remove_rule("missing", self.repo_a)
+
+        code, _out, err = _run_cli(["show", "missing", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 1)
+        self.assertIn("규칙이 없다", err)
+
+        code, _out, err = _run_cli(["remove", "missing", "--cwd", str(self.repo_a)])
+        self.assertEqual(code, 1)
+        self.assertIn("규칙이 없다", err)
+
+    def test_symlink_target_is_blocked(self) -> None:
+        with mock.patch("clew.core.project_rules.is_link", return_value=True):
+            with self.assertRaises(ValueError):
+                project_rules.add_rule("safe-name", "본문", self.repo_a)
+            with self.assertRaises(ValueError):
+                project_rules.list_rules(self.repo_a)
+
+    def test_git_repo_root_and_subdir_share_same_project_id(self) -> None:
+        git_repo = Path(self._tmp.name) / "git-project"
+        nested = git_repo / "src" / "pkg"
+        nested.mkdir(parents=True)
+        subprocess.run(
+            ["git", "init"],
+            cwd=str(git_repo),
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        root_id = project_rules.project_id(git_repo)
+        sub_id = project_rules.project_id(git_repo / "src")
+        deep_id = project_rules.project_id(nested)
+        self.assertEqual(root_id, sub_id)
+        self.assertEqual(root_id, deep_id)
+        self.assertEqual(
+            project_rules.project_rules_dir(git_repo),
+            project_rules.project_rules_dir(nested),
+        )
+
+        project_rules.add_rule("repo-wide", "저장소 전역 규칙", git_repo)
+        self.assertEqual(project_rules.list_rules(nested), ["repo-wide"])
+        self.assertEqual(project_rules.read_rule("repo-wide", nested).strip(), "저장소 전역 규칙")
+
+        # wipe()는 사용자 작성 프로젝트 규칙 원본(projects/)을 지우지 않는다.
+        datastore.wipe()
+        self.assertEqual(project_rules.list_rules(git_repo), ["repo-wide"])
+
+
+if __name__ == "__main__":
+    unittest.main()

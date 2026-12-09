@@ -798,6 +798,20 @@ class GitHubPackTest(PackHome):
         self.assertEqual(code, 1, output)
         self.assertIn("--path는 외부 GitHub 저장소", output)
 
+    def test_github_external_pack_appears_in_list(self):
+        bare = self.make_bare()
+        allowing = functools.partial(packs.resolve_github_pack, allow_file=True)
+        p_stdin, p_input = self._human_input("y")
+        with mock.patch.object(packs, "github_url", return_value=bare.as_uri()), \
+                mock.patch.object(packs, "resolve_github_pack", allowing), \
+                p_stdin, p_input:
+            code, output = self.call("packs", "install", "alice/demo")
+        self.assertEqual(code, 0, output)
+
+        code, listed = self.call("packs")
+        self.assertEqual(code, 0, listed)
+        self.assertIn(f"demo  external  {self.commit[:7]}  -  설치됨 (외부)", listed)
+
 
 if __name__ == "__main__":
     unittest.main()

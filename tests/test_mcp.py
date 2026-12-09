@@ -2,11 +2,13 @@
 
 import io
 import json
+import subprocess
 import tempfile
 import tomllib
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from clew import __main__ as cli
 from clew.core import guard, mcp
@@ -215,8 +217,8 @@ class McpPrintTest(unittest.TestCase):
                 self.assertEqual(stdout, "")
                 self.assertIn("mcp print 실패", stderr)
 
-    def test_only_print_subcommand_is_supported(self):
-        for sub in ("add", "sync", "apply"):
+    def test_unsupported_subcommands_are_rejected(self):
+        for sub in ("add", "sync", "remove"):
             with self.subTest(sub=sub):
                 err = io.StringIO()
                 with redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
@@ -229,6 +231,220 @@ class McpPrintTest(unittest.TestCase):
         self.assertEqual(guard.scan(text), [])
         self.assertIn("<VAULT_PATH>", text)
         self.assertIn("qmd", text)
+
+
+class McpApplyTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        isolate_home(self, self.home, self.root / "local")
+
+    def _write_catalog(self, content: str | dict, name: str = "catalog.mcp.json") -> Path:
+        path = self.root / name
+        text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False, indent=2)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def _run_cli(self, *args: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(["mcp", *args])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_build_apply_commands_generates_safe_claude_and_codex_argv(self):
+        servers = {
+            "qmd-vault": {
+                "command": "qmd",
+                "args": ["mcp", "--root", "/vault"],
+                "env": {"API_KEY": "${API_KEY}"},
+            },
+            "remote-docs": {
+                "type": "http",
+                "url": "https://mcp.example.com/sse",
+            },
+        }
+        claude_warnings: list[str] = []
+        claude_cmds = mcp.build_apply_commands(servers, "claude", warnings=claude_warnings)
+        self.assertEqual(claude_warnings, [])
+        self.assertEqual(len(claude_cmds), 2)
+        self.assertEqual(claude_cmds[0][:5], ["claude", "mcp", "add-json", "--scope", "user"])
+        self.assertEqual(claude_cmds[0][5], "qmd-vault")
+        self.assertEqual(json.loads(claude_cmds[0][6]), servers["qmd-vault"])
+        self.assertEqual(claude_cmds[1][5], "remote-docs")
+        self.assertEqual(json.loads(claude_cmds[1][6]), servers["remote-docs"])
+
+        codex_warnings: list[str] = []
+        codex_cmds = mcp.build_apply_commands(servers, "codex", warnings=codex_warnings)
+        self.assertEqual(
+            codex_cmds,
+            [
+                ["codex", "mcp", "add", "qmd-vault", "--", "qmd", "mcp", "--root", "/vault"],
+                ["codex", "mcp", "add", "remote-docs", "--url", "https://mcp.example.com/sse"],
+            ],
+        )
+        self.assertTrue(any("평문" in w and "env" in w for w in codex_warnings))
+
+        unsupported_warnings: list[str] = []
+        self.assertEqual(
+            mcp.build_apply_commands(servers, "antigravity", warnings=unsupported_warnings),
+            [],
+        )
+        self.assertEqual(len(unsupported_warnings), 1)
+
+    def test_dry_run_prints_commands_without_running_subprocess_or_confirm(self):
+        catalog = self._write_catalog({
+            "mcpServers": {
+                "qmd": {"command": "qmd", "args": ["mcp"]}
+            }
+        })
+        with (
+            mock.patch("clew.core.mcp.subprocess.run") as mock_run,
+            mock.patch("clew.commands.mcp.confirm_human") as mock_confirm,
+        ):
+            code, stdout, stderr = self._run_cli("apply", str(catalog), "--dry-run")
+
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(stderr, "")
+        self.assertIn("claude mcp add-json --scope user qmd", stdout)
+        self.assertIn("codex mcp add qmd -- qmd mcp", stdout)
+        mock_run.assert_not_called()
+        mock_confirm.assert_not_called()
+
+    def test_apply_blocks_plaintext_and_unicode_escaped_secrets(self):
+        fake_sk = "sk-" + "a1b2c3d4e5f6g7h8i9j0k1l2"
+        escaped_sk = "\\u0073" + "k-proj1234567890abcdefghijk"
+        plain_catalog = self._write_catalog(
+            {"mcpServers": {"s": {"command": "x", "env": {"K": fake_sk}}}},
+            name="plain_secret.mcp.json",
+        )
+        unicode_catalog = self._write_catalog(
+            (
+                '{\n  "mcpServers": {\n    "s": {\n'
+                '      "command": "x",\n'
+                f'      "env": {{"TOKEN": "{escaped_sk}"}}\n'
+                '    }\n  }\n}\n'
+            ),
+            name="unicode_apply_secret.mcp.json",
+        )
+
+        for path in (plain_catalog, unicode_catalog):
+            with self.subTest(path=path.name):
+                with (
+                    mock.patch("clew.core.mcp.subprocess.run") as mock_run,
+                    mock.patch("clew.commands.mcp.confirm_human") as mock_confirm,
+                ):
+                    code, stdout, stderr = self._run_cli("apply", str(path))
+                self.assertEqual(code, 1)
+                self.assertEqual(stdout, "")
+                self.assertIn("mcp apply 실패", stderr)
+                self.assertIn("토큰", stderr)
+                mock_confirm.assert_not_called()
+                mock_run.assert_not_called()
+
+    def test_apply_rejected_by_confirm_human_runs_zero_commands(self):
+        catalog = self._write_catalog({
+            "mcpServers": {
+                "qmd": {"command": "qmd", "args": ["mcp"]}
+            }
+        })
+        with (
+            mock.patch("clew.commands.mcp.confirm_human", return_value=False) as mock_confirm,
+            mock.patch("clew.core.mcp.subprocess.run") as mock_run,
+        ):
+            code, stdout, stderr = self._run_cli("apply", str(catalog), "--agent", "codex")
+
+        self.assertEqual(code, 1)
+        self.assertEqual(stderr, "")
+        self.assertIn("취소했다", stdout)
+        mock_confirm.assert_called_once()
+        self.assertEqual(mock_confirm.call_args.args[0], "clew MCP 공식 CLI 적용")
+        mock_run.assert_not_called()
+
+    def test_apply_approved_by_confirm_human_calls_runner_with_shell_false(self):
+        catalog = self._write_catalog({
+            "mcpServers": {
+                "qmd": {"command": "qmd", "args": ["mcp"]},
+                "docs": {"url": "https://mcp.example.com/sse"},
+            }
+        })
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+        with (
+            mock.patch("clew.commands.mcp.confirm_human", return_value=True) as mock_confirm,
+            mock.patch("clew.core.mcp.shutil.which", return_value=r"C:\Tools\codex.exe"),
+            mock.patch("clew.core.mcp.subprocess.run", return_value=completed) as mock_run,
+        ):
+            code, stdout, stderr = self._run_cli("apply", str(catalog), "--agent", "codex")
+
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(stderr, "")
+        mock_confirm.assert_called_once()
+        self.assertEqual(mock_run.call_count, 2)
+        first_call, second_call = mock_run.call_args_list
+        self.assertEqual(first_call.args[0], ["codex", "mcp", "add", "qmd", "--", "qmd", "mcp"])
+        self.assertEqual(first_call.kwargs, {"shell": False, "timeout": 30})
+        self.assertEqual(second_call.args[0], ["codex", "mcp", "add", "docs", "--url", "https://mcp.example.com/sse"])
+        self.assertEqual(second_call.kwargs, {"shell": False, "timeout": 30})
+        self.assertIn("성공:", stdout)
+
+    def test_apply_does_not_accept_yes_flag(self):
+        catalog = self._write_catalog({"mcpServers": {"qmd": {"command": "qmd"}}})
+        err = io.StringIO()
+        with redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+            cli.main(["mcp", "apply", str(catalog), "--yes"])
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_build_apply_commands_rejects_leading_dash_and_invalid_server_names(self):
+        for bad_name in ("-evil", "--scope", "my.server", "bad name"):
+            with self.subTest(name=bad_name):
+                servers = {bad_name: {"command": "qmd", "args": ["mcp"]}}
+                with self.assertRaises(mcp.McpError):
+                    mcp.build_apply_commands(servers, "claude")
+                with self.assertRaises(mcp.McpError):
+                    mcp.build_apply_commands(servers, "codex")
+
+        catalog = self._write_catalog(
+            {"mcpServers": {"-flag": {"command": "qmd"}}},
+            name="leading_dash.mcp.json",
+        )
+        with (
+            mock.patch("clew.commands.mcp.confirm_human") as mock_confirm,
+            mock.patch("clew.core.mcp.subprocess.run") as mock_run,
+        ):
+            code, stdout, stderr = self._run_cli("apply", str(catalog), "--agent", "codex")
+        self.assertEqual(code, 1)
+        self.assertEqual(stdout, "")
+        self.assertIn("mcp apply 실패", stderr)
+        mock_confirm.assert_not_called()
+        mock_run.assert_not_called()
+
+    def test_apply_catalog_blocks_windows_cmd_bat_shims_and_missing_executable(self):
+        argv = ["codex", "mcp", "add", "qmd", "--", "qmd", "mcp"]
+        manual = mcp.format_command(argv)
+
+        for shim_path in (r"C:\npm\codex.cmd", r"C:\npm\CODEX.BAT"):
+            with self.subTest(shim=shim_path):
+                runner = mock.Mock()
+                with (
+                    mock.patch("clew.core.mcp.os.name", "nt"),
+                    mock.patch("clew.core.mcp.shutil.which", return_value=shim_path),
+                ):
+                    results = mcp.apply_catalog([argv], runner=runner)
+                self.assertEqual(len(results), 1)
+                self.assertEqual(results[0].returncode, 1)
+                self.assertIn("직접 실행", results[0].stderr)
+                self.assertIn(manual, results[0].stderr)
+                runner.assert_not_called()
+
+        runner = mock.Mock()
+        with mock.patch("clew.core.mcp.shutil.which", return_value=None):
+            results = mcp.apply_catalog([argv], runner=runner)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].returncode, 1)
+        self.assertIn("찾을 수 없다", results[0].stderr)
+        runner.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 import ast
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -73,7 +74,7 @@ def skill_targets(agents) -> list[tuple[Path, str]]:
 
 
 def shim_file() -> Path:
-    return clew_dir() / "bin" / "clew.cmd"
+    return clew_dir() / "bin" / ("clew.cmd" if os.name == "nt" else "clew")
 
 
 def run_file() -> Path:
@@ -82,8 +83,10 @@ def run_file() -> Path:
 
 
 _SHIM_MARK = "rem clew-shim"
+_POSIX_SHIM_MARK = "# clew-shim"
 _RUN_MARK = "# clew-run"
 _SHIM_TAIL = '-P -X utf8 "%~dp0run.py" %* && ((goto) 2>nul & cmd /c exit 0) || ((goto) 2>nul & cmd /c exit 1)'
+_POSIX_SHIM_TAIL = '-P -X utf8 -m clew "$@"'
 
 
 def _python_batch_command(python: str) -> str:
@@ -103,8 +106,20 @@ def _python_batch_command(python: str) -> str:
     return '"' + python.replace("%", "%%") + '"'
 
 
+def posix_shim_text(python: str, root: Path | None = None) -> str:
+    """POSIX 셸 shim (LF). 저장소 경로를 PYTHONPATH에 넣고 `-P -X utf8 -m clew "$@"`를 실행한다."""
+    repo = repo_root() if root is None else root
+    return (
+        "#!/bin/sh\n"
+        f"{_POSIX_SHIM_MARK}\n"
+        f"PYTHONPATH={shlex.quote(str(repo))} exec {shlex.quote(python)} {_POSIX_SHIM_TAIL}\n"
+    )
+
+
 def shim_text(python: str, has_py_launcher: bool) -> str:
-    """ASCII 배치. 경로를 담지 않아 콘솔 코드 페이지와 무관하다. python 경로가 비 ASCII이면 ValueError."""
+    """ASCII 배치(Windows) 또는 POSIX 셸 shim. Windows에서 python 경로가 비 ASCII이면 ValueError."""
+    if os.name != "nt":
+        return posix_shim_text(python)
     # `py -3`이 우선이다. Python을 올려도 끊기지 않는다 (위험 5).
     command = "py -3" if has_py_launcher else _python_batch_command(python)
     # `clew uninstall`은 실행 중인 이 파일을 지운다. `(goto)`는 배치 문맥을 버려서 cmd가 파일을 다시 읽지 않는다.
@@ -131,24 +146,36 @@ def run_py_text(root: Path) -> str:
 
 
 _SHIM_CMD_RE = re.compile(r'^(py -3|"[^"\r\n]+") ' + re.escape(_SHIM_TAIL) + r'$')
+_POSIX_SHEBANGS = ("#!/bin/sh", "#!/usr/bin/env sh", "#!/usr/bin/env python3")
 
 
 def is_clew_shim(path: Path) -> bool:
-    """링크가 아니고, 현재 또는 이전 판의 clew가 생성하는 `clew.cmd` 전체 내용과 정확히 같으면 True."""
+    """링크가 아니고, 현재 또는 이전 판의 clew가 생성하는 Windows(`clew.cmd`) · POSIX(`clew`) shim과 같으면 True."""
     if is_link(path) or is_link(path.parent):
         return False
     try:
         raw = path.read_bytes()
-        text = raw.decode("ascii")
-    except (OSError, UnicodeDecodeError):
+    except OSError:
         return False
-    if not text.endswith("\r\n"):
+    if raw.endswith(b"\r\n"):
+        try:
+            text = raw.decode("ascii")
+        except UnicodeDecodeError:
+            return False
+        lines = text[:-2].split("\r\n")
+        if len(lines) == 4 and lines[:3] == ["@echo off", _SHIM_MARK, "setlocal"]:
+            return bool(_SHIM_CMD_RE.fullmatch(lines[3]))
+        if len(lines) == 3 and lines[:2] == ["@echo off", "setlocal"]:
+            return bool(_SHIM_CMD_RE.fullmatch(lines[2]))
         return False
-    lines = text[:-2].split("\r\n")
-    if len(lines) == 4 and lines[:3] == ["@echo off", _SHIM_MARK, "setlocal"]:
-        return bool(_SHIM_CMD_RE.fullmatch(lines[3]))
-    if len(lines) == 3 and lines[:2] == ["@echo off", "setlocal"]:
-        return bool(_SHIM_CMD_RE.fullmatch(lines[2]))
+    if raw.endswith(b"\n") and b"\r" not in raw:
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return False
+        lines = text[:-1].split("\n")
+        if len(lines) == 3 and lines[0] in _POSIX_SHEBANGS and lines[1] == _POSIX_SHIM_MARK:
+            return lines[2].endswith(_POSIX_SHIM_TAIL) and "exec " in lines[2]
     return False
 
 
@@ -186,10 +213,11 @@ def _check_shim_ownership() -> None:
 def shadowing_clew_command(user_path: str | None = None) -> Path | None:
     """PATH에서 clew shim 폴더보다 앞쪽에 다른 `clew` 실행 파일이 있으면 그 경로."""
     shim_dir = str(shim_file().parent)
-    parts = [p for p in os.environ.get("PATH", "").split(";") if p]
+    sep = ";" if os.name == "nt" else ":"
+    parts = [p for p in os.environ.get("PATH", "").split(sep) if p]
     if user_path:
-        parts += [p for p in user_path.split(";") if p]
-    exts = (".cmd", ".exe", ".bat", ".com")
+        parts += [p for p in user_path.split(sep) if p]
+    exts = (".cmd", ".exe", ".bat", ".com") if os.name == "nt" else ("",)
     seen: set[str] = set()
     for folder in parts:
         if _same_dir(folder, shim_dir):
@@ -203,13 +231,15 @@ def shadowing_clew_command(user_path: str | None = None) -> Path | None:
             continue
         for ext in exts:
             candidate = base / f"clew{ext}"
-            if candidate.is_file():
+            if candidate.is_file() and (os.name == "nt" or os.access(candidate, os.X_OK)):
                 return candidate
     return None
 
 
 def _shim_files() -> tuple[bytes, bytes]:
-    """(배치, run.py). python 경로 때문에 배치를 ASCII로 못 쓰면 ValueError."""
+    """(shim, run.py). Windows에서 python 경로 때문에 배치를 ASCII로 못 쓰면 ValueError."""
+    if os.name != "nt":
+        return posix_shim_text(sys.executable, repo_root()).encode("utf-8"), run_py_text(repo_root()).encode("utf-8")
     batch = shim_text(sys.executable, adapters.py_works())
     return batch.encode("ascii"), run_py_text(repo_root()).encode("utf-8")
 
@@ -219,6 +249,8 @@ def write_shim(files: tuple[bytes, bytes] | None = None) -> Path:
     batch, script = files or _shim_files()
     write_atomic(run_file(), script, backup=False)
     write_atomic(shim_file(), batch, backup=False)
+    if os.name != "nt":
+        os.chmod(shim_file(), 0o755)
     return shim_file()
 
 
@@ -255,21 +287,35 @@ def remove_shim(warnings: list[str] | None = None) -> list[tuple[Path, bytes]]:
 def restore_shim(removed: list[tuple[Path, bytes]]) -> None:
     for path, data in removed:
         write_atomic(path, data, backup=False)
+        if os.name != "nt" and path == shim_file():
+            os.chmod(path, 0o755)
 
 
 def path_with(value: str, directory: str) -> str:
     """PATH 값 끝에 폴더를 붙인다. 이미 있으면 그대로. path_without과 정확히 짝이다."""
-    if any(_same_dir(part, directory) for part in value.split(";")):
+    sep = ";" if os.name == "nt" else ":"
+    if any(_same_dir(part, directory) for part in value.split(sep)):
         return value
-    return f"{value};{directory}" if value else directory
+    return f"{value}{sep}{directory}" if value else directory
 
 
 def path_without(value: str, directory: str) -> str:
-    return ";".join(p for p in value.split(";") if not _same_dir(p, directory))
+    sep = ";" if os.name == "nt" else ":"
+    return sep.join(p for p in value.split(sep) if not _same_dir(p, directory))
+
+
+def posix_path_hint() -> str:
+    """POSIX에서 `~/.clew/bin`이 PATH에 없을 때 출력할 안내 문자열."""
+    return (
+        f"안내: {shim_file().parent}이 PATH에 없다. 셸 설정(~/.zshrc 또는 ~/.bashrc)에 다음 줄을 추가한다:\n"
+        '  export PATH="$HOME/.clew/bin:$PATH"'
+    )
 
 
 def read_user_path() -> tuple[str, int]:
-    """HKCU 사용자 PATH의 (값, 레지스트리 타입)."""
+    """HKCU 사용자 PATH의 (값, 레지스트리 타입). POSIX에서는 현재 프로세스 PATH를 돌려준다."""
+    if os.name != "nt":
+        return os.environ.get("PATH", ""), 0
     import winreg
 
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
@@ -280,7 +326,9 @@ def read_user_path() -> tuple[str, int]:
 
 
 def write_user_path(value: str, kind: int) -> None:
-    """빈 값이면 `Path` 값 자체를 지운다 (원래 없던 PC에 빈 값을 남기지 않는다)."""
+    """빈 값이면 `Path` 값 자체를 지운다 (원래 없던 PC에 빈 값을 남기지 않는다). POSIX에서는 no-op."""
+    if os.name != "nt":
+        return
     import ctypes
     import winreg
 
@@ -303,6 +351,12 @@ def _change_user_path(change) -> bool:
 
 
 def add_to_path() -> bool:
+    if os.name != "nt":
+        directory = str(shim_file().parent)
+        parts = os.environ.get("PATH", "").split(":")
+        if not any(_same_dir(part, directory) for part in parts if part):
+            print(posix_path_hint())
+        return False
     if not _change_user_path(path_with):
         return False
     save_runtime(read_runtime() | {"path_added": True})
@@ -310,7 +364,9 @@ def add_to_path() -> bool:
 
 
 def remove_from_path() -> bool:
-    """clew가 추가한 기록이 있을 때만 지운다. 사용자가 직접 넣은 항목은 남긴다."""
+    """clew가 추가한 기록이 있을 때만 지운다. 사용자가 직접 넣은 항목은 남긴다. POSIX에서는 no-op."""
+    if os.name != "nt":
+        return False
     return bool(read_runtime().get("path_added")) and _change_user_path(path_without)
 
 
@@ -757,7 +813,7 @@ def _remove_command(warnings: list[str], errors: list[str]) -> None:
     # shim(run.py 먼저)을 지운 뒤 PATH를 뺀다. 어느 쪽이 실패해도 shim · PATH가 남아 같은 명령으로 다시 실행한다.
     removed = remove_shim(warnings)
     try:
-        if not remove_from_path():
+        if not remove_from_path() and os.name == "nt":
             value, directory = read_user_path()[0], str(shim_file().parent)
             if path_without(value, directory) != value:
                 warnings.append(f"PATH의 {directory}는 clew가 추가한 기록이 없어 남겼다")

@@ -11,7 +11,7 @@ An **evolving harness** manager for Claude Code, Codex, and Antigravity from one
 - **Evolving harness (`/evolve` → human approval → `rollback`)**: Your agent proposes new rules via `/evolve`; only proposals you explicitly approve in a terminal (`y`) or confirmation window (`confirm_window`, piped input blocked) are committed to your local git profile (`~/.clew/profile`), and you can undo them anytime with `clew rollback`.
 - **Non-invasive managed block (`<!-- BEGIN CLEW -->` ~ `<!-- END CLEW -->`)**: Syncs only the marked region inside each agent's global instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) without touching any text outside it.
 - **Per-turn fixed token cost (`clew cost`)**: Measures bytes and approximate tokens for each agent's managed block, full instruction file, and installed skill/agent `description` metadata (`--detail` for per-item breakdown) so prompt bloat stays visible.
-- Command output and the bundled rules are in Korean.
+- CLI output defaults to Korean; set `CLEW_LANG=en` or `"language": "en"` in `profile.json` to switch CLI output to English (bundled rules are in Korean).
 
 ## How it works
 
@@ -27,18 +27,18 @@ flowchart LR
 
 ## Requirements
 
-- Windows (developed and tested on Windows 11)
+- Windows, macOS, or Linux (primarily developed and tested on Windows 11)
 - 64-bit Python 3.11 or newer
 - git
 - At least one of Claude Code, Codex, Antigravity (detected by `~/.claude`, `~/.codex`, `~/.gemini/config`)
 
 ## Install
 
-### Option 1: One-line install (`uv` or `pipx`, recommended)
+### Option 1: One-line install (`uv` or `pipx`, recommended — Windows, macOS, Linux)
 
 No cloned repository folder to keep around (no restriction on moving or deleting a clone folder).
 
-```powershell
+```sh
 # uv
 uv tool install git+https://github.com/DotoriLab/clew
 clew init
@@ -50,10 +50,15 @@ clew init
 
 ### Option 2: Clone and install
 
-```powershell
+```sh
 git clone https://github.com/DotoriLab/clew clew
 cd clew
+
+# Windows
 .\install.cmd
+
+# macOS / Linux
+sh install.sh
 ```
 
 - It lists the files it will change and writes only after you answer `y`.
@@ -74,6 +79,7 @@ Toggle optional features with `--with` / `--without`, e.g. `clew init --with rep
 | `token-gate-antigravity` | Token-gate hook that blocks `sleep` polling loops and disallowed worker model calls (Antigravity, **unverified**) | off |
 | `session-length-claude` | Session-length notice hook that suggests `/compact` or a new session once transcript size exceeds 1.5 MB (Claude) | off |
 | `session-length-codex` | Session-length notice hook that suggests `/compact` or a new session once transcript size exceeds 1.5 MB (Codex) | off |
+| `verify-gate` | Optional hook that runs syntax checks on modified `.py` files on Claude `Stop` | off |
 | `agents` | Installs subagent definition files | off |
 
 For Orca, add `--orca` or `--orca-vault <path>`.
@@ -154,6 +160,9 @@ Also:
 - `clew cost` / `clew cost --detail`: measure managed block, full file, and installed skill/agent `description` bytes and approximate tokens (`--detail` lists individual items)
 - `clew report --weeks 4`: weekly approvals and tokens
 - `clew mcp print <catalog> [--agent claude|codex|antigravity]`: **print-only** MCP config snippets from a standard `.mcp.json` catalog (zero reads/writes to agent config files; blocks 3 plaintext secret classes: tokens, private keys, secret assignments). For an Obsidian vault semantic search recipe (`tobi/qmd`), see the [MCP catalog guide (Korean)](docs/core/mcp_카탈로그_안내.md).
+- `clew mcp apply <catalog> [--agent claude|codex] [--dry-run]`: validates the `.mcp.json` catalog against the 3 secret classes and, after human confirmation in the confirmation window, delegates execution to the official CLI (`claude` / `codex`) without editing agent config files directly (on Windows, `.cmd` shims print manual commands for safety instead of auto-running).
+- `clew vault search <query> [--limit N]` / `clew vault reindex`: incrementally indexes and searches your Obsidian vault (`orca.vault` — `wiki`, `project`, `archive`) via a read-only SQLite FTS5 trigram derived index (never writes to the vault).
+- `clew project add/list/show/remove/path [--cwd <dir>]`: manages per-project modular rules in a user-local isolated folder (`projects/<proj-hash-12>/rules/`) without polluting the team Git repository (`add` and `remove` require preview and human confirmation).
 
 ## Packs
 
@@ -191,13 +200,13 @@ Optional plugins that `clew packs` does not install (install by hand, docs in Ko
 
 ## Hooks and collected data
 
-Installation registers 2 hooks per agent (turn start and turn end). When proposals are waiting, Claude shows a one-line notice at turn start. The optional hooks (`reply-guard`, `compact-handoff`, `token-gate-*`) store nothing; `session-length-*` writes only a zone number to the temp folder to avoid duplicate notices (it never reads conversation text).
+Installation registers 2 hooks per agent (turn start and turn end). When proposals are waiting, Claude shows a one-line notice at turn start. The optional hooks (`reply-guard`, `compact-handoff`, `verify-gate`, `token-gate-*`) store nothing; `session-length-*` writes only a zone number to the temp folder to avoid duplicate notices (it never reads conversation text).
 
 Signals are stored **only if you consent**.
 
 - Stored: format version, time, agent, kind, an 8-character salted hash of the project folder; depending on the agent, `permission_mode`, `terminationReason`, `executionNum`, error category name
 - Not stored: conversation text, paths, session IDs
-- Location: `%LOCALAPPDATA%\clew\signals` (never sent off your PC)
+- Location: `%LOCALAPPDATA%\clew\signals` on Windows, `~/Library/Application Support/clew/signals` on macOS, `~/.local/share/clew/signals` on Linux (never sent off your machine)
 - Retention: 60 days; old signals are deleted when you run `clew pending`, `clew evolve`, `clew later`, or confirm `approve` / `reject` / `edit`
 
 | To | Run |
@@ -242,7 +251,7 @@ clew uninstall
 
 ## Known limitations
 
-- Windows only.
+- Cross-platform support for macOS and Linux (`install.sh`, `uv`/`pipx`, and path handling) is included, though primary live verification was performed on Windows 11.
 - Codex hooks are unverified. Codex does not run a hook until you trust it.
 - Only Claude gets the hook notice. For other agents use `clew pending` or `clew status`.
 - Proposals exist only after you run `/evolve`.

@@ -11,7 +11,7 @@ Claude Code · Codex · Antigravity의 설정(하네스)을 한 곳에서 관리
 - **진화형 하네스 (`/evolve` → 사람 승인 → `rollback`)**: 에이전트가 `/evolve`로 새 규칙을 제안하면, 사람이 터미널 `y` 또는 확인 창(`confirm_window`, 파이프 입력 차단)으로 승인한 것만 로컬 git 프로필(`~/.clew/profile`)에 커밋하고 언제든 `clew rollback`으로 되돌린다.
 - **비침습 관리 구간 (`<!-- BEGIN CLEW -->` ~ `<!-- END CLEW -->`)**: 각 에이전트의 전역 지시 파일(`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) 안에서 마커 사이만 동기화하고, 구간 밖의 기존 글은 건드리지 않는다.
 - **매 턴 고정 토큰 비용 측정 (`clew cost`)**: 에이전트별 관리 구간과 파일 전체는 물론 설치된 스킬 · 에이전트 `description`의 바이트 · 근사 토큰 비용까지 바로 확인(`--detail`로 개별 내역 출력)해 지시 파일 비대화를 막는다.
-- 명령의 출력 문구는 한국어다.
+- CLI 출력 언어 기본값은 한국어이며, `CLEW_LANG=en` 환경변수 또는 `profile.json`의 `"language": "en"`으로 영문 출력으로 전환할 수 있다.
 
 ## 동작 흐름
 
@@ -27,18 +27,18 @@ flowchart LR
 
 ## 요구 사항
 
-- Windows (개발 · 시험 환경은 Windows 11)
+- Windows · macOS · Linux (주 개발 · 시험 환경은 Windows 11)
 - 64비트 Python 3.11 이상
 - git
 - Claude Code, Codex, Antigravity 중 1개 이상 (설정 폴더 `~/.claude`, `~/.codex`, `~/.gemini/config`로 찾는다)
 
 ## 설치
 
-### 방법 1: 1줄 설치 (`uv` 또는 `pipx`, 권장)
+### 방법 1: 1줄 설치 (`uv` 또는 `pipx`, 권장 — Windows · macOS · Linux)
 
 저장소 폴더를 따로 관리할 필요 없이 설치한다(clone 폴더 이동 · 삭제 제약 없음).
 
-```powershell
+```sh
 # uv
 uv tool install git+https://github.com/DotoriLab/clew
 clew init
@@ -50,10 +50,15 @@ clew init
 
 ### 방법 2: 저장소 clone 후 설치
 
-```powershell
+```sh
 git clone https://github.com/DotoriLab/clew clew
 cd clew
+
+# Windows
 .\install.cmd
+
+# macOS / Linux
+sh install.sh
 ```
 
 - 바꿀 파일 목록을 먼저 보이고, 승인(`y`)한 뒤에만 쓴다.
@@ -74,6 +79,7 @@ cd clew
 | `token-gate-antigravity` | `sleep` 폴링 루프 · 금지된 워커 모델 호출을 사전 차단하는 토큰 관문 훅 (Antigravity, **미검증**) | 끔 |
 | `session-length-claude` | 대화 기록이 1.5MB를 넘으면 컴팩트 · 새 세션을 안내하는 세션 길이 알림 훅 (Claude) | 끔 |
 | `session-length-codex` | 대화 기록이 1.5MB를 넘으면 컴팩트 · 새 세션을 안내하는 세션 길이 알림 훅 (Codex) | 끔 |
+| `verify-gate` | Claude `Stop` 시점에 수정된 `.py` 파일의 구문을 검증하는 선택 훅 | 끔 |
 | `agents` | 하위 에이전트 정의 파일을 설치한다 | 끔 |
 
 Orca를 쓰면 `--orca` 또는 `--orca-vault <경로>`를 더한다.
@@ -154,6 +160,9 @@ antigravity: 관리 구간 7100바이트 ≈ 2261토큰 · 파일 전체 7138바
 - `clew cost` / `clew cost --detail`: 관리 구간 · 파일 전체와 함께 설치된 스킬 · 에이전트 `description` 바이트 · 근사 토큰을 계측 (`--detail`은 개별 내역 표시)
 - `clew report --weeks 4`: 주간 승인 수 · 토큰
 - `clew mcp print <카탈로그> [--agent claude|codex|antigravity]`: 표준 `.mcp.json` 카탈로그에서 에이전트별 MCP 설정 조각을 **출력만** 한다(에이전트 설정 파일 읽기 · 쓰기 없음, 평문 토큰 · 개인키 · 비밀 대입 3종 차단). Obsidian 볼트 시맨틱 검색(`tobi/qmd`) 레시피는 [MCP 카탈로그 안내](docs/core/mcp_카탈로그_안내.md)를 참고한다.
+- `clew mcp apply <카탈로그> [--agent claude|codex] [--dry-run]`: `.mcp.json` 카탈로그의 비밀값 3종을 검사한 뒤 사람 확인 창 승인 후 공식 CLI(`claude` · `codex`)에 위임 실행한다(에이전트 설정 파일 직접 쓰기 없음; Windows `.cmd` shim은 안전상 자동 실행 대신 수동 명령을 안내한다).
+- `clew vault search <질의> [--limit N]` / `clew vault reindex`: Obsidian 볼트(`orca.vault`)의 `wiki` · `project` · `archive` 문서를 읽기 전용 SQLite FTS5 trigram 파생 인덱스로 증분 검색 · 강제 재색인한다(볼트 파일 무변경).
+- `clew project add/list/show/remove/path [--cwd <폴더>]`: 팀 Git 저장소를 오염시키지 않고 사용자 로컬 격리 폴더(`projects/<proj-hash-12>/rules/`)에 프로젝트별 모듈형 규칙을 관리한다(`add` · `remove`는 미리보기 · 사람 승인 필요).
 
 ## 팩
 
@@ -191,13 +200,13 @@ clew packs remove <이름>
 
 ## 훅과 수집하는 데이터
 
-설치하면 에이전트마다 턴 시작 · 끝 훅 2개를 등록한다. 대기 제안이 있으면 Claude의 턴 시작 때 1줄을 알린다. 선택 훅(`reply-guard`, `compact-handoff`, `token-gate-*`)은 아무것도 저장하지 않으며, `session-length-*`는 중복 알림 방지용 구간 번호만 임시 폴더에 기록한다(대화 내용은 읽지 않는다).
+설치하면 에이전트마다 턴 시작 · 끝 훅 2개를 등록한다. 대기 제안이 있으면 Claude의 턴 시작 때 1줄을 알린다. 선택 훅(`reply-guard`, `compact-handoff`, `verify-gate`, `token-gate-*`)은 아무것도 저장하지 않으며, `session-length-*`는 중복 알림 방지용 구간 번호만 임시 폴더에 기록한다(대화 내용은 읽지 않는다).
 
 신호는 **동의한 경우에만** 저장한다.
 
 - 저장: 형식 버전, 시각, 에이전트, 종류, 프로젝트 폴더의 salt 해시 8자. 에이전트에 따라 `permission_mode`, `terminationReason`, `executionNum`, 오류 분류 이름
 - 저장하지 않음: 대화 원문, 경로, 세션 ID
-- 위치: `%LOCALAPPDATA%\clew\signals` (PC 밖으로 보내지 않는다)
+- 위치: Windows `%LOCALAPPDATA%\clew\signals`, macOS `~/Library/Application Support/clew/signals`, Linux `~/.local/share/clew/signals` (PC 밖으로 보내지 않는다)
 - 보존: 60일. 삭제는 `clew pending`, `clew evolve`, `clew later`, 또는 승인 확정(`approve` · `reject` · `edit`)을 실행할 때 한다
 
 | 하려는 일 | 명령 |
@@ -242,7 +251,7 @@ clew uninstall
 
 ## 알려진 한계
 
-- Windows만 지원한다.
+- macOS · Linux 크로스플랫폼 설치(`install.sh` · `uv`/`pipx`)와 경로 처리를 지원하지만, 주 실환경 검증은 Windows 11에서 수행했다.
 - Codex 훅은 검증하지 않았다. Codex는 훅 신뢰 승인 전에는 훅을 실행하지 않는다.
 - 훅 알림은 Claude만 쓴다. 다른 에이전트는 `clew pending` · `clew status`로 확인한다.
 - 제안은 `/evolve`를 실행해야 생긴다.

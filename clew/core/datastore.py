@@ -30,6 +30,12 @@ def _targets() -> list[tuple[str, list[tuple[tuple[Path, ...], Path, str]]]]:
         # 쓰다 남은 `<이름>.<pid>.tmp`도 같은 데이터다.
         ("주간 카운터", [((local,), local, p) for p in (stats_name, stats_name + ".*.tmp")]),
         ("규칙 사용 기록", [((local,), local, p) for p in (use_name, use_name + ".*.tmp")]),
+        ("볼트 인덱스", [((local,), local, p) for p in (
+            "vault_index.sqlite3",
+            "vault_index.sqlite3-journal",
+            "vault_index.sqlite3-wal",
+            "vault_index.sqlite3-shm",
+        )]),
     ]
 
 

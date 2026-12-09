@@ -15,11 +15,26 @@ def _version(pack: dict) -> str:
 
 def _list() -> int:
     manifest = packs.load_manifest()
+    manifest_names = {pack["name"] for pack in manifest}
     for pack in manifest:
         states = {packs.state(pack, folder) for folder in packs.targets(pack)} or {"없음"}
         summary = states.pop() if len(states) == 1 else "일부"
         print(f"{pack['name']}  {pack['license']}  {_version(pack)}  {','.join(pack['agents'])}  {summary}")
-    if not manifest:
+    folders, _ = packs.all_installed_folders()
+    externals: dict[str, str] = {}
+    for folder in folders:
+        if folder.name.startswith("."):
+            continue
+        mark = packs._read_mark(folder)
+        name = mark.get("name")
+        if not isinstance(name, str) or not name or name in manifest_names or name in externals:
+            continue
+        commit = mark.get("commit")
+        version = commit[:7] if isinstance(commit, str) and commit else "local"
+        externals[name] = version
+    for name, version in sorted(externals.items()):
+        print(f"{name}  external  {version}  -  설치됨 (외부)")
+    if not manifest and not externals:
         print("등록된 팩이 없다")
     return 0
 

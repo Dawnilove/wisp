@@ -1,13 +1,20 @@
-"""MCP 카탈로그(`.mcp.json`) 검사 및 에이전트별 출력 생성 (출력 전용 · 상태 없음)."""
+"""MCP 카탈로그(`.mcp.json`) 검사, 에이전트별 출력 생성 및 공식 CLI 위임 적용."""
 
+from dataclasses import dataclass
 import json
+import os
 import re
+import shlex
+import shutil
+import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from clew.core import guard
 
 AGENTS = ("claude", "codex", "antigravity")
+APPLY_AGENTS = ("claude", "codex")
+APPLY_TIMEOUT_S = 30
 # MCP stdio command/args에는 절대 경로가 정상적으로 들어가므로 비밀 3종만 검사한다.
 SECRET_KINDS = frozenset({"토큰", "개인키", "비밀 대입"})
 
@@ -238,3 +245,166 @@ def render_catalog(servers: dict[str, dict[str, Any]], agent: str | None = None)
             raise McpError(f"지원하지 않는 에이전트다: {agent} ({', '.join(AGENTS)})")
         return _RENDERERS[agent](servers)
     return "\n\n".join(_RENDERERS[name](servers) for name in AGENTS)
+
+
+@dataclass(frozen=True)
+class ApplyResult:
+    """공식 CLI 1건 실행 결과."""
+
+    argv: list[str]
+    returncode: int
+    stdout: str = ""
+    stderr: str = ""
+
+
+def _unwrap_servers(catalog: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    raw = catalog.get("mcpServers")
+    if isinstance(raw, dict) and all(isinstance(v, dict) for v in raw.values()):
+        return raw
+    return catalog
+
+
+def build_apply_commands(
+    catalog: dict[str, Any],
+    agent: str | None = None,
+    *,
+    warnings: list[str] | None = None,
+) -> list[list[str]]:
+    """에이전트 공식 CLI(`claude mcp add-json`, `codex mcp add`)에 넘길 argv 목록을 만든다.
+
+    지원하지 않는 에이전트나 서버 형태는 건너뛰고 `warnings`에 이유를 기록한다.
+    """
+    warn = warnings if warnings is not None else []
+    servers = _unwrap_servers(catalog)
+
+    if agent is None:
+        target_agents = list(APPLY_AGENTS)
+    elif agent in APPLY_AGENTS:
+        target_agents = [agent]
+    else:
+        warn.append(
+            f"에이전트 '{agent}'는 공식 CLI 적용을 지원하지 않아 건너뛴다 (지원: {', '.join(APPLY_AGENTS)})."
+        )
+        return []
+
+    commands: list[list[str]] = []
+    for target in target_agents:
+        for name, spec in servers.items():
+            if not isinstance(name, str) or not _BARE_TOML_KEY.match(name) or name.startswith("-"):
+                raise McpError(
+                    f"서버 이름 '{name}'은 공식 CLI 적용에 허용되지 않는다 "
+                    "(영문자 · 숫자 · 밑줄 · 하이픈만 허용하며 '-'로 시작할 수 없다)."
+                )
+            if not isinstance(spec, dict):
+                warn.append(f"서버 '{name}'({target})의 정의가 객체가 아니어서 건너뛴다.")
+                continue
+            has_command = isinstance(spec.get("command"), str) and bool(spec["command"].strip())
+            has_url = isinstance(spec.get("url"), str) and bool(spec["url"].strip())
+
+            if target == "claude":
+                if not has_command and not has_url:
+                    warn.append(f"서버 '{name}'(claude)는 command/url이 없어 건너뛴다.")
+                    continue
+                commands.append([
+                    "claude",
+                    "mcp",
+                    "add-json",
+                    "--scope",
+                    "user",
+                    name,
+                    json.dumps(spec, ensure_ascii=False),
+                ])
+            elif target == "codex":
+                if has_command:
+                    raw_args = spec.get("args")
+                    extra_args = list(raw_args) if isinstance(raw_args, list) else []
+                    commands.append([
+                        "codex",
+                        "mcp",
+                        "add",
+                        name,
+                        "--",
+                        spec["command"],
+                        *extra_args,
+                    ])
+                    if spec.get("env"):
+                        warn.append(
+                            f"codex '{name}': env는 공식 CLI 인자로 자동 전달하지 않는다 "
+                            "(config.toml의 env에 평문 비밀값이 저장될 수 있으므로 필요 시 env_vars 등으로 직접 설정한다)."
+                        )
+                elif has_url:
+                    commands.append([
+                        "codex",
+                        "mcp",
+                        "add",
+                        name,
+                        "--url",
+                        spec["url"],
+                    ])
+                    if spec.get("headers"):
+                        warn.append(
+                            f"codex '{name}': headers는 공식 CLI 인자로 자동 전달하지 않는다 "
+                            "(필요 시 bearer_token_env_var · env_http_headers를 직접 설정한다)."
+                        )
+                else:
+                    warn.append(f"서버 '{name}'(codex)는 지원하지 않는 형태(command/url 없음)라 건너뛴다.")
+    return commands
+
+
+apply_commands = build_apply_commands
+
+
+def format_command(argv: list[str]) -> str:
+    """미리보기 출력용 명령 문자열을 만든다."""
+    return shlex.join(argv)
+
+
+def apply_catalog(
+    commands: list[list[str]],
+    *,
+    runner: Callable[..., Any] | None = None,
+    timeout: float = APPLY_TIMEOUT_S,
+) -> list[ApplyResult]:
+    """공식 CLI argv 목록을 `shell=False`로 순차 실행하고 결과 목록을 돌려준다."""
+    exec_fn = runner or subprocess.run
+    results: list[ApplyResult] = []
+    for argv in commands:
+        if not argv:
+            results.append(ApplyResult(argv=argv, returncode=1, stderr="빈 명령은 실행할 수 없다."))
+            continue
+        resolved = shutil.which(argv[0])
+        if resolved is None:
+            results.append(
+                ApplyResult(
+                    argv=argv,
+                    returncode=1,
+                    stderr=f"실행 파일을 찾을 수 없다: {argv[0]}",
+                )
+            )
+            continue
+        if os.name == "nt" and Path(resolved).suffix.lower() in (".cmd", ".bat"):
+            manual = format_command(argv)
+            results.append(
+                ApplyResult(
+                    argv=argv,
+                    returncode=1,
+                    stderr=(
+                        f"Windows 배치 shim({Path(resolved).name})은 cmd.exe 인자 인젝션 위험 때문에 "
+                        f"직접 실행하지 않는다. 아래 명령을 직접 실행한다: {manual}"
+                    ),
+                )
+            )
+            continue
+        try:
+            proc = exec_fn(argv, shell=False, timeout=timeout)
+            results.append(
+                ApplyResult(
+                    argv=argv,
+                    returncode=int(getattr(proc, "returncode", 0)),
+                    stdout=str(getattr(proc, "stdout", "") or ""),
+                    stderr=str(getattr(proc, "stderr", "") or ""),
+                )
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            results.append(ApplyResult(argv=argv, returncode=1, stderr=str(error)))
+    return results

@@ -53,10 +53,11 @@ def _collect(agent: str, kind: str, stdin: BinaryIO | None, now: datetime | None
 
 
 EXTRA_KINDS = {"reply_guard": "reply-guard", "compact_handoff": "compact-handoff", "token_gate": "token-gate",
-               "session_length": "session-length"}  # kind → `extras` 이름
+               "session_length": "session-length", "verify_gate": "verify-gate"}  # kind → `extras` 이름
 EXTRA_AGENTS = {  # kind → 그 훅을 받는 에이전트. `adapters.EXTRA_HOOKS`와 같아야 한다 (시험이 대조한다)
     "reply_guard": ("claude",), "compact_handoff": ("claude",),
     "token_gate": ("claude", "codex", "antigravity"), "session_length": ("claude", "codex"),
+    "verify_gate": ("claude",),
 }
 PER_AGENT_KINDS = tuple(kind for kind, agents in EXTRA_AGENTS.items() if agents != ("claude",))  # Claude 밖에서도 도는 선택 훅
 EXTRA_STDIN_SECONDS = 5.0 # 선택 훅은 신호 예산(BUDGET)을 쓰지 않는다. 훅 timeout(10초)보다 짧게 기다린다
@@ -102,6 +103,10 @@ def _run_extra(agent: str, kind: str, stdin: BinaryIO | None, out: TextIO | None
             from clew.core import session_length
 
             session_length.main(raw, stream)
+        elif kind == "verify_gate":
+            from clew.core import verify_gate
+
+            verify_gate.main(raw, stream, enabled=True, cwd=os.getcwd())
         else:
             from clew.core import compact_handoff
 

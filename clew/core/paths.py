@@ -1,6 +1,7 @@
 """경로 규칙. `Path.home()`은 호출할 때 읽는다 (시험이 HOME을 바꾼다)."""
 
 import os
+import sys
 from pathlib import Path
 
 from clew.core.atomic import is_link
@@ -75,7 +76,12 @@ def vault_conflict(vault: Path) -> str | None:
 
 
 def local_dir() -> Path:
-    return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "clew"
+    if os.name == "nt":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "clew"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "clew"
+    xdg = os.environ.get("XDG_DATA_HOME")
+    return (Path(xdg) if xdg else Path.home() / ".local" / "share") / "clew"
 
 
 def signals_dir() -> Path:
@@ -115,14 +121,20 @@ def rule_use_file() -> Path:
 
 
 def _profiles_root() -> Path | None:
-    appdata = os.environ.get("APPDATA")
-    return Path(appdata).joinpath("orca", _PROFILES_FOLDER) if appdata else None
+    if os.name == "nt":
+        appdata = os.environ.get("APPDATA")
+        return Path(appdata).joinpath("orca", _PROFILES_FOLDER) if appdata else None
+    if sys.platform == "darwin":
+        return Path.home().joinpath("Library", "Application Support", "orca", _PROFILES_FOLDER)
+    xdg_config = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg_config) if xdg_config else Path.home() / ".config"
+    return base.joinpath("orca", _PROFILES_FOLDER)
 
 
 def orca_profile_settings() -> list[Path]:
-    """Orca Claude 프로필(APPDATA 아래 orca/claude-profiles/<id>/home)의 settings.json 중 있는 파일, 경로 순서."""
+    """Orca Claude 프로필(orca/claude-profiles/<id>/home)의 settings.json 중 있는 파일, 경로 순서."""
     root = _profiles_root()
-    if root is None:
+    if root is None or not root.is_dir():
         return []
     return sorted(p for p in root.glob("*/*/settings.json") if p.parent.name == "home")
 
