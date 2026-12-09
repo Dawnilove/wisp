@@ -1,4 +1,4 @@
-"""명령 잠금 (`~/.wisp/wisp.lock`). 임시 HOME · 임시 LOCALAPPDATA에서만 실행한다."""
+"""명령 잠금 (`~/.clew/clew.lock`). 임시 HOME · 임시 LOCALAPPDATA에서만 실행한다."""
 
 import json
 import os
@@ -11,15 +11,15 @@ from unittest import mock
 
 from tests.test_pending import QueueHome
 from tests.test_signal import record
-from wisp.commands import edit
-from wisp.core import approval, lock, rollback, signal_store, state
-from wisp.core.paths import lock_file, pending_dir, profile_dir, signal_file, wisp_dir
+from clew.commands import edit
+from clew.core import approval, lock, rollback, signal_store, state
+from clew.core.paths import lock_file, pending_dir, profile_dir, signal_file, clew_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 BUSY = str(lock.Busy())
 HOLDER = """
 import sys
-from wisp.core import lock
+from clew.core import lock
 with lock.held():
     print("held", flush=True)
     sys.stdin.read()
@@ -92,7 +92,7 @@ class LockTest(LockCase):
         self.assert_free()
 
     def test_hardlinked_lock_file_is_refused(self):
-        victim = wisp_dir() / "victim.txt"
+        victim = clew_dir() / "victim.txt"
         victim.write_bytes(b"keep")
         os.link(victim, lock_file())
         with self.assertRaisesRegex(OSError, "잠금 파일이 링크다"), lock.held():
@@ -211,7 +211,7 @@ class LockTest(LockCase):
                 self.assertEqual(code, 0, output)
                 self.assertNotIn(BUSY, output)
         done = subprocess.run(
-            [sys.executable, "-X", "utf8", str(ROOT / "wisp-hook.py"), "claude", "turn_start"],
+            [sys.executable, "-X", "utf8", str(ROOT / "clew-hook.py"), "claude", "turn_start"],
             input=json.dumps({"session_id": "s", "cwd": "x"}).encode(), capture_output=True, timeout=30,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
@@ -231,40 +231,40 @@ class LockTest(LockCase):
     def test_rollback_command_passes_what_it_showed(self):
         self.approved()
         shown = rollback.last_approval()
-        with mock.patch("wisp.commands.rollback.rollback", return_value=("제목", [])) as called:
+        with mock.patch("clew.commands.rollback.rollback", return_value=("제목", [])) as called:
             code, output = self.call("rollback", "--yes")
         self.assertEqual(code, 0, output)
         called.assert_called_once_with(shown)
 
 
-class NoWispDirTest(LockCase):
+class NoClewDirTest(LockCase):
     INIT = False
 
     def test_lock_does_not_create_folder(self):
         with self.assertRaises(FileNotFoundError), lock.held():
             pass
         self.assert_all_ask_init()
-        self.assertFalse(wisp_dir().exists())
+        self.assertFalse(clew_dir().exists())
 
     def test_folder_without_profile_makes_no_lock_file(self):
-        wisp_dir().mkdir()
+        clew_dir().mkdir()
         self.assert_all_ask_init()
-        self.assertEqual(list(wisp_dir().iterdir()), [])
+        self.assertEqual(list(clew_dir().iterdir()), [])
 
     def assert_all_ask_init(self):
         for argv in (("approve", "x"), ("reject", "x"), ("edit", "x"), ("later", "x"), ("rollback", "--yes")):
             with self.subTest(command=argv[0]):
                 code, output = self.call(*argv)
                 self.assertEqual(code, 1, output)
-                self.assertIn("`wisp init`을 먼저 실행한다", output)
+                self.assertIn("`clew init`을 먼저 실행한다", output)
 
     @unittest.skipUnless(os.name == "nt", "정션은 Windows 전용")
-    def test_junction_wisp_dir_is_refused(self):
+    def test_junction_clew_dir_is_refused(self):
         outside = self.tmp / "outside"
         outside.mkdir()
-        subprocess.run(["cmd", "/c", "mklink", "/J", str(wisp_dir()), str(outside)],
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(clew_dir()), str(outside)],
                        check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
-        self.addCleanup(os.rmdir, wisp_dir())
+        self.addCleanup(os.rmdir, clew_dir())
         with self.assertRaisesRegex(OSError, "링크 · 정션"), lock.held():
             pass
         self.assertEqual(list(outside.iterdir()), [])

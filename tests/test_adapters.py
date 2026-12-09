@@ -15,11 +15,11 @@ from pathlib import Path
 from unittest import mock
 
 from tests.test_install import TempHome, WINDOWS
-from wisp import __main__ as cli
-from wisp.commands import doctor as doctor_command
-from wisp.commands import init, uninstall
-from wisp.core import adapters, doctor, install, paths, profile_repo, settings_edit, signal_store, state
-from wisp.core.paths import inbox_dir, profile_dir
+from clew import __main__ as cli
+from clew.commands import doctor as doctor_command
+from clew.commands import init, uninstall
+from clew.core import adapters, doctor, install, paths, profile_repo, settings_edit, signal_store, state
+from clew.core.paths import inbox_dir, profile_dir
 
 SKILLS = (".claude/skills/evolve", ".agents/skills/evolve", ".gemini/config/skills/evolve")
 # 권한 · 신뢰 키가 든 사용자 설정. 설치 → 제거 뒤 바이트가 같아야 한다.
@@ -42,12 +42,12 @@ class AgentHome(TempHome):
         return output
 
     def commands(self, relative: str) -> dict[str, list[str]]:
-        """이벤트 → wisp command 목록."""
+        """이벤트 → clew command 목록."""
         data = json.loads((self.home / relative).read_text(encoding="utf-8-sig"))
         found = {}
-        for event, entries in data.get("wisp-hook", data.get("hooks")).items():
+        for event, entries in data.get("clew-hook", data.get("hooks")).items():
             flat = [hook for entry in entries for hook in entry.get("hooks", [entry])]
-            found[event] = [h["command"] for h in flat if "wisp-hook.py" in h["command"]]
+            found[event] = [h["command"] for h in flat if "clew-hook.py" in h["command"]]
         return found
 
 
@@ -62,7 +62,7 @@ class HookTableTest(AgentHome):
             self.assertEqual(sorted(found), sorted(event for event, _ in adapters.HOOKS[agent]))
             for event, kind in adapters.HOOKS[agent]:
                 (command,) = found[event]
-                self.assertIn(f'wisp-hook.py" {agent} {kind}', command)
+                self.assertIn(f'clew-hook.py" {agent} {kind}', command)
                 self.assertEqual(command.startswith('cmd /c "'), agent in ("codex", "antigravity"))
                 self.assertTrue(command.startswith('"') or agent != "claude")  # Claude는 감싸지 않는다
                 total += 1
@@ -75,7 +75,7 @@ class HookTableTest(AgentHome):
         self.assertEqual({r: (self.home / r).read_bytes() for r in USER_SETTINGS}, USER_SETTINGS)
 
     def test_hook_command_always_uses_absolute_python(self):  # J11
-        script = f'-X utf8 "{adapters.repo_root() / "wisp-hook.py"}" claude turn_end'
+        script = f'-X utf8 "{adapters.repo_root() / "clew-hook.py"}" claude turn_end'
         for probe_passes in (True, False):
             with self.subTest(probe_passes=probe_passes), \
                     mock.patch.object(adapters, "py_works", return_value=probe_passes):
@@ -114,8 +114,8 @@ class SkillTest(AgentHome):
             self.assertEqual(adapters.skill_target(agent), folder)
             text = (folder / "SKILL.md").read_text(encoding="utf-8")
             self.assertTrue(text.startswith("---\nname: evolve\ndescription: "))
-            self.assertIn("<!-- wisp-skill -->", text)
-            self.assertIn(f"wisp evolve --prepare --agent {agent}", text)
+            self.assertIn("<!-- clew-skill -->", text)
+            self.assertIn(f"clew evolve --prepare --agent {agent}", text)
             self.assertEqual("disable-model-invocation: true" in text, agent == "claude")
         policy = self.home / SKILLS[1] / "agents/openai.yaml"
         self.assertIn("allow_implicit_invocation: false", policy.read_text(encoding="utf-8"))
@@ -190,7 +190,7 @@ def _claude_rows() -> list[tuple[str, str]]:
 
 
 class OrcaProfileTest(AgentHome):
-    """B′: init은 `~/.claude`만 쓴다. uninstall이 Orca 프로필의 wisp 훅을 지운다. doctor는 읽기만 한다."""
+    """B′: init은 `~/.claude`만 쓴다. uninstall이 Orca 프로필의 clew 훅을 지운다. doctor는 읽기만 한다."""
 
     def setUp(self):
         super().setUp()
@@ -260,16 +260,16 @@ class OrcaProfileTest(AgentHome):
     def test_uninstall_cleans_profiles_without_backup(self):  # 시험 5 · 9
         self.ok(init)
         a, b = self.profile("a", hooked=True), self.profile("b", hooked=True)
-        self.assertEqual(a.read_bytes().count(b"wisp-hook.py"), 2)
+        self.assertEqual(a.read_bytes().count(b"clew-hook.py"), 2)
         self.ok(uninstall)
         for path in (a, b):
-            self.assertNotIn(b"wisp-hook.py", path.read_bytes())
+            self.assertNotIn(b"clew-hook.py", path.read_bytes())
             self.assertEqual(json.loads(path.read_bytes())["env"], {"KEEP": "1"})
-        self.assertEqual(list(self.profiles.rglob("*wisp-*")), [])
+        self.assertEqual(list(self.profiles.rglob("*clew-*")), [])
         self.assertTrue(state.read_pause())
         output = self.ok(init)  # init은 pause를 풀지 않는다
         self.assertTrue(state.read_pause())
-        self.assertIn("주의: 수집이 멈춤 상태다. 다시 켜기: wisp privacy resume", output)
+        self.assertIn("주의: 수집이 멈춤 상태다. 다시 켜기: clew privacy resume", output)
 
     def test_locked_profile_is_an_error_until_fixed(self):  # 시험 6
         self.ok(init)
@@ -280,14 +280,14 @@ class OrcaProfileTest(AgentHome):
         code, output = self.call(uninstall, "--yes")
         self.assertEqual(code, 1, output)
         self.assertIn("오류:", output)
-        self.assertIn("wisp privacy resume", output)
+        self.assertIn("clew privacy resume", output)
         self.assertTrue(install.shim_file().exists())
         self.assertTrue(state.read_pause())
-        self.assertNotIn(b"wisp-hook.py", a.read_bytes())
-        self.assertIn(b"wisp-hook.py", b.read_bytes())
+        self.assertNotIn(b"clew-hook.py", a.read_bytes())
+        self.assertIn(b"clew-hook.py", b.read_bytes())
         os.chmod(b, stat.S_IWRITE)
         self.ok(uninstall)
-        self.assertNotIn(b"wisp-hook.py", b.read_bytes())
+        self.assertNotIn(b"clew-hook.py", b.read_bytes())
         self.assertFalse(install.shim_file().exists())
 
     def test_broken_profile_json_is_a_warning(self):  # 시험 7
@@ -415,10 +415,10 @@ class OrcaProfileTest(AgentHome):
             code, output = self.call(uninstall, "--yes")
         self.assertEqual(code, 1, output)
         self.assertIn("수집을 멈추지 못했다.", output)
-        self.assertNotIn("wisp privacy resume", output)
+        self.assertNotIn("clew privacy resume", output)
         state.set_pause(True)
         code, output = self.call(uninstall, "--yes")
-        self.assertIn("wisp privacy resume", output)
+        self.assertIn("clew privacy resume", output)
 
     def test_doctor_reports_profiles_read_only(self):  # 시험 10
         self.ok(init)
@@ -437,10 +437,10 @@ class OrcaProfileTest(AgentHome):
         self.assertIn(f"{c}: 훅 읽지 못함", output)
         self.assertEqual(sum("Orca 프로필" in problem for problem, _ in doctor.check()), 0)
         self.assertIn("Orca 세션을 새로 시작한다", output)
-        self.assertNotIn("wisp uninstall", output)
+        self.assertNotIn("clew uninstall", output)
         self.assertNoSecretOpen(list(seen))  # 아래 비교가 여는 파일은 세지 않는다
         self.assertEqual([(p.read_bytes(), p.stat().st_mtime_ns) for p in files], before)
-        self.assertEqual(list(self.profiles.rglob("*wisp-*")), [])
+        self.assertEqual(list(self.profiles.rglob("*clew-*")), [])
 
     def test_doctor_profile_without_hook_after_init_is_notice_not_problem(self):
         self.ok(init)
@@ -448,9 +448,9 @@ class OrcaProfileTest(AgentHome):
         code, output = self.call(doctor_command)
         self.assertEqual(code, 0, output)
         self.assertIn("문제 없음", output)
-        self.assertIn(f"안내: 아직 wisp 훅이 없는 Orca 프로필이 있다: {b}", output)
+        self.assertIn(f"안내: 아직 clew 훅이 없는 Orca 프로필이 있다: {b}", output)
         self.assertIn("Orca 세션을 새로 시작한다", output)
-        self.assertNotIn("wisp uninstall", output)
+        self.assertNotIn("clew uninstall", output)
 
     def test_doctor_profile_with_leftover_hook_after_uninstall_is_problem(self):
         self.ok(init)
@@ -459,8 +459,8 @@ class OrcaProfileTest(AgentHome):
         (self.home / ".claude" / "settings.json").write_bytes(ORCA_SETTINGS)
         code, output = self.call(doctor_command)
         self.assertEqual(code, 1, output)
-        self.assertIn(f"문제: Orca 프로필에 wisp 훅이 남아 있다: {a}", output)
-        self.assertIn("wisp uninstall을 다시 실행한다", output)
+        self.assertIn(f"문제: Orca 프로필에 clew 훅이 남아 있다: {a}", output)
+        self.assertIn("clew uninstall을 다시 실행한다", output)
         self.assertNotIn("Orca 세션을 새로 시작한다", output)
 
     def test_doctor_broken_or_outside_gives_no_problem(self):  # 시험 10
@@ -497,7 +497,7 @@ class DoctorStatusTest(AgentHome):
         self.assertIn("antigravity: 훅 설치됨 · 검증됨", output)
         lines = output.splitlines()
         fallback = lines[lines.index("codex: 훅 설치됨 · 미검증") + 1]
-        self.assertIn("wisp pending", fallback)
+        self.assertIn("clew pending", fallback)
         self.assertIn("/hooks", fallback)
 
 
@@ -505,7 +505,7 @@ class DoctorStatusTest(AgentHome):
 class IntegrationTest(AgentHome):
     """init → 설치한 훅 command → evolve prepare · submit → approve → 관리 구간 → uninstall."""
 
-    def wisp(self, *argv) -> str:
+    def clew(self, *argv) -> str:
         code, output = self.call(mock.Mock(run=lambda a: cli.main(a)), *argv)
         self.assertEqual(code, 0, output)
         return output
@@ -528,20 +528,20 @@ class IntegrationTest(AgentHome):
         self.assertNotIn("원문", raw)
         self.assertNotIn("비밀 프로젝트", raw)
 
-        prepared = self.wisp("evolve", "--prepare", "--agent", "claude")
+        prepared = self.clew("evolve", "--prepare", "--agent", "claude")
         self.assertIn(records[0]["proj"], prepared)
         submitted = inbox_dir() / "a.json"
         item = {"op": "append", "summary": "시험 실행", "text": "커밋 전에 테스트를 실행한다."}
         submitted.write_text(json.dumps({"v": 1, "proposals": [item]}), encoding="utf-8")
-        output = self.wisp("evolve", "--submit", str(submitted), "--agent", "claude")
+        output = self.clew("evolve", "--submit", str(submitted), "--agent", "claude")
         proposal_id = output.split("저장: ")[1].split()[0]
         claude_md = self.home / ".claude/CLAUDE.md"
         self.assertNotIn(item["text"], claude_md.read_text(encoding="utf-8"))
 
-        self.wisp("approve", proposal_id, "--yes")
+        self.clew("approve", proposal_id, "--yes")
         self.assertIn(item["text"], claude_md.read_text(encoding="utf-8"))
 
-        self.wisp("uninstall", "--yes")
+        self.clew("uninstall", "--yes")
         for folder in (".claude", ".codex", ".gemini", ".agents"):
             self.assertEqual([p for p in (self.home / folder).rglob("*") if p.is_file()], [], folder)
         self.assertFalse(install.shim_file().exists())

@@ -19,9 +19,9 @@ from pathlib import Path
 from unittest import mock
 
 from tests.home import human_yes, isolate_home
-from wisp.commands import doctor as doctor_command
-from wisp.commands import init, uninstall
-from wisp.core import adapters, atomic, doctor, install, profile_repo, settings_edit, state
+from clew.commands import doctor as doctor_command
+from clew.commands import init, uninstall
+from clew.core import adapters, atomic, doctor, install, profile_repo, settings_edit, state
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALL_CMD = ROOT / "install.cmd"
@@ -58,11 +58,11 @@ class TempHome(unittest.TestCase):
         return code, out.getvalue()
 
 
-WISP_CMD = 'py -3 "C:/repo/wisp-hook.py" claude turn_end'
+CLEW_CMD = 'py -3 "C:/repo/clew-hook.py" claude turn_end'
 
 
-def add_wisp_hook(path: Path, agent: str, event: str = "Stop") -> None:
-    path.write_bytes(settings_edit.plan_install(path, agent, [(event, WISP_CMD)]))
+def add_clew_hook(path: Path, agent: str, event: str = "Stop") -> None:
+    path.write_bytes(settings_edit.plan_install(path, agent, [(event, CLEW_CMD)]))
 
 
 class InitUninstallTest(TempHome):
@@ -74,25 +74,25 @@ class InitUninstallTest(TempHome):
         code, output = self.call(init, "--yes")
         self.assertEqual(code, 0, output)
         self.assertIn("korean-reply-guard", output)
-        profile = json.loads((self.home / ".wisp/profile/profile.json").read_text(encoding="utf-8"))
+        profile = json.loads((self.home / ".clew/profile/profile.json").read_text(encoding="utf-8"))
         self.assertEqual(profile["agents"], ["claude"])
-        runtime = json.loads((self.home / ".wisp/runtime.json").read_text(encoding="utf-8"))
+        runtime = json.loads((self.home / ".clew/runtime.json").read_text(encoding="utf-8"))
         self.assertEqual(("claude_dirs" in runtime, runtime["path_added"]), (False, True))
-        self.assertIn(b"BEGIN WISP", claude_md.read_bytes())
+        self.assertIn(b"BEGIN CLEW", claude_md.read_bytes())
         self.assertTrue(install.shim_file().exists())
         self.assertIn(str(install.shim_file().parent), self.user_path[0])
-        self.assertEqual(settings.read_bytes().count(b"wisp-hook.py"), 2)
+        self.assertEqual(settings.read_bytes().count(b"clew-hook.py"), 2)
         self.assertFalse((self.home / ".codex").exists())
-        self.assertFalse((self.home / ".wisp/path_backup.txt").exists())
+        self.assertFalse((self.home / ".clew/path_backup.txt").exists())
 
         code, output = self.call(uninstall, "--yes")
         self.assertEqual(code, 0, output)
         self.assertEqual(settings.read_bytes(), mine)
-        self.assertEqual(list(self.home.rglob("*.wisp-bak")), [])
+        self.assertEqual(list(self.home.rglob("*.clew-bak")), [])
         self.assertEqual(claude_md.read_bytes(), "# 내 규칙\r\n".encode())
         self.assertFalse(install.shim_file().exists())
         self.assertEqual(self.user_path, (r"C:\tools;%USERPROFILE%\bin;", 2))
-        self.assertTrue((self.home / ".wisp/profile/.git").is_dir())
+        self.assertTrue((self.home / ".clew/profile/.git").is_dir())
 
     def test_init_without_approval_changes_nothing(self):
         with mock.patch("builtins.input", return_value="n"):
@@ -107,9 +107,9 @@ class InitUninstallTest(TempHome):
         self.assertEqual(code, 0, output)
         self.assertIn(f'"{install.shim_file()}" doctor', output)
 
-    def test_uninstall_warns_when_item_follows_wisp(self):
+    def test_uninstall_warns_when_item_follows_clew(self):
         settings = self.write(".codex/hooks.json", b"{}")
-        add_wisp_hook(settings, "codex")
+        add_clew_hook(settings, "codex")
         data = settings.read_text(encoding="utf-8")
         settings.write_text(data.replace("]}]}", ']}, {"hooks": [{"command": "mine"}]}]}'), encoding="utf-8")
         code, output = self.call(uninstall, "--yes")
@@ -130,7 +130,7 @@ class InitUninstallTest(TempHome):
 
 
 class UninstallFixTest(TempHome):
-    """uninstall: 한 파일의 실패 · wisp가 만든 파일 · 사용자 PATH · 재설치 기록."""
+    """uninstall: 한 파일의 실패 · clew가 만든 파일 · 사용자 PATH · 재설치 기록."""
 
     def test_one_bad_file_does_not_stop_the_others(self):
         self.write(".claude/CLAUDE.md", "# 내 규칙\n".encode())
@@ -139,22 +139,22 @@ class UninstallFixTest(TempHome):
         code, output = self.call(init, "--yes")
         self.assertEqual(code, 0, output)
         claude_settings = self.home / ".claude/settings.json"
-        broken_region = self.write(".codex/AGENTS.md", b"<!-- BEGIN WISP -->\n")
+        broken_region = self.write(".codex/AGENTS.md", b"<!-- BEGIN CLEW -->\n")
         deep = self.write(".gemini/config/hooks.json", b'{"a": ' * 100_000 + b"1" + b"}" * 100_000)
 
         code, output = self.call(uninstall, "--yes")
         self.assertEqual(code, 1, output)
         for name in (broken_region, deep):
             self.assertIn(str(name), output)
-        self.assertIn("`wisp uninstall`을 다시 실행한다", output)
-        self.assertFalse(claude_settings.exists(), "wisp가 만든 파일은 지운다")
+        self.assertIn("`clew uninstall`을 다시 실행한다", output)
+        self.assertFalse(claude_settings.exists(), "clew가 만든 파일은 지운다")
         self.assertEqual((self.home / ".claude/CLAUDE.md").read_bytes(), "# 내 규칙\n".encode())
         # RemoveError.changed가 "고쳤다:" 목록에 든다.
         self.assertIn(f"고쳤다: {self.home / '.claude' / 'CLAUDE.md'}", output)
         self.assertTrue(install.shim_file().exists())
         self.assertIn(str(install.shim_file().parent), self.user_path[0])
 
-    def test_files_made_by_wisp_are_deleted_and_user_empty_files_stay(self):
+    def test_files_made_by_clew_are_deleted_and_user_empty_files_stay(self):
         (self.home / ".claude").mkdir()  # 설정 파일 · 지시 파일이 없다
         empty_md = self.write(".codex/AGENTS.md", b"")
         empty_json = self.write(".codex/hooks.json", b"{}\n")
@@ -168,7 +168,7 @@ class UninstallFixTest(TempHome):
         (self.home / ".codex").mkdir()
         claude_md = self.write(".claude/CLAUDE.md", b"mine\n")
         self.call(init, "--yes")
-        claude_md.write_bytes(b"<!-- BEGIN WISP -->\n")
+        claude_md.write_bytes(b"<!-- BEGIN CLEW -->\n")
         self.assertEqual(self.call(uninstall, "--yes")[0], 1)
         claude_md.write_bytes(b"mine\n")  # 사용자가 고친 뒤 다시 실행한다
         code, output = self.call(uninstall, "--yes")
@@ -192,7 +192,7 @@ class UninstallFixTest(TempHome):
         with mock.patch.object(sys, "executable", "C:/new/python.exe"):
             code, output = self.call(init, "--yes")
         self.assertEqual(code, 0, output)
-        self.assertEqual(settings.read_bytes().count(b"wisp-hook.py"), 2, "옛 command가 남으면 안 된다")
+        self.assertEqual(settings.read_bytes().count(b"clew-hook.py"), 2, "옛 command가 남으면 안 된다")
         self.assertEqual(settings.read_bytes().count(b"C:/new/python.exe"), 2)
         self.assertEqual(atomic.backup_path(settings).read_bytes(), original)
         self.assertTrue(install.read_runtime()["path_added"])
@@ -210,7 +210,7 @@ class UninstallFixTest(TempHome):
         self.assertEqual(code, 1, output)
         self.assertTrue(install.shim_file().exists(), "백업 삭제 실패 시 shim을 남겨야 한다")
         self.assertIn(str(install.shim_file().parent), self.user_path[0], "백업 삭제 실패 시 PATH를 남겨야 한다")
-        self.assertIn("wisp 명령은 남겼다", output)
+        self.assertIn("clew 명령은 남겼다", output)
 
     def test_profile_commit_failure_rolls_back_and_refuses_dirty(self):
         profile_repo.init_profile(["claude"])
@@ -228,7 +228,7 @@ class UninstallFixTest(TempHome):
         self.assertEqual(profile_repo.read_extras(), list(adapters.DEFAULT_EXTRAS))
 
         # 호출 전에 staged / 미커밋 수정이 있으면 덮거나 reset · 자동 커밋하지 않고 중단한다
-        pfile = self.home / ".wisp/profile/profile.json"
+        pfile = self.home / ".clew/profile/profile.json"
         data = json.loads(pfile.read_text(encoding="utf-8"))
         data["language"] = "en"
         pfile.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -289,10 +289,10 @@ class LockedRunPyTest(TempHome):
         finally:
             handle.close()
         self.assertEqual(code, 1, output)
-        self.assertTrue(install.shim_file().is_file(), "wisp.cmd가 남아야 다시 실행할 수 있다")
+        self.assertTrue(install.shim_file().is_file(), "clew.cmd가 남아야 다시 실행할 수 있다")
         self.assertTrue(install.run_file().is_file())
         self.assertIn(str(install.shim_file().parent), self.user_path[0], "PATH가 남아야 한다")
-        self.assertIn("wisp 명령은 남겼다", output)
+        self.assertIn("clew 명령은 남겼다", output)
 
         code, output = self.call(uninstall, "--yes")
         self.assertEqual(code, 0, output)
@@ -312,14 +312,14 @@ class LockedRunPyTest(TempHome):
 
 
 class UserEditBackupTest(TempHome):
-    """S20 높음 3: 소유 표시가 남은 wisp 파일에 사용자가 덧붙인 메모를 덮거나 지우기 전에 사본을 남긴다."""
+    """S20 높음 3: 소유 표시가 남은 clew 파일에 사용자가 덧붙인 메모를 덮거나 지우기 전에 사본을 남긴다."""
 
     def setUp(self):
         super().setUp()
         self.write(".claude/CLAUDE.md", b"")
 
     def backups(self) -> list[str]:
-        root = self.home / ".wisp" / "backup" / "files"
+        root = self.home / ".clew" / "backup" / "files"
         return sorted(p.read_text(encoding="utf-8") for p in root.rglob("*") if p.is_file()) if root.is_dir() else []
 
     def test_evolve_memo_survives_reinstall_and_uninstall(self):
@@ -349,11 +349,11 @@ class UserEditBackupTest(TempHome):
         self.write(".codex/AGENTS.md", b"")
         self.assertEqual(self.call(init, "--yes", "--with", "agents")[0], 0)
         rules = adapters.rules_target()
-        definition = next(p for p in install.wisp_files() if p != rules)
+        definition = next(p for p in install.clew_files() if p != rules)
         self.assertTrue(rules.is_file())
         rules.write_bytes(rules.read_bytes() + b"# my rule memo\n")
         lines = definition.read_text(encoding="utf-8").splitlines(keepends=True)
-        if lines[0].startswith("# wisp-agent"):  # toml: 표시는 첫 줄
+        if lines[0].startswith("# clew-agent"):  # toml: 표시는 첫 줄
             definition.write_text("".join(lines) + "# my memo\n", encoding="utf-8")
         else:  # md: 표시는 끝 줄
             definition.write_text("".join(lines[:-1]) + "my memo\n" + lines[-1], encoding="utf-8")
@@ -371,7 +371,7 @@ class InitPrecheckTest(TempHome):
     def assert_nothing_written(self):
         code, output = self.call(init, "--yes")
         self.assertEqual(code, 1, output)
-        self.assertFalse((self.home / ".wisp").exists())
+        self.assertFalse((self.home / ".clew").exists())
         self.assertFalse((self.tmp / "local").exists())
         self.assertEqual(self.user_path[0], r"C:\tools;%USERPROFILE%\bin;")
 
@@ -389,8 +389,8 @@ class InitPrecheckTest(TempHome):
                 code, output = self.call(init, "--yes")
                 self.assertEqual(code, 1, output)
                 self.assertIn(f"저장소 경로에 {bad} 글자가 있다", output)
-                self.assertNotIn("wisp가 아래를", output, "미리보기 전에 거부한다")
-                self.assertFalse((self.home / ".wisp").exists())
+                self.assertNotIn("clew가 아래를", output, "미리보기 전에 거부한다")
+                self.assertFalse((self.home / ".clew").exists())
 
     def test_bash_powershell_cmd_characters_rejected(self):
         for bad in ("`", "\u201d", "!"):
@@ -408,7 +408,7 @@ class InitPrecheckTest(TempHome):
                     code, output = self.call(init, "--yes")
                     self.assertEqual(code, 1, output)
                     self.assertIn(f"python 경로에 {bad} 글자가 있다", output)
-                    self.assertFalse((self.home / ".wisp").exists())
+                    self.assertFalse((self.home / ".clew").exists())
 
     def test_init_probes_py_launcher_once(self):
         (self.home / ".claude").mkdir()
@@ -419,7 +419,7 @@ class InitPrecheckTest(TempHome):
         self.assertIn("py -3", install.shim_file().read_text(encoding="ascii"))
 
     def test_broken_marker(self):
-        self.write(".claude/CLAUDE.md", b"<!-- BEGIN WISP -->\n")
+        self.write(".claude/CLAUDE.md", b"<!-- BEGIN CLEW -->\n")
         self.assert_nothing_written()
         self.assertFalse((self.home / ".claude/settings.json").exists())
 
@@ -431,21 +431,21 @@ class InitPrecheckTest(TempHome):
 
     def test_foreign_shim_refused_and_legacy_shim_accepted(self):
         (self.home / ".claude").mkdir()
-        # 비-wisp wisp.cmd 거부
-        foreign = self.write(".wisp/bin/wisp.cmd", b"@echo off\r\necho my-tool\r\n")
+        # 비-clew clew.cmd 거부
+        foreign = self.write(".clew/bin/clew.cmd", b"@echo off\r\necho my-tool\r\n")
         code, output = self.call(init, "--yes")
         self.assertEqual(code, 1, output)
         self.assertEqual(foreign.read_bytes(), b"@echo off\r\necho my-tool\r\n")
         foreign.unlink()
 
-        # 비-wisp run.py 거부
-        foreign_run = self.write(".wisp/bin/run.py", b"print('mine')\n")
+        # 비-clew run.py 거부
+        foreign_run = self.write(".clew/bin/run.py", b"print('mine')\n")
         code, output = self.call(init, "--yes")
         self.assertEqual(code, 1, output)
         self.assertEqual(foreign_run.read_bytes(), b"print('mine')\n")
         foreign_run.unlink()
 
-        # 이전 판의 표식 없는 wisp shim은 업그레이드 허용
+        # 이전 판의 표식 없는 clew shim은 업그레이드 허용
         legacy_cmd = (
             '@echo off\r\nsetlocal\r\n'
             'py -3 -P -X utf8 "%~dp0run.py" %* && ((goto) 2>nul & cmd /c exit 0) || ((goto) 2>nul & cmd /c exit 1)\r\n'
@@ -453,19 +453,19 @@ class InitPrecheckTest(TempHome):
         legacy_run = (
             'import runpy\nimport sys\n\n'
             f'sys.path.insert(0, {str(ROOT)!r})\n'
-            'runpy.run_module("wisp", run_name="__main__", alter_sys=True)\n'
+            'runpy.run_module("clew", run_name="__main__", alter_sys=True)\n'
         ).encode("utf-8")
-        self.write(".wisp/bin/wisp.cmd", legacy_cmd)
-        self.write(".wisp/bin/run.py", legacy_run)
+        self.write(".clew/bin/clew.cmd", legacy_cmd)
+        self.write(".clew/bin/run.py", legacy_run)
         code, output = self.call(init, "--yes")
         self.assertEqual(code, 0, output)
-        self.assertIn("rem wisp-shim", install.shim_file().read_text(encoding="ascii"))
-        self.assertIn("# wisp-run", install.run_file().read_text(encoding="utf-8"))
+        self.assertIn("rem clew-shim", install.shim_file().read_text(encoding="ascii"))
+        self.assertIn("# clew-run", install.run_file().read_text(encoding="utf-8"))
 
         # 사용자가 메모 주석 1줄만 추가해도 덮어쓰기 · 제거를 거부한다
         edited_cmd = install.shim_file().read_bytes() + b"rem my note\r\n"
         install.shim_file().write_bytes(edited_cmd)
-        self.assertFalse(install.is_wisp_shim(install.shim_file()))
+        self.assertFalse(install.is_clew_shim(install.shim_file()))
         code, output = self.call(init, "--yes")
         self.assertEqual(code, 1, output)
         self.assertEqual(install.shim_file().read_bytes(), edited_cmd)
@@ -476,15 +476,15 @@ class InitPrecheckTest(TempHome):
 
         # 링크 · 정션 shim 경로는 거부한다
         with mock.patch.object(install, "is_link", lambda p: p == install.shim_file()):
-            self.assertFalse(install.is_wisp_shim(install.shim_file()))
+            self.assertFalse(install.is_clew_shim(install.shim_file()))
             with self.assertRaisesRegex(ValueError, "링크"):
                 install._check_shim_ownership()
 
-    def test_init_preview_includes_run_py_and_warns_shadowing_wisp(self):
+    def test_init_preview_includes_run_py_and_warns_shadowing_clew(self):
         (self.home / ".claude").mkdir()
         other_bin = self.tmp / "other-bin"
         other_bin.mkdir()
-        shadow = other_bin / "wisp.cmd"
+        shadow = other_bin / "clew.cmd"
         shadow.write_text("@echo off\r\n", encoding="ascii")
         with mock.patch.dict(os.environ, {"PATH": f"{other_bin};{os.environ.get('PATH', '')}"}):
             code, output = self.call(init, "--yes")
@@ -504,7 +504,7 @@ class InitPrecheckTest(TempHome):
             self.addCleanup(lambda p=link: p.exists() and os.rmdir(p))
         # 두 에이전트의 전역 지시 파일 이름은 다르지만(CLAUDE.md vs AGENTS.md),
         # atomic.dedupe_plans를 통해 같은 실제 파일에 다른 내용을 쓰려는 계획은 거부된다.
-        from wisp.core import atomic
+        from clew.core import atomic
         with self.assertRaisesRegex(ValueError, "같은 실제 파일"):
             atomic.dedupe_plans([
                 (self.home / ".claude" / "same.md", b"A"),
@@ -562,7 +562,7 @@ class DoctorTest(TempHome):
         for raw in (None, b"{oops", b"[]", b'{"python": 3}', b'{"python": "Z:\\\\gone\\\\python.exe"}'):
             with self.subTest(raw=raw):
                 if raw is not None:
-                    self.write(".wisp/runtime.json", raw)
+                    self.write(".clew/runtime.json", raw)
                 code, output = self.call(doctor_command)
                 self.assertEqual(code, 1)
                 self.assertIn(f'고치는 명령: "{ROOT / "install.cmd"}"', output)
@@ -578,7 +578,7 @@ class DoctorTest(TempHome):
             self.assertIn("64비트", doctor.python_problem())
             code, output = self.call(init, "--yes")
         self.assertEqual(code, 1, output)
-        self.assertFalse((self.home / ".wisp").exists())
+        self.assertFalse((self.home / ".clew").exists())
 
     def test_secret_in_user_hook_is_masked(self):  # 지적 13
         secret = "sk-" + "a1" * 12  # 리터럴로 쓰면 pre-commit 가드가 막는다
@@ -597,7 +597,7 @@ class DoctorTest(TempHome):
         self.assertNotIn("(비밀값 가림)", output)
 
     def test_other_hooks_listed_per_agent(self):
-        self.write(".claude/settings.json", b'{"hooks": {"Stop": [{"hooks": [{"command": "a"}, {"command": "x/wisp-hook.py"}]}], "PreToolUse": [{"command": "no"}]}}')
+        self.write(".claude/settings.json", b'{"hooks": {"Stop": [{"hooks": [{"command": "a"}, {"command": "x/clew-hook.py"}]}], "PreToolUse": [{"command": "no"}]}}')
         self.write(".gemini/config/hooks.json", b'{"orca": {"PreInvocation": [{"command": "b"}]}}')
         self.write(".codex/hooks.json", b"{broken")
         self.assertEqual(doctor.other_hooks(), [("claude", "Stop", "a"), ("antigravity", "PreInvocation", "b")])
@@ -633,7 +633,7 @@ class PathValueTest(unittest.TestCase):
         self.assertIn('"%LOCALAPPDATA%\\Programs\\Python\\Python312\\python.exe"', text)
 
     def test_run_py_is_utf8_and_holds_repo_path(self):
-        root = Path("D:/예시 폴더/100%/wisp 저장소")
+        root = Path("D:/예시 폴더/100%/clew 저장소")
         text = install.run_py_text(root)
         self.assertIn(repr(str(root)), text)
         scope: dict = {}
@@ -666,7 +666,7 @@ class ShimTest(TempHome):
                 self.assertIn("install.cmd", done.stdout)
         install.remove_shim()
         install.remove_from_path()
-        self.assertFalse(shim.parent.exists())  # wisp.cmd · run.py 둘 다 지우고 빈 bin도 지운다
+        self.assertFalse(shim.parent.exists())  # clew.cmd · run.py 둘 다 지우고 빈 bin도 지운다
         self.assertEqual(self.user_path[0], r"C:\tools;%USERPROFILE%\bin;")
 
     def test_env_var_python_shim_actually_runs(self):
@@ -692,14 +692,14 @@ class ShimTest(TempHome):
 
 @unittest.skipUnless(WINDOWS, "cmd 배치 시험은 Windows 전용")
 class HijackTest(TempHome):
-    """지적 2: 현재 폴더의 가짜 `wisp/` 패키지 · `struct.py`가 실행되지 않는다."""
+    """지적 2: 현재 폴더의 가짜 `clew/` 패키지 · `struct.py`가 실행되지 않는다."""
 
     def setUp(self):
         super().setUp()
         self.trap = self.tmp / "trap"
-        (self.trap / "wisp").mkdir(parents=True)
-        (self.trap / "wisp" / "__init__.py").write_text("", encoding="utf-8")
-        for name in ("wisp/__main__.py", "struct.py"):
+        (self.trap / "clew").mkdir(parents=True)
+        (self.trap / "clew" / "__init__.py").write_text("", encoding="utf-8")
+        for name in ("clew/__main__.py", "struct.py"):
             (self.trap / name).write_text("print('HIJACK')\n", encoding="utf-8")
         self.env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
 
@@ -723,17 +723,17 @@ class HijackTest(TempHome):
     def test_install_cmd(self):
         done = self.run_cmd(INSTALL_CMD, "--help")
         self.assertNotIn("HIJACK", done.stdout)
-        self.assertIn("wisp init", done.stdout)
+        self.assertIn("clew init", done.stdout)
 
 
 @unittest.skipUnless(WINDOWS, "cmd 배치 시험은 Windows 전용")
 class ShimSelfDeleteTest(unittest.TestCase):
-    def test_command_may_delete_its_own_shim(self):  # wisp uninstall
+    def test_command_may_delete_its_own_shim(self):  # clew uninstall
         for exit_code, expected in ((0, 0), (3, 1)):
             with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as temp:
-                package = Path(temp) / "wisp"
+                package = Path(temp) / "clew"
                 package.mkdir()
-                shim = Path(temp) / "wisp.cmd"
+                shim = Path(temp) / "clew.cmd"
                 (package / "__main__.py").write_text(
                     f"import os, sys\nos.remove({str(shim)!r})\nsys.exit({exit_code})\n", encoding="utf-8"
                 )
@@ -754,7 +754,7 @@ class RealPythonTest(unittest.TestCase):
             stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn(b"wisp init", done.stdout)
+        self.assertIn(b"clew init", done.stdout)
 
 
 @unittest.skipUnless(WINDOWS, "install.cmd 시험은 Windows 전용")
@@ -800,7 +800,7 @@ class InstallCmdTest(unittest.TestCase):
         code, calls = self.install(alias, old, good)
         self.assertEqual(code, 0, calls)
         self.assertEqual([c.split()[0] for c in calls], ["old32", "good", "good"])
-        self.assertIn("-X utf8 -m wisp init --yes", calls[-1])
+        self.assertIn("-X utf8 -m clew init --yes", calls[-1])
 
     def test_only_windowsapps_alias_fails(self):
         code, calls = self.install(self.stub("Microsoft/WindowsApps", "alias"))
@@ -837,7 +837,7 @@ class SafeDefaultsTest(unittest.TestCase):
 
     def test_no_yolo_defaults_in_shipped_files(self):  # D11
         files = [INSTALL_CMD]
-        for folder in ("wisp", "wisp/adapters", "packs"):
+        for folder in ("clew", "clew/adapters", "packs"):
             files += [p for p in (ROOT / folder).rglob("*") if p.is_file() and p.suffix != ".pyc"]
         hits = {str(p) for p in files if self.BANNED.search(p.read_text(encoding="utf-8", errors="replace"))}
         self.assertEqual(hits, set())

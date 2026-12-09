@@ -1,4 +1,4 @@
-"""M3 W-B: `wisp status` · doctor 알림 줄 · sync 폴백 1줄. 임시 HOME만 쓴다."""
+"""M3 W-B: `clew status` · doctor 알림 줄 · sync 폴백 1줄. 임시 HOME만 쓴다."""
 
 import ast
 import io
@@ -11,13 +11,13 @@ from unittest import mock
 
 from tests.test_pending import QueueHome
 from tests.test_signal import record
-from wisp.__main__ import COMMANDS
-from wisp.commands import doctor as doctor_command, pending as pending_command, status as status_command, sync
-from wisp.core import doctor, notice, signal_store, state
-from wisp.core.paths import AGENTS, NOTICE_AGENTS
+from clew.__main__ import COMMANDS
+from clew.commands import doctor as doctor_command, pending as pending_command, status as status_command, sync
+from clew.core import doctor, notice, signal_store, state
+from clew.core.paths import AGENTS, NOTICE_AGENTS
 
 NOW = datetime.now(timezone.utc)
-FALLBACK = "대기 제안 2건. 확인: wisp pending"
+FALLBACK = "대기 제안 2건. 확인: clew pending"
 ROOT = Path(__file__).resolve().parents[1]
 NETWORK = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "asyncio", "xmlrpc", "requests"}
 
@@ -41,7 +41,7 @@ class StatusCommandTest(Case):
         state.set_consent("yes")
         code, out, err = self.run_command(status_command)
         self.assertEqual((code, err), (0, ""))
-        self.assertEqual(out, "wisp: 제안 0건 · 승인 규칙 0개 · 마지막 신호 없음\n")
+        self.assertEqual(out, "clew: 제안 0건 · 승인 규칙 0개 · 마지막 신호 없음\n")
 
     def test_registered(self):
         self.assertEqual(COMMANDS[-1], "status")
@@ -68,7 +68,7 @@ class StatusCommandTest(Case):
             self.assertEqual(len(doctor.notice_lines()), len(AGENTS) + 1)
 
     def test_status_source_imports_no_network_module(self):
-        for name in ("wisp/commands/status.py", "wisp/core/status.py"):
+        for name in ("clew/commands/status.py", "clew/core/status.py"):
             tree = ast.parse((ROOT / name).read_text(encoding="utf-8"))
             names = {
                 alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names

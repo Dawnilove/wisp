@@ -1,6 +1,6 @@
 // 가드: Orca 터미널의 에이전트가 도구를 쓰기 전에 이 워커가 먼저 본다 (agent.tool.before).
 // Claude Code 는 답을 기다리므로 { deny } 가 도구 호출을 막는다. 다른 에이전트는 호출을 알리기만 해서 거부가 무시된다.
-// wisp-band 의 edit-guard 와 secret-guard 와 같은 규칙이다 (거부 문구도 같다).
+// clew-band 의 edit-guard 와 secret-guard 와 같은 규칙이다 (거부 문구도 같다).
 // 가드마다 Settings 에서 끌 수 있다. 플러그인 전체를 끄려면 Orca 의 Settings > Plugins 에서 끈다.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { corruptReason } from './edit-rules'

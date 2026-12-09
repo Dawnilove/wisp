@@ -1,4 +1,4 @@
-// wisp-band 의 가드 시험과 같은 사례다. 훅 시험은 Orca 가 하는 대로 이 워커만 체인에 두고 돌린다.
+// clew-band 의 가드 시험과 같은 사례다. 훅 시험은 Orca 가 하는 대로 이 워커만 체인에 두고 돌린다.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { corruptReason } from './edit-rules'
 import { secretInCommand, secretPath } from './secret-rules'

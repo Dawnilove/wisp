@@ -5,13 +5,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from wisp.core import settings_edit as se
-from wisp.core.atomic import backup_path, write_atomic
+from clew.core import settings_edit as se
+from clew.core.atomic import backup_path, write_atomic
 
-CMD = "py -3 wisp-hook.py --dummy"
+CMD = "py -3 clew-hook.py --dummy"
 USER = '{"type": "command", "command": "korean-reply-guard"}'
 SETTINGS = f"""{{
-  "permissions": {{"allow": ["Bash(ls:*)", "wisp-hook"]}},
+  "permissions": {{"allow": ["Bash(ls:*)", "clew-hook"]}},
   "trustedWorkspaces": ["E:\\\\작업"],
   "hooks": {{
     "Stop": [
@@ -46,7 +46,7 @@ class RoundTripTest(unittest.TestCase):
                 with self.subTest(agent=agent, original=original):
                     added = add(add(original, agent), agent, "UserPromptSubmit")
                     json.loads(added)
-                    self.assertEqual(added.count("wisp-hook.py --dummy"), 2)
+                    self.assertEqual(added.count("clew-hook.py --dummy"), 2)
                     self.assertEqual(se.remove_hooks(added), (original, []))
 
     def test_append_at_end_and_keep_other_bytes(self):
@@ -59,7 +59,7 @@ class RoundTripTest(unittest.TestCase):
 
     def test_antigravity_shape(self):
         data = json.loads(add("{}", "antigravity", "PreInvocation"))
-        self.assertEqual(data["wisp-hook"]["PreInvocation"][0]["command"], f'cmd /c "{CMD}"')
+        self.assertEqual(data["clew-hook"]["PreInvocation"][0]["command"], f'cmd /c "{CMD}"')
 
     def test_codex_shape_wraps_command_in_cmd_and_keeps_array_layout(self):
         data = json.loads(add("{}", "codex", "Stop"))
@@ -79,7 +79,7 @@ class RoundTripTest(unittest.TestCase):
         self.assertNotIn(CMD, commands)
         self.assertIn("korean-reply-guard", commands)
 
-    def test_item_after_wisp_warns_and_removes_only_wisp(self):
+    def test_item_after_clew_warns_and_removes_only_clew(self):
         added = add(SETTINGS)
         later = added.replace(']\n  },\n  "model"', f',\n      {{"hooks": [{USER}]}}]\n  }},\n  "model"')
         self.assertNotEqual(later, added)
@@ -95,7 +95,7 @@ class RoundTripTest(unittest.TestCase):
         result, _ = se.remove_hooks(text)
         self.assertEqual(result, text.replace(f", {mine}", ""))
 
-    def test_reformatted_empty_wisp_group_is_removed_with_other_groups_intact(self):
+    def test_reformatted_empty_clew_group_is_removed_with_other_groups_intact(self):
         # 다른 프로그램이 들여쓰기로 다시 정렬한 뒤 제거하면 빈 배열만 남는 모양
         orca = '  "orca-status": {\n    "Stop": [\n      {"type": "command", "command": "x"}\n    ]\n  }'
         for hollow in (
@@ -103,37 +103,37 @@ class RoundTripTest(unittest.TestCase):
             '"PreInvocation": [], "Stop": []',
         ):
             with self.subTest(hollow=hollow):
-                text = f'{{\n{orca},\n  "wisp-hook": {{\n    {hollow}\n  }}\n}}\n'
+                text = f'{{\n{orca},\n  "clew-hook": {{\n    {hollow}\n  }}\n}}\n'
                 result, warnings = se.remove_hooks(text)
                 self.assertEqual((result, warnings), (f"{{\n{orca}\n}}\n", []))
                 json.loads(result)
-        keep = '{"wisp-hook": {"Stop": []}, "other": {"Stop": []}}'
+        keep = '{"clew-hook": {"Stop": []}, "other": {"Stop": []}}'
         self.assertEqual(se.remove_hooks(keep)[0], '{"other": {"Stop": []}}')
-        user = '{"other": {"Stop": []}, "x": {"wisp-hook": {"Stop": []}}}'
+        user = '{"other": {"Stop": []}, "x": {"clew-hook": {"Stop": []}}}'
         self.assertEqual(se.remove_hooks(user), (user, []))
 
     def test_command_without_token_is_rejected(self):
-        for command in ("echo hi", "grep -v wisp-hook log"):
+        for command in ("echo hi", "grep -v clew-hook log"):
             with self.assertRaises(se.SettingsError):
                 se.add_hook("{}", "claude", "Stop", command)
 
     def test_user_hooks_that_only_mention_the_token_survive(self):  # 토큰을 언급만 하는 사용자 훅은 지우지 않는다
         for command in (
-            "pwsh C:/tools/my-wisp-hooks/log.ps1", "grep -v wisp-hook log",
-            "py my-wisp-hook.py", "type wisp-hook.py.bak",
+            "pwsh C:/tools/my-clew-hooks/log.ps1", "grep -v clew-hook log",
+            "py my-clew-hook.py", "type clew-hook.py.bak",
         ):
             with self.subTest(command=command):
                 text = json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"command": command}]}]}})
                 self.assertEqual(se.remove_hooks(text), (text, []))
-                self.assertFalse(se.is_wisp(command))
+                self.assertFalse(se.is_clew(command))
 
     def test_installed_command_forms_are_recognized(self):
         for command in (
-            'py -3 -X utf8 "C:\\r\\wisp-hook.py" claude turn_end',
-            'cmd /c "py -3 -X utf8 "C:/r/wisp-hook.py" antigravity turn_end"',
-            "py wisp-hook.py",
+            'py -3 -X utf8 "C:\\r\\clew-hook.py" claude turn_end',
+            'cmd /c "py -3 -X utf8 "C:/r/clew-hook.py" antigravity turn_end"',
+            "py clew-hook.py",
         ):
-            self.assertTrue(se.is_wisp(command), command)
+            self.assertTrue(se.is_clew(command), command)
 
 
 def install_hook(path, event="Stop") -> bool:
@@ -156,7 +156,7 @@ class FileTest(unittest.TestCase):
         self.assertTrue(install_hook(self.path))
         self.assertFalse(install_hook(self.path))
         self.assertTrue(se.uninstall_hooks(self.path)[0])
-        self.assertFalse(self.path.exists(), "wisp가 만든 파일은 남기지 않는다")
+        self.assertFalse(self.path.exists(), "clew가 만든 파일은 남기지 않는다")
 
     def test_user_empty_object_file_stays(self):
         self.path.parent.mkdir()
@@ -178,7 +178,7 @@ class FileTest(unittest.TestCase):
         self.path.parent.mkdir()
         self.path.write_bytes(original)
         install_hook(self.path)
-        self.assertEqual(self.path.with_name(".settings.json.wisp-bak").read_bytes(), original)
+        self.assertEqual(self.path.with_name(".settings.json.clew-bak").read_bytes(), original)
         se.uninstall_hooks(self.path)
         self.assertEqual(self.path.read_bytes(), original)
 
@@ -194,9 +194,9 @@ class FileTest(unittest.TestCase):
                 self.assertEqual([p.name for p in self.path.parent.iterdir()], ["settings.json"])
 
 
-TURN = se.Row("Stop", 'py -3 "C:/r/wisp-hook.py" claude turn_end')
-GUARD = se.Row("Stop", 'py -3 "C:/r/wisp-hook.py" claude reply_guard', None, 10)
-COMPACT = se.Row("SessionStart", 'py -3 "C:/r/wisp-hook.py" claude compact_handoff', "compact", 15)
+TURN = se.Row("Stop", 'py -3 "C:/r/clew-hook.py" claude turn_end')
+GUARD = se.Row("Stop", 'py -3 "C:/r/clew-hook.py" claude reply_guard', None, 10)
+COMPACT = se.Row("SessionStart", 'py -3 "C:/r/clew-hook.py" claude compact_handoff', "compact", 15)
 
 
 class OptionalHookTest(unittest.TestCase):
@@ -218,7 +218,7 @@ class OptionalHookTest(unittest.TestCase):
         return [
             (event, entry.get("matcher"), hook["command"], hook["timeout"])
             for event, group in hooks.items() for entry in group for hook in entry["hooks"]
-            if "wisp-hook.py" in hook["command"]
+            if "clew-hook.py" in hook["command"]
         ]
 
     def test_matcher_and_timeout_are_written(self):
@@ -249,7 +249,7 @@ class OptionalHookTest(unittest.TestCase):
         hooks = json.loads(self.path.read_text(encoding="utf-8"))["hooks"]
         self.assertIn(USER, [json.dumps(h) for g in hooks["Stop"] for h in g["hooks"]])
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["trustedWorkspaces"], ["E:\\작업"])
-        se.uninstall_hooks(self.path)  # 모든 이벤트의 wisp 엔트리를 지운다
+        se.uninstall_hooks(self.path)  # 모든 이벤트의 clew 엔트리를 지운다
         self.assertEqual(self.path.read_bytes(), original)
 
     def test_matcher_entry_removed_by_uninstall(self):
@@ -264,7 +264,7 @@ class OptionalHookTest(unittest.TestCase):
 
     def test_hook_kind_and_event_commands(self):
         self.assertEqual(se.hook_kind(GUARD.command), "reply_guard")
-        self.assertEqual(se.hook_kind('cmd /c "py "C:/r/wisp-hook.py" codex turn_end"'), "turn_end")
+        self.assertEqual(se.hook_kind('cmd /c "py "C:/r/clew-hook.py" codex turn_end"'), "turn_end")
         self.assertIsNone(se.hook_kind("korean-reply-guard"))
         self.apply(TURN, GUARD)
         found = se.event_commands(self.path, "claude", ("Stop",))

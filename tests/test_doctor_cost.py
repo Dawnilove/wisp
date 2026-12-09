@@ -7,11 +7,11 @@ import unittest
 from unittest import mock
 
 from tests.test_install import TempHome
-from wisp.commands import cost as cost_command
-from wisp.commands import doctor as doctor_command
-from wisp.commands import init
-from wisp.core import cost, doctor, profile_repo, signal_store, state
-from wisp.core.region import RegionError, region_body
+from clew.commands import cost as cost_command
+from clew.commands import doctor as doctor_command
+from clew.commands import init
+from clew.core import cost, doctor, profile_repo, signal_store, state
+from clew.core.region import RegionError, region_body
 
 _CLEAN = {"judged": True, "evolve_days": 3, "unused": [], "duplicates": []}
 
@@ -57,48 +57,48 @@ class DoctorProblemTest(Installed):
             self.assert_problem("git을 실행하지 못했다", "winget install Git.Git")
 
     def test_profile_repo_missing(self):
-        (self.home / ".wisp/profile/.git").rename(self.home / ".wisp/profile/gone")
-        output = self.assert_problem("profile 저장소가 없다", "wisp init")
+        (self.home / ".clew/profile/.git").rename(self.home / ".clew/profile/gone")
+        output = self.assert_problem("profile 저장소가 없다", "clew init")
         self.assertEqual(output.count("문제: "), 1, output)
 
     def test_profile_json_broken(self):
-        (self.home / ".wisp/profile/profile.json").write_text("{oops", encoding="utf-8")
+        (self.home / ".clew/profile/profile.json").write_text("{oops", encoding="utf-8")
         output = self.assert_problem("profile.json이 깨졌다", "checkout HEAD -- profile.json")
         self.assertIn("diff HEAD -- profile.json", output)
-        self.assertNotIn("고치는 명령: wisp init", output)
+        self.assertNotIn("고치는 명령: clew init", output)
 
     def test_profile_json_invalid_value_guides_key_fix_not_checkout(self):
-        (self.home / ".wisp/profile/profile.json").write_text(
+        (self.home / ".clew/profile/profile.json").write_text(
             '{"language": "en", "agents": ["claude", "gemini"]}\n', encoding="utf-8"
         )
         output = self.assert_problem("profile.json 형식이 틀렸다", "오류가 가리키는 키를 고친다")
         self.assertNotIn("checkout HEAD", output)
 
     def test_init_profile_uses_write_atomic(self):
-        (self.home / ".wisp/profile/profile.json").unlink()
+        (self.home / ".clew/profile/profile.json").unlink()
         with mock.patch.object(profile_repo, "write_atomic", wraps=profile_repo.write_atomic) as atomic:
             profile_repo.init_profile(["claude"])
         self.assertGreaterEqual(atomic.call_count, 1)
 
     def test_salt_missing(self):
-        (self.tmp / "local/wisp/state.json").write_text("{}", encoding="utf-8")
-        self.assert_problem("salt가 없다", "wisp init")
+        (self.tmp / "local/clew/state.json").write_text("{}", encoding="utf-8")
+        self.assert_problem("salt가 없다", "clew init")
 
     def test_hook_missing(self):
         (self.home / ".claude/settings.json").write_text("{}", encoding="utf-8")
-        output = self.assert_problem("claude: wisp 훅 항목이 없다", "wisp init")
-        self.assertNotIn("antigravity: wisp 훅 항목이 없다", output)
+        output = self.assert_problem("claude: clew 훅 항목이 없다", "clew init")
+        self.assertNotIn("antigravity: clew 훅 항목이 없다", output)
 
     def test_broken_marker(self):
-        self.claude_md.write_text("<!-- BEGIN WISP -->\n", encoding="utf-8")
-        output = self.assert_problem("마커가 깨졌다", f"{self.claude_md}에서 <!-- BEGIN WISP -->")
+        self.claude_md.write_text("<!-- BEGIN CLEW -->\n", encoding="utf-8")
+        output = self.assert_problem("마커가 깨졌다", f"{self.claude_md}에서 <!-- BEGIN CLEW -->")
         self.assertEqual(output.count("문제: "), 1, output)
 
     def test_check_exception_becomes_a_problem(self):
         with mock.patch.object(signal_store, "span", side_effect=OSError("잠김")):
-            self.assert_problem("점검 실패 (old_signals): 잠김", "wisp pending")
+            self.assert_problem("점검 실패 (old_signals): 잠김", "clew pending")
         with mock.patch.object(doctor, "plan_sync", side_effect=profile_repo.GitError("x")):
-            self.assert_problem("점검 실패 (stale_regions): x", "wisp sync")
+            self.assert_problem("점검 실패 (stale_regions): x", "clew sync")
 
 
 class DoctorWarningTest(Installed):
@@ -111,29 +111,29 @@ class DoctorWarningTest(Installed):
         return output
 
     def test_stale_region(self):
-        self.claude_md.write_text("<!-- BEGIN WISP -->\nold\n<!-- END WISP -->\n", encoding="utf-8")
-        self.assert_warning("관리 구간이 최신이 아니다", "wisp sync")
+        self.claude_md.write_text("<!-- BEGIN CLEW -->\nold\n<!-- END CLEW -->\n", encoding="utf-8")
+        self.assert_warning("관리 구간이 최신이 아니다", "clew sync")
 
     def test_old_signal_is_one_line(self):
         for agent in ("claude", "codex"):
             record = {"v": 1, "ts": "2020-01-01T00:00:00Z", "agent": agent, "kind": "turn_end", "proj": "a"}
             signal_store.append(agent, [record])
-        output = self.assert_warning("60일 지난 신호가 있다", "wisp pending")
+        output = self.assert_warning("60일 지난 신호가 있다", "clew pending")
         self.assertEqual(output.count("경고: "), 1, output)
 
     def test_paused(self):
         state.set_pause(True)
-        self.assert_warning("수집이 멈춰 있다", "wisp privacy resume")
+        self.assert_warning("수집이 멈춰 있다", "clew privacy resume")
 
     def forget_consent(self) -> None:
-        path = self.tmp / "local/wisp/state.json"
+        path = self.tmp / "local/clew/state.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         del data["consent"]
         path.write_text(json.dumps(data), encoding="utf-8")
 
     def test_consent_unrecorded(self):
         self.forget_consent()
-        output = self.assert_warning("동의 기록이 없어 수집하지 않는다", "wisp privacy consent")
+        output = self.assert_warning("동의 기록이 없어 수집하지 않는다", "clew privacy consent")
         self.assertEqual(output.count("경고: "), 1, output)
 
     def test_consent_no_is_not_a_warning(self):
@@ -152,7 +152,7 @@ class DoctorWarningTest(Installed):
     def test_size(self):
         big = {"agent": "claude", "region_bytes": 18_001, "file_bytes": 18_001}
         with mock.patch.object(cost, "turn_costs", return_value=[big]):
-            self.assert_warning("claude 관리 구간 18001바이트", "/evolve 또는 wisp rollback")
+            self.assert_warning("claude 관리 구간 18001바이트", "/evolve 또는 clew rollback")
 
     def test_cleanup_candidates(self):
         self.candidates = {"judged": True, "evolve_days": 5, "unused": ["r1"], "duplicates": [["r2", "r3", 0.93]]}
@@ -207,32 +207,32 @@ class CostTest(Installed):
         self.assertEqual(warned("antigravity", 18_001, 24_001), 2)
 
     def test_command_prints_size_warning(self):
-        self.claude_md.write_bytes(b"<!-- BEGIN WISP -->\n" + b"a" * 18_000 + b"\n<!-- END WISP -->\n")
+        self.claude_md.write_bytes(b"<!-- BEGIN CLEW -->\n" + b"a" * 18_000 + b"\n<!-- END CLEW -->\n")
         code, output = self.call(cost_command)
         self.assertEqual(code, 0, output)
         self.assertIn("경고: claude 관리 구간 18001바이트가 18,000바이트", output)
 
     def test_failures_exit_1(self):
-        self.claude_md.write_text("<!-- END WISP -->\n", encoding="utf-8")
+        self.claude_md.write_text("<!-- END CLEW -->\n", encoding="utf-8")
         with self.assertRaises(RegionError):
             cost.turn_costs()
         code, output = self.call(cost_command)
         self.assertEqual(code, 1)
         self.assertIn(str(self.claude_md), output)
-        (self.home / ".wisp/profile/profile.json").unlink()
+        (self.home / ".clew/profile/profile.json").unlink()
         code, output = self.call(cost_command)
         self.assertEqual(code, 1)
-        self.assertIn("wisp init", output)
+        self.assertIn("clew init", output)
 
 
 class RegionBodyTest(unittest.TestCase):
     def test_region_body(self):
         self.assertIsNone(region_body("본문만\n".encode()))
-        self.assertEqual(region_body(b"x\n<!-- BEGIN WISP -->\na\nb\n<!-- END WISP -->\ny\n"), b"a\nb\n")
-        self.assertEqual(region_body(b"<!-- BEGIN WISP --> \r\na\r\n<!-- END WISP -->"), b"a\r\n")
-        self.assertEqual(region_body(b"\xef\xbb\xbf<!-- BEGIN WISP -->\n<!-- END WISP -->\n"), b"")
+        self.assertEqual(region_body(b"x\n<!-- BEGIN CLEW -->\na\nb\n<!-- END CLEW -->\ny\n"), b"a\nb\n")
+        self.assertEqual(region_body(b"<!-- BEGIN CLEW --> \r\na\r\n<!-- END CLEW -->"), b"a\r\n")
+        self.assertEqual(region_body(b"\xef\xbb\xbf<!-- BEGIN CLEW -->\n<!-- END CLEW -->\n"), b"")
         with self.assertRaises(RegionError):
-            region_body(b"<!-- BEGIN WISP -->\n")
+            region_body(b"<!-- BEGIN CLEW -->\n")
 
 
 class GitAtTest(TempHome):

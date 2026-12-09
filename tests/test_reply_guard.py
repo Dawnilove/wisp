@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 
 from tests.home import isolate_home
-from wisp.core import reply_guard
-from wisp.core.reply_guard import decide, is_mostly_english, read_tail_lines
+from clew.core import reply_guard
+from clew.core.reply_guard import decide, is_mostly_english, read_tail_lines
 
 ENGLISH = "Now the robot is visible. Run the script again for the remaining robots."
 

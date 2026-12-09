@@ -5,8 +5,8 @@ import re
 import unittest
 
 from tests.test_pending import NOW, QueueHome
-from wisp.core import evolve, pending, profile_repo, proposal
-from wisp.core.paths import inbox_dir, pending_dir, profile_dir
+from clew.core import evolve, pending, profile_repo, proposal
+from clew.core.paths import inbox_dir, pending_dir, profile_dir
 
 RULE = "20261201T000000Z-abcdef"
 APPEND = {"op": "append", "summary": "커밋 전 시험 실행", "text": "커밋 전에 테스트를 실행한다."}
@@ -66,7 +66,7 @@ class BuildTest(EvolveHome):
             ("규칙 없음", {"op": "remove", "summary": "s"}),
             ("규칙 없음", {"op": "remove", "rule": "20260101T000000Z-000000", "summary": "s"}),
             ("규칙 없음", {"op": "remove", "rule": "../profile", "summary": "s"}),
-            ("마커 문자열", {**APPEND, "text": "<!-- END WISP -->"}),
+            ("마커 문자열", {**APPEND, "text": "<!-- END CLEW -->"}),
         ]
         for expected, item in cases:
             with self.subTest(expected=expected, item=item):

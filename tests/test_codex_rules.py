@@ -1,10 +1,10 @@
-"""wisp.rules 정적 검사. Codex가 실제로 읽는지는 시험하지 않는다 (사용자 환경에서 확인할 일)."""
+"""clew.rules 정적 검사. Codex가 실제로 읽는지는 시험하지 않는다 (사용자 환경에서 확인할 일)."""
 
 import re
 import unittest
 from pathlib import Path
 
-RULES = Path(__file__).resolve().parent.parent / "wisp" / "adapters" / "codex" / "wisp.rules"
+RULES = Path(__file__).resolve().parent.parent / "clew" / "adapters" / "codex" / "clew.rules"
 PERSONAL = re.compile(r"@|[A-Za-z]:\\|Users", re.IGNORECASE)  # 이메일 · 드라이브 경로 · 사용자 폴더
 
 
@@ -14,7 +14,7 @@ class CodexRulesTest(unittest.TestCase):
         self.rules = [line for line in self.text.splitlines() if line.startswith("prefix_rule(")]
 
     def test_owner_marker_on_first_line(self) -> None:
-        self.assertEqual(self.text.splitlines()[0], "# wisp-rules")
+        self.assertEqual(self.text.splitlines()[0], "# clew-rules")
 
     def test_four_rules_all_prompt(self) -> None:
         self.assertEqual(len(self.rules), 4)

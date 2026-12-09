@@ -101,5 +101,45 @@
     "source": "local",
     "license": "MIT",
     "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "spec",
+    "kind": "skill",
+    "description": "Pre-code spec discipline (goal, non-goals, scope, failure bounds, verification command). Skips 1-file trivial edits.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "tdd-debug",
+    "kind": "skill",
+    "description": "Red-Green-Refactor TDD and root-cause debugging with anti-rationalization table. Skips 1-file trivial edits.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "recall",
+    "kind": "skill",
+    "description": "Read-only 3-layer Obsidian vault wiki lookup (index, 1-3 notes, 1-hop wikilinks) for coding sessions.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "collab-lead",
+    "kind": "skill",
+    "description": "On-demand multi-agent lead coordination procedures (delegation, briefs, concurrency, stall handling).",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "paper-report",
+    "kind": "skill",
+    "description": "Typesets formal technical and research reports (especially PDFs) in IEEE Transactions / Science two-column academic journal format with booktabs tables and monochrome vector figures.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
   }
 ]}

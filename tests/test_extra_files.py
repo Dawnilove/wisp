@@ -10,9 +10,9 @@ from pathlib import Path
 from unittest import mock
 
 from tests.test_install import TempHome
-from wisp.commands import doctor as doctor_command
-from wisp.commands import init, uninstall
-from wisp.core import adapters, agent_defs, doctor, install, paths, profile_repo
+from clew.commands import doctor as doctor_command
+from clew.commands import init, uninstall
+from clew.core import adapters, agent_defs, doctor, install, paths, profile_repo
 
 DEF_COUNT = len(agent_defs.load_sources())
 
@@ -22,8 +22,8 @@ class FilesHome(TempHome):
         super().setUp()
         for folder in (".claude", ".codex", ".gemini/config"):
             (self.home / folder).mkdir(parents=True)
-        self.rules = self.home / ".codex/rules/wisp.rules"
-        self.profile = self.home / ".wisp/profile/profile.json"
+        self.rules = self.home / ".codex/rules/clew.rules"
+        self.profile = self.home / ".clew/profile/profile.json"
 
     def init(self, *args: str) -> str:
         code, output = self.call(init, "--yes", *args)
@@ -53,7 +53,7 @@ class CodexRulesTest(FilesHome):
         self.init()
         self.init("--without", "codex-rules")
         self.assertFalse(self.rules.exists())
-        self.assertFalse(self.rules.parent.exists())  # wisp가 만든 폴더
+        self.assertFalse(self.rules.parent.exists())  # clew가 만든 폴더
         self.assertEqual(self.stored_extras(), [])
         self.init()  # 끈 상태는 다시 켜지지 않는다 (`[]`가 키로 남는다)
         self.assertFalse(self.rules.exists())
@@ -74,7 +74,7 @@ class CodexRulesTest(FilesHome):
         self.rules.write_bytes(b"# mine\nprefix_rule(pattern=[\"ls\"], decision=\"prompt\")\n")
         mine = self.rules.read_bytes()
         output = self.init()
-        self.assertIn("codex-rules: wisp가 만든 파일이 아닌 같은 이름의 파일이 있다", output)
+        self.assertIn("codex-rules: clew가 만든 파일이 아닌 같은 이름의 파일이 있다", output)
         self.assertEqual(self.rules.read_bytes(), mine)
         self.init("--without", "codex-rules")  # 끄기도 사용자 파일은 지우지 않는다
         self.assertEqual(self.rules.read_bytes(), mine)
@@ -85,9 +85,9 @@ class CodexRulesTest(FilesHome):
         code, _ = self.call(uninstall, "--yes")
         self.assertEqual((code, self.rules.read_bytes()), (0, mine))
 
-    def test_rewrites_wisp_file_when_content_differs(self):
+    def test_rewrites_clew_file_when_content_differs(self):
         self.init()
-        self.rules.write_bytes(b"# wisp-rules\nold\n")
+        self.rules.write_bytes(b"# clew-rules\nold\n")
         self.init()
         self.assertEqual(self.rules.read_bytes(), adapters.rules_source().read_bytes())
 
@@ -108,7 +108,7 @@ class CodexRulesTest(FilesHome):
         self.assertIn(f"선택 기능 codex-rules ({self.rules}", output)
         with mock.patch("builtins.input", return_value="n"):
             _, output = self.call(init, "--without", "codex-rules")
-        self.assertIn("선택 기능 codex-rules: 끈다 (wisp 표시가 있는 파일을 지운다)", output)
+        self.assertIn("선택 기능 codex-rules: 끈다 (clew 표시가 있는 파일을 지운다)", output)
         self.assertFalse(self.rules.exists())  # 미리보기 · 취소는 쓰지 않는다
 
     def test_uninstall_preview_lists_owned_files(self):
@@ -168,10 +168,10 @@ class AgentDefsTest(FilesHome):
         folder.mkdir(parents=True)
         (folder / "summarizer.md").write_text("내 정의\n", encoding="utf-8")
         output = self.init("--with", "agents")
-        self.assertIn("summarizer.md: wisp가 만든 파일이 아니라 건너뛴다", output)
+        self.assertIn("summarizer.md: clew가 만든 파일이 아니라 건너뛴다", output)
         self.assertEqual((folder / "summarizer.md").read_text(encoding="utf-8"), "내 정의\n")
         self.assertEqual(len(self.definitions()["claude"]), DEF_COUNT)  # 나머지 3개 + 사용자 파일 1개
-        code, report = self.call(doctor_command)  # 무한 "wisp init" 권고가 없다
+        code, report = self.call(doctor_command)  # 무한 "clew init" 권고가 없다
         self.assertEqual(code, 0, report)
         self.assertIn("agents 설치됨 (건너뜀 1개", report)
         self.init("--without", "agents")
@@ -214,7 +214,7 @@ class DoctorFilesTest(FilesHome):
 
 class RulesHelpersTest(unittest.TestCase):
     def test_source_has_mark_on_first_line(self):
-        self.assertEqual(adapters.rules_source().read_bytes().splitlines()[0], b"# wisp-rules")
+        self.assertEqual(adapters.rules_source().read_bytes().splitlines()[0], b"# clew-rules")
 
     @unittest.skipUnless(os.name == "nt", "대소문자 구분 없는 경로는 Windows 규칙이다")
     def test_same_file_ignores_case_and_trailing_slash(self):
@@ -244,12 +244,12 @@ class BrokenExtrasTest(FilesHome):
 
 
 class MadeDirsTest(FilesHome):
-    """uninstall은 wisp가 새로 만든 빈 폴더만 지우고, 사용자가 미리 만든 빈 폴더는 남긴다."""
+    """uninstall은 clew가 새로 만든 빈 폴더만 지우고, 사용자가 미리 만든 빈 폴더는 남긴다."""
 
     def folders(self):
         return [self.rules.parent] + [install.agent_def_folder(a) for a in agent_defs.AGENTS]
 
-    def test_wisp_made_folders_are_removed(self):
+    def test_clew_made_folders_are_removed(self):
         self.init("--with", "agents")
         self.assertTrue(all(f.is_dir() for f in self.folders()))
         code, output = self.call(uninstall, "--yes")
@@ -264,7 +264,7 @@ class MadeDirsTest(FilesHome):
         code, output = self.call(uninstall, "--yes")
         self.assertEqual(code, 0, output)
         self.assertTrue(all(f.is_dir() and not any(f.iterdir()) for f in kept))
-        self.assertFalse(install.agent_def_folder("codex").exists())  # wisp가 만든 폴더는 지웠다
+        self.assertFalse(install.agent_def_folder("codex").exists())  # clew가 만든 폴더는 지웠다
 
     def test_forged_record_does_not_delete_other_folders(self):  # 보안 L3 (S1 · S4)
         outside, relative = self.tmp / "outside", self.tmp / "cwd" / "rel_empty"
@@ -293,7 +293,7 @@ class UninstallVaultPreviewTest(FilesHome):
         self.init("--orca-vault", str(vault))
         with mock.patch("builtins.input", return_value="n"):
             _, output = self.call(uninstall)
-        self.assertIn(f"{vault / 'AGENTS.md'} (볼트: WISP 관리 구간만 지움)", output)
+        self.assertIn(f"{vault / 'AGENTS.md'} (볼트: CLEW 관리 구간만 지움)", output)
 
 
 class RepeatedFlagTest(FilesHome):

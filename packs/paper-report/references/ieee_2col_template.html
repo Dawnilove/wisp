@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>논문형 기술 보고서 제목</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@500;700&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 13.8mm 13mm 14mm 13mm;
+    @top-left {
+      content: "TECHNICAL RESEARCH REPORT · VOL. 1, NO. 1";
+      font-family: "Times New Roman", "Noto Serif KR", Georgia, serif;
+      font-size: 6.7pt;
+      letter-spacing: 0.03em;
+      color: #333333;
+      border-bottom: 0.35pt solid #888888;
+      padding-bottom: 2pt;
+      margin-bottom: 3.5pt;
+    }
+    @top-right {
+      content: "SHORT RUNNING TITLE";
+      font-family: "Times New Roman", "Noto Serif KR", Georgia, serif;
+      font-size: 6.7pt;
+      letter-spacing: 0.03em;
+      color: #333333;
+      border-bottom: 0.35pt solid #888888;
+      padding-bottom: 2pt;
+      margin-bottom: 3.5pt;
+    }
+    @bottom-center {
+      content: counter(page);
+      font-family: "Times New Roman", "Noto Serif KR", Georgia, serif;
+      font-size: 7.8pt;
+      color: #222222;
+    }
+  }
+  @page :first {
+    @top-left { content: none; border: none; }
+    @top-right { content: none; border: none; }
+  }
+  *, *::before, *::after {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html, body {
+    margin: 0; padding: 0;
+    background: #ffffff; color: #111111;
+    font-family: "Noto Serif KR", "Times New Roman", Georgia, serif;
+    font-size: 8.45pt; line-height: 1.475;
+    text-align: justify;
+    overflow-wrap: break-word;
+  }
+  .masthead {
+    display: flex; justify-content: space-between; align-items: baseline;
+    border-top: 1.4pt solid #111111; border-bottom: 0.45pt solid #111111;
+    padding: 3pt 0; margin-bottom: 10pt;
+    font-family: "Times New Roman", "Noto Sans KR", serif;
+    font-size: 7pt; letter-spacing: 0.08em; text-transform: uppercase; color: #222222;
+  }
+  .title-block {
+    text-align: center; margin-bottom: 9pt; padding: 0 2mm 7pt 2mm;
+    border-bottom: 0.6pt solid #111111;
+  }
+  .paper-title {
+    font-size: 13.2pt; font-weight: 700; line-height: 1.34;
+    margin: 0 0 4pt 0; color: #000000; word-break: keep-all;
+  }
+  .paper-subtitle {
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 9.4pt; font-style: italic; line-height: 1.35;
+    color: #222222; margin: 0 0 7pt 0;
+  }
+  .authors { font-size: 9.1pt; font-weight: 600; margin-bottom: 2pt; }
+  .affiliations { font-size: 7.5pt; color: #333333; line-height: 1.4; }
+  .two-col { column-count: 2; column-gap: 6.4mm; column-fill: balance; }
+  .abstract-block { font-size: 8.1pt; line-height: 1.48; font-weight: 600; margin-bottom: 5pt; text-indent: 1em; }
+  .abstract-lead { font-weight: 700; font-style: italic; }
+  .keywords-block {
+    font-size: 8pt; line-height: 1.44; font-weight: 600;
+    margin-bottom: 9pt; padding-bottom: 6pt;
+    border-bottom: 0.4pt solid #999999; text-indent: 1em;
+  }
+  p { margin: 0 0 4.2pt 0; text-indent: 1em; }
+  p.no-indent { text-indent: 0; }
+  .dropcap {
+    float: left; font-size: 23pt; line-height: 0.86; font-weight: 700;
+    padding: 1.5pt 3.5pt 0 0; color: #000000;
+  }
+  h2.sec {
+    font-size: 9.4pt; font-weight: 700; text-align: center; text-transform: uppercase;
+    letter-spacing: 0.03em; margin: 9.5pt 0 4.5pt 0; break-after: avoid;
+  }
+  h3.subsec {
+    font-size: 8.75pt; font-weight: 700; font-style: italic;
+    margin: 6.5pt 0 3pt 0; break-after: avoid;
+  }
+  code {
+    font-family: "JetBrains Mono", Consolas, monospace;
+    font-size: 7.45pt; font-weight: 500; color: #000000;
+    overflow-wrap: break-word;
+  }
+  .col-float table.ieee code { font-size: 7.05pt; white-space: nowrap; }
+  .proposition {
+    margin: 6pt 0 6.5pt 0; padding: 5.5pt 6.5pt;
+    border-top: 0.75pt solid #111111; border-bottom: 0.75pt solid #111111;
+    background: #fafafa; font-size: 8.1pt; line-height: 1.46; break-inside: avoid;
+  }
+  .proposition-title { font-weight: 700; font-style: italic; }
+  .col-float { margin: 6.5pt 0 7pt 0; break-inside: avoid; }
+  .span-float { column-span: all; margin: 8pt 0 9pt 0; break-inside: avoid; }
+  .tbl-cap { text-align: center; margin-bottom: 3.5pt; line-height: 1.32; }
+  .tbl-cap .tbl-num {
+    display: block; font-family: "Times New Roman", serif;
+    font-size: 7.6pt; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
+  }
+  .tbl-cap .tbl-title { display: block; font-size: 7.85pt; font-weight: 600; }
+  table.ieee {
+    width: 100%; border-collapse: collapse;
+    border-top: 1.1pt solid #000000; border-bottom: 1.1pt solid #000000;
+    font-size: 7.55pt; line-height: 1.38;
+  }
+  table.ieee thead th {
+    border-bottom: 0.6pt solid #000000; padding: 3.5pt 4.5pt;
+    font-weight: 700; text-align: left;
+  }
+  table.ieee tbody td {
+    padding: 3.2pt 4.5pt; vertical-align: top; border-bottom: 0.25pt solid #d4d4d4;
+  }
+  table.ieee tbody tr:last-child td { border-bottom: none; }
+  table.ieee td.num, table.ieee th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fig-frame { border: 0.45pt solid #888888; padding: 6.5pt 7.5pt; background: #ffffff; }
+  .fig-cap { font-size: 7.65pt; line-height: 1.38; margin-top: 3.5pt; text-align: justify; }
+  .refs { font-size: 7.45pt; line-height: 1.4; }
+  .ref-item { display: grid; grid-template-columns: 15pt 1fr; margin-bottom: 2.8pt; text-align: left; }
+</style>
+</head>
+<body>
+<div class="masthead">
+  <span><strong>TECHNICAL ARCHITECTURE REPORT</strong> &middot; RESEARCH ARTICLE</span>
+  <span>SYSTEM ENGINEERING MONOGRAPH &middot; YYYY-MM-DD</span>
+</div>
+<header class="title-block">
+  <h1 class="paper-title">한국어 논문형 보고서 주제목:<br>부제 및 핵심 분석 범위</h1>
+  <div class="paper-subtitle">English Academic Subtitle Describing Architecture, Empirical Evaluation, and Conclusions</div>
+  <div class="authors">Author / Session<sup>1,*</sup></div>
+  <div class="affiliations"><sup>1</sup>소속 · 워크스페이스 · 기준 브랜치 및 날짜</div>
+</header>
+
+<main class="two-col">
+  <div class="abstract-block">
+    <span class="abstract-lead">초록 (Abstract)—</span>연구 배경, 문제 정의, 방법론, 실측·비교 결과, 정량적 결론을 한 문단으로 요약한다.
+  </div>
+  <div class="keywords-block">
+    <span class="abstract-lead">색인어 (Index Terms)—</span>핵심어 1, 핵심어 2, 핵심어 3, 핵심어 4.
+  </div>
+
+  <h2 class="sec">I. 서 론 (Introduction)</h2>
+  <p class="no-indent"><span class="dropcap">본</span>문 첫 문단은 Drop Cap으로 시작하며 연구 동기와 기존 접근의 한계를 서술한다.</p>
+
+  <!-- 전폭 다중 패널 흑백·그레이스케일 벡터 도식 예시: (a) 빗금/명도 정량 막대그래프 + (b) 실선·파선·기하마커 레이더/산점도 -->
+  <div class="span-float">
+    <div class="fig-frame">
+      <svg viewBox="0 0 760 180" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" style="display:block;font-family:'Noto Serif KR','Times New Roman',serif;">
+        <defs>
+          <pattern id="hatchDiag" width="5" height="5" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+            <rect width="5" height="5" fill="#ffffff"/>
+            <line x1="0" y1="0" x2="0" y2="5" stroke="#222222" stroke-width="1.2"/>
+          </pattern>
+        </defs>
+        <text x="8" y="14" font-size="8.5" font-weight="700" fill="#000000">(a) 시스템 구조도 또는 흑백·빗금 정량 실측 막대 차트</text>
+        <line x1="380" y1="6" x2="380" y2="174" stroke="#999999" stroke-width="0.75" stroke-dasharray="3,2"/>
+        <text x="392" y="14" font-size="8.5" font-weight="700" fill="#000000">(b) 실선·파선·기하 마커(●/○/□) 레이더 또는 파레토 산점도</text>
+      </svg>
+    </div>
+    <div class="fig-cap"><strong>Fig. 1.</strong> 다중 패널 흑백 학술 도식 캡션. <strong>(a)</strong> 좌측 패널 설명. <strong>(b)</strong> 우측 패널 설명.</div>
+  </div>
+
+  <!-- 3선식 학술 표 예시 -->
+  <div class="col-float">
+    <div class="tbl-cap">
+      <span class="tbl-num">TABLE I</span>
+      <span class="tbl-title">실측 기준선 및 불변 제약 요약</span>
+    </div>
+    <table class="ieee">
+      <thead><tr><th>항목</th><th class="num">실측치</th><th>근거</th></tr></thead>
+      <tbody><tr><td>항목 A</td><td class="num">1,960 tok</td><td><code>module.py:10</code></td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="proposition">
+    <span class="proposition-title">설계 명제 1:</span> 핵심 아키텍처 불변식을 정식화한다.
+  </div>
+
+  <h2 class="sec">참고문헌 (References)</h2>
+  <div class="refs">
+    <div class="ref-item"><span class="ref-num">[1]</span><span>Author, &ldquo;Title,&rdquo; Source / Repository, Year.</span></div>
+  </div>
+</main>
+</body>
+</html>

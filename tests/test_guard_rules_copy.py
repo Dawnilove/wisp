@@ -1,4 +1,4 @@
-"""가드 규칙 정본(packs/agent-guard)과 복사본(packs/claude-plugins/wisp-band)이 같은지 본다.
+"""가드 규칙 정본(packs/agent-guard)과 복사본(packs/claude-plugins/clew-band)이 같은지 본다.
 
 규칙 본문은 바이트까지 같아야 하고, 거부 문구는 호출 쪽 파일에서 같아야 한다.
 어긋나면 정본(packs/agent-guard/src/)을 기준으로 복사본을 다시 복사한다.
@@ -14,7 +14,7 @@ from tests.home import isolate_home
 
 ROOT = Path(__file__).resolve().parent.parent
 CANON = ROOT / "packs" / "agent-guard" / "src"
-COPY = ROOT / "packs" / "claude-plugins" / "wisp-band" / "hooks"
+COPY = ROOT / "packs" / "claude-plugins" / "clew-band" / "hooks"
 RULE_FILES = ("edit-rules.ts", "secret-rules.ts")
 
 # 거부 문구: 정본 쪽은 worker.ts, 복사본 쪽은 guard.ts(edit)와 secrets.ts(secret)에 있다.
@@ -54,7 +54,7 @@ class GuardRulesCopyTest(unittest.TestCase):
                     sha256(CANON / name),
                     sha256(COPY / name),
                     f"{name}가 어긋났다. 정본 packs/agent-guard/src/{name}을 "
-                    f"packs/claude-plugins/wisp-band/hooks/{name}로 다시 복사한다 (복사본을 고치지 않는다).",
+                    f"packs/claude-plugins/clew-band/hooks/{name}로 다시 복사한다 (복사본을 고치지 않는다).",
                 )
 
     def test_deny_messages_are_the_same(self) -> None:

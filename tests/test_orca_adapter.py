@@ -7,16 +7,16 @@ import unittest
 from pathlib import Path
 
 from tests.test_install import TempHome
-from wisp.commands import doctor as doctor_command
-from wisp.commands import init, uninstall
-from wisp.commands import sync as sync_command
-from wisp.core import cost, doctor, install, profile_repo, render, sync
-from wisp.core.atomic import backup_path
-from wisp.core.paths import AGENTS, profile_dir
-from wisp.core.region import BEGIN, END
+from clew.commands import doctor as doctor_command
+from clew.commands import init, uninstall
+from clew.commands import sync as sync_command
+from clew.core import cost, doctor, install, profile_repo, render, sync
+from clew.core.atomic import backup_path
+from clew.core.paths import AGENTS, profile_dir
+from clew.core.region import BEGIN, END
 
 O1 = "## Orca 협업"
-VAULT_HEAD = "## 볼트 규칙 (wisp 양식)"
+VAULT_HEAD = "## 볼트 규칙 (clew 양식)"
 USER_TEXT = b"# my vault\r\nhand written\r\n"
 RULE = ("0001.md", "agents: all\n\nPERSONAL RULE\n")
 
@@ -56,7 +56,7 @@ class RenderTest(TempHome):
         body = render.render_vault()
         self.assertIn(VAULT_HEAD, body)
         self.assertNotIn("## 핵심 규칙", body)
-        for fragment in (Path(__file__).resolve().parents[1] / "wisp/adapters/orca").rglob("*.md"):
+        for fragment in (Path(__file__).resolve().parents[1] / "clew/adapters/orca").rglob("*.md"):
             text = fragment.read_text(encoding="utf-8")
             self.assertNotRegex(text, r"Users\\|[A-Za-z]:\\|@[a-z0-9-]+\.[a-z]{2,}|20\d\d-\d\d-\d\d|claude-\w+-\d")
 
@@ -80,7 +80,7 @@ class ProfileTest(TempHome):
             [], "x", {"vualt": absolute}, {"vault": "relative/vault"}, {"vault": ""}, {"vault": absolute + "\n"},
             {"vault": "x" * 501}, {"vault": 3}, {"roles": []}, {"roles": {"감독": "Claude"}},
             {"roles": {"구현": "a\nb"}}, {"roles": {"구현": ""}}, {"roles": {"구현": "x" * 81}},
-            {"roles": {"구현": "<!-- BEGIN WISP -->"}}, {"roles": {"구현": 3}},
+            {"roles": {"구현": "<!-- BEGIN CLEW -->"}}, {"roles": {"구현": 3}},
         ]
         for orca in bad:
             with self.subTest(orca=orca), self.assertRaises(ValueError) as caught:
@@ -146,7 +146,7 @@ class VaultSyncTest(OrcaCase):
         region = self.region(self.vault_md)
         self.assertIn(VAULT_HEAD, region)
         self.assertNotIn("## 핵심 규칙", region)
-        self.assertEqual(data[len(USER_TEXT) :].decode().count("BEGIN WISP"), 1)
+        self.assertEqual(data[len(USER_TEXT) :].decode().count("BEGIN CLEW"), 1)
         for path in (self.claude_md, self.codex_md):
             self.assertIn(O1, path.read_text(encoding="utf-8"))
         self.assertEqual(sync.recorded_vaults(), [self.vault_md])
@@ -169,11 +169,11 @@ class VaultSyncTest(OrcaCase):
         found = sync.plan()
         self.assertEqual([path for path, _ in found.plans], [self.claude_md, self.codex_md])
         self.assertEqual(len(found.warnings), 1)
-        self.assertIn("wisp init --orca-vault", found.warnings[0])
+        self.assertIn("clew init --orca-vault", found.warnings[0])
         code, output = self.run_sync()
         self.assertEqual(code, 0, output)
         self.assertIn("경고: 볼트를 건너뛴다", output)
-        self.assertNotIn("wisp init`을 먼저", output)  # M2: 틀린 안내 없음
+        self.assertNotIn("clew init`을 먼저", output)  # M2: 틀린 안내 없음
         self.assertIn("영어", self.claude_md.read_text(encoding="utf-8"))  # language=en이 전역 파일에 반영됐다
         self.assertEqual(install.read_runtime()["vault_files"], [str(self.vault_md)])  # 돌아오면 지울 수 있게 기록을 남긴다
 
@@ -214,7 +214,7 @@ class VaultSyncTest(OrcaCase):
         self.assertNotIn(O1, self.claude_md.read_text(encoding="utf-8"))
         self.assertNotIn("vault_files", install.read_runtime())
 
-    def test_vault_file_created_by_wisp_is_deleted_on_path_change(self):
+    def test_vault_file_created_by_clew_is_deleted_on_path_change(self):
         self.vault_md.unlink()
         self.init_orca()
         self.assertTrue(self.vault_md.exists())
@@ -243,7 +243,7 @@ class VaultRecheckTest(OrcaCase):
         self.assertEqual([p.name for p in other.iterdir()], ["AGENTS.md"])
         self.assertEqual((other / "AGENTS.md").read_bytes(), USER_TEXT)
 
-    def test_hand_edited_profile_pointing_into_wisp_is_skipped(self):
+    def test_hand_edited_profile_pointing_into_clew_is_skipped(self):
         self.init_orca()
         self.set_profile(orca={"vault": str(profile_dir())})
         self.assertIn("볼트를 건너뛴다", " ".join(sync.plan().warnings))
@@ -294,7 +294,7 @@ class VaultEntryTest(OrcaCase):
         commits = _count_commits()
         self.init_orca()
         self.assertEqual(_count_commits(), commits)
-        self.assertEqual(profile_repo.run_git("log", "-1", "--format=%s").strip(), "wisp init: orca 설정")
+        self.assertEqual(profile_repo.run_git("log", "-1", "--format=%s").strip(), "clew init: orca 설정")
 
     def test_orca_flag_alone_enables_fragment_without_vault(self):
         code, output = self.call(init, "--yes", "--orca")
@@ -323,7 +323,7 @@ class UninstallTest(OrcaCase):
         self.assertEqual(profile_repo.read_profile()["orca"], {"vault": str(self.vault)})
         self.assertNotIn("vault_files", install.read_runtime())
 
-    def test_deletes_a_vault_file_wisp_created(self):
+    def test_deletes_a_vault_file_clew_created(self):
         self.vault_md.unlink()
         self.init_orca()
         self.assertEqual(self.uninstall()[0], 0)
@@ -350,7 +350,7 @@ class UninstallTest(OrcaCase):
 class DoctorCostTest(OrcaCase):
     def setUp(self):
         super().setUp()
-        from wisp.core import state
+        from clew.core import state
 
         self.assertEqual(self.init_orca()[0], 0)
         state.set_consent("yes")
@@ -366,7 +366,7 @@ class DoctorCostTest(OrcaCase):
         self.vault.rename(self.tmp / "gone")
         rows = [(reason, fix) for reason, fix in doctor.check() if "볼트 폴더가 없다" in reason]
         self.assertEqual(len(rows), 1)
-        self.assertIn("wisp init --orca-vault", rows[0][1])
+        self.assertIn("clew init --orca-vault", rows[0][1])
         self.assertFalse([r for r, _ in doctor.check() if "점검 실패" in r])  # L3: 겹치는 실패 행이 없다
 
     def test_broken_vault_marker_row(self):

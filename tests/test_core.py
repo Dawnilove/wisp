@@ -11,9 +11,9 @@ from pathlib import Path
 from unittest import mock
 
 from tests.home import isolate_home
-from wisp import __main__ as cli
-from wisp.core import approval, profile_repo, region, render, rollback, rules, sync
-from wisp.core.paths import AGENTS, agent_global_file, pending_dir, profile_dir
+from clew import __main__ as cli
+from clew.core import approval, profile_repo, region, render, rollback, rules, sync
+from clew.core.paths import AGENTS, agent_global_file, pending_dir, profile_dir
 
 ID1 = "20261204T010000Z-aaaaaa"
 ID2 = "20261204T020000Z-bbbbbb"
@@ -71,12 +71,12 @@ class RegionTest(unittest.TestCase):
                     region.apply_region(data, "x")
                 with self.assertRaises(region.RegionError):
                     region.remove_region(data)
-        for data, body in ((b"", "<!-- END WISP -->"), (b"\xff\xfea\x00", "x"), ("한".encode("cp949"), "x")):
+        for data, body in ((b"", "<!-- END CLEW -->"), (b"\xff\xfea\x00", "x"), ("한".encode("cp949"), "x")):
             with self.assertRaises(region.RegionError):
                 region.apply_region(data, body)
 
     def test_inline_mention_is_not_a_marker(self):
-        data = b"see `<!-- BEGIN WISP -->` and `<!-- END WISP -->`\n"
+        data = b"see `<!-- BEGIN CLEW -->` and `<!-- END CLEW -->`\n"
         self.assertEqual(region.remove_region(data), data)
 
 
@@ -93,8 +93,8 @@ class ProfileTest(HomeCase):
 
     def test_identity_is_local_to_profile_repo_only(self):
         profile_repo.init_profile(["claude"])
-        self.assertEqual(profile_repo.run_git("config", "--local", "user.name").strip(), "wisp")
-        self.assertEqual(profile_repo.run_git("config", "--local", "user.email").strip(), "wisp@localhost")
+        self.assertEqual(profile_repo.run_git("config", "--local", "user.name").strip(), "clew")
+        self.assertEqual(profile_repo.run_git("config", "--local", "user.email").strip(), "clew@localhost")
         self.assertFalse((self.home / ".gitconfig").exists())
 
     def test_git_refuses_without_own_repo(self):
@@ -151,7 +151,7 @@ class SyncTest(HomeCase):
     def test_command_reports_missing_profile(self):
         with redirect_stderr(io.StringIO()) as err:
             self.assertEqual(cli.main(["sync"]), 1)
-        self.assertIn("wisp init", err.getvalue())
+        self.assertIn("clew init", err.getvalue())
 
 
 class ApprovalTest(HomeCase):
@@ -208,7 +208,7 @@ class ApprovalTest(HomeCase):
         self.assertEqual(settings.read_bytes(), b"{}")
 
     def test_bad_proposals(self):
-        cases = {"marker": {"text": "a\n<!-- END WISP -->"}, "empty": {"text": "  "},
+        cases = {"marker": {"text": "a\n<!-- END CLEW -->"}, "empty": {"text": "  "},
                  "kind": {"kind": "remove"}, "version": {"v": 2},
                  "append-other-id": {"target": f"rules/{ID2}.md"},
                  "replace-missing": {"op": "replace"}, "remove-missing": {"op": "remove"}}

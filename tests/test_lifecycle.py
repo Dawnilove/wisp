@@ -8,8 +8,8 @@ from unittest import mock
 
 from tests.test_evolve import APPEND, EvolveHome
 from tests.test_pending import NOW
-from wisp.core import cost, evolve, lifecycle, paths, profile_repo
-from wisp.core.paths import inbox_dir, profile_dir
+from clew.core import cost, evolve, lifecycle, paths, profile_repo
+from clew.core.paths import inbox_dir, profile_dir
 
 OLD = "20260901T000000Z-aaaaaa"  # NOW(2026-12-04)보다 60일 넘게 전
 OLD2 = "20260901T000000Z-bbbbbb"

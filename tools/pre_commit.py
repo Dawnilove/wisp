@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from wisp.core.guard import is_forbidden_path, scan  # noqa: E402
+from clew.core.guard import is_forbidden_path, scan  # noqa: E402
 
 FORBIDDEN = "금지 파일"
 _HUNK = re.compile(r"@@ -\S+ \+(\d+)")

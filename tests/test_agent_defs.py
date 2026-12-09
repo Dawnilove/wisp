@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from tests.home import isolate_home
-from wisp.core import agent_defs
+from clew.core import agent_defs
 
 NAMES = ["relay-build", "relay-design", "relay-review", "summarizer"]
 PERSONAL = re.compile(r"@|[A-Za-z]:\\|Users|\.orca|claude-config", re.IGNORECASE)
@@ -36,7 +36,7 @@ class RenderTest(unittest.TestCase):
         text = agent_defs.render(self.sources["relay-review"], "claude")
         self.assertTrue(text.startswith("---\nname: relay-review\ndescription: "))
         self.assertIn("\nmodel: opus\neffort: high\ntools: Read, Glob, Grep, Bash, PowerShell\n---\n", text)
-        self.assertEqual(text.splitlines()[-1], "<!-- wisp-agent -->")
+        self.assertEqual(text.splitlines()[-1], "<!-- clew-agent -->")
 
     def test_claude_build_inherits_model_and_has_no_tools(self) -> None:
         text = agent_defs.render(self.sources["relay-build"], "claude")
@@ -52,7 +52,7 @@ class RenderTest(unittest.TestCase):
     def test_antigravity_header(self) -> None:
         text = agent_defs.render(self.sources["relay-design"], "antigravity")
         self.assertIn("tools:\n  - view_file\n  - list_dir\n  - find_by_name\n  - grep_search\nsubagent: true\nmainAgent: false\nmodel: pro\n---", text)
-        self.assertEqual(text.splitlines()[-1], "<!-- wisp-agent -->")
+        self.assertEqual(text.splitlines()[-1], "<!-- clew-agent -->")
         build = agent_defs.render(self.sources["relay-build"], "antigravity")
         self.assertIn("  - replace_file_content", build)
         self.assertIn("`replace_file_content` 또는 `write_to_file`로 고친다", build)
@@ -65,7 +65,7 @@ class RenderTest(unittest.TestCase):
             self.assertEqual(data["description"], source.description)
             self.assertIn(data["model_reasoning_effort"], {"low", "medium", "high"})
             self.assertTrue(data["developer_instructions"].startswith("너는 "))
-            self.assertEqual(text.splitlines()[0], "# wisp-agent")
+            self.assertEqual(text.splitlines()[0], "# clew-agent")
         build = tomllib.loads(agent_defs.render(self.sources["relay-build"], "codex"))
         self.assertIn("`apply_patch`로 고친다", build["developer_instructions"])
 
@@ -102,7 +102,7 @@ class InstallTest(unittest.TestCase):
             files = agent_defs.render_all(agent)
             written, warnings = agent_defs.install(folder, files)
             self.assertEqual((sorted(written), warnings), (sorted(files), []))
-            self.assertTrue(all(agent_defs.is_wisp_agent_file(folder / n) for n in files))
+            self.assertTrue(all(agent_defs.is_clew_agent_file(folder / n) for n in files))
             self.assertEqual(agent_defs.install(folder, files), ([], []))  # 다시 설치해도 바뀌지 않는다
             self.assertEqual(sorted(agent_defs.remove(folder, list(files))), sorted(files))
             self.assertEqual(list(folder.rglob("*")), [])  # 임시 · 백업 파일 0개
@@ -121,7 +121,7 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("summarizer.md", agent_defs.remove(self.folder, list(files)))  # 제거도 건드리지 않는다
         self.assertEqual(mine.read_bytes(), "내가 쓴 정의\n".encode("utf-8"))
 
-    def test_changed_wisp_file_is_updated(self) -> None:
+    def test_changed_clew_file_is_updated(self) -> None:
         files = agent_defs.render_all("codex")
         agent_defs.install(self.folder, files)
         path = self.folder / "summarizer.toml"

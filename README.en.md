@@ -1,12 +1,16 @@
 English | [한국어](README.md)
 
-# wisp
+# clew
 
-An **evolving harness** manager for Claude Code, Codex, and Antigravity from one place.
+<p align="center">
+  <img src="assets/clew-mascot.jpg" alt="clew (실뭉치)" width="180" />
+</p>
 
-- **Evolving harness (`/evolve` → human approval → `rollback`)**: Your agent proposes new rules via `/evolve`; only proposals you explicitly approve in a terminal (`y`) or confirmation window (`confirm_window`, piped input blocked) are committed to your local git profile (`~/.wisp/profile`), and you can undo them anytime with `wisp rollback`.
-- **Non-invasive managed block (`<!-- BEGIN WISP -->` ~ `<!-- END WISP -->`)**: Syncs only the marked region inside each agent's global instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) without touching any text outside it.
-- **Per-turn fixed token cost (`wisp cost`)**: Measures bytes and approximate tokens for both the managed block and the full instruction file per agent so prompt bloat stays visible.
+An **evolving harness** manager for Claude Code, Codex, and Antigravity from one place (Korean brand name: *실뭉치*).
+
+- **Evolving harness (`/evolve` → human approval → `rollback`)**: Your agent proposes new rules via `/evolve`; only proposals you explicitly approve in a terminal (`y`) or confirmation window (`confirm_window`, piped input blocked) are committed to your local git profile (`~/.clew/profile`), and you can undo them anytime with `clew rollback`.
+- **Non-invasive managed block (`<!-- BEGIN CLEW -->` ~ `<!-- END CLEW -->`)**: Syncs only the marked region inside each agent's global instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) without touching any text outside it.
+- **Per-turn fixed token cost (`clew cost`)**: Measures bytes and approximate tokens for both the managed block and the full instruction file per agent so prompt bloat stays visible.
 - Command output and the bundled rules are in Korean.
 
 ## How it works
@@ -15,10 +19,10 @@ An **evolving harness** manager for Claude Code, Codex, and Antigravity from one
 flowchart LR
     A["Local signal collection (with consent)"] --> B["/evolve rule proposal (pending/)"]
     B --> C["Human approval gate (terminal y / confirm window, pipe blocked)"]
-    C --> D["~/.wisp/profile/ local git commit"]
-    D --> E["wisp sync (non-invasive block sync)"]
-    D --> F["wisp rollback (undo latest approval)"]
-    E --> G["wisp cost (fixed per-turn token cost)"]
+    C --> D["~/.clew/profile/ local git commit"]
+    D --> E["clew sync (non-invasive block sync)"]
+    D --> F["clew rollback (undo latest approval)"]
+    E --> G["clew cost (fixed per-turn token cost)"]
 ```
 
 ## Requirements
@@ -36,29 +40,29 @@ No cloned repository folder to keep around (no restriction on moving or deleting
 
 ```powershell
 # uv
-uv tool install git+https://github.com/DotoriLab/wisp
-wisp init
+uv tool install git+https://github.com/DotoriLab/clew
+clew init
 
 # or pipx
-pipx install git+https://github.com/DotoriLab/wisp
-wisp init
+pipx install git+https://github.com/DotoriLab/clew
+clew init
 ```
 
 ### Option 2: Clone and install
 
 ```powershell
-git clone https://github.com/DotoriLab/wisp wisp
-cd wisp
+git clone https://github.com/DotoriLab/clew clew
+cd clew
 .\install.cmd
 ```
 
 - It lists the files it will change and writes only after you answer `y`.
-- It creates `~/.wisp`, registers hooks and the `evolve` skill, and adds `~/.wisp/bin` to your user PATH (if `uv`/`pipx` already placed `wisp` on PATH, you may see a warning about another `wisp` ahead of it).
+- It creates `~/.clew`, registers hooks and the `evolve` skill, and adds `~/.clew/bin` to your user PATH (if `uv`/`pipx` already placed `clew` on PATH, you may see a warning about another `clew` ahead of it).
 - At the end it asks for consent to collect signals. Without consent nothing is collected.
-- **With the clone install, do not move or delete the cloned folder.** The hooks and the `wisp` command run the code in it.
+- **With the clone install, do not move or delete the cloned folder.** The hooks and the `clew` command run the code in it.
 - Installation is refused if the path contains `% $ " ` !` or curly double quotes.
 
-Toggle optional features with `--with` / `--without`, e.g. `wisp init --with reply-guard,agents` (or `.\install.cmd --with reply-guard,agents`)
+Toggle optional features with `--with` / `--without`, e.g. `clew init --with reply-guard,agents` (or `.\install.cmd --with reply-guard,agents`)
 
 | Name | What it does | Default |
 |---|---|---|
@@ -77,22 +81,22 @@ Run the commands below in **PowerShell** (they do not work in Git Bash because G
 2. In PowerShell, run it once with no input: `cmd /c ".\install.cmd < NUL"`. It prints the planned changes, cancels (exit code 1), and changes nothing. If you do not see exit code 1 and the `취소했다` line, stop and tell the user.
 3. Show that list to the user and get confirmation. Do not continue without it.
 4. In PowerShell, install with `.\install.cmd --yes`. Pass the same extra options (`--orca`, `--with`, etc.) if used in step 2.
-5. Open a new terminal and run `wisp doctor` (in the same terminal, the updated user PATH is not loaded yet, so run `& "$env:USERPROFILE\.wisp\bin\wisp.cmd" doctor` in PowerShell or `"%USERPROFILE%\.wisp\bin\wisp.cmd" doctor` in cmd).
+5. Open a new terminal and run `clew doctor` (in the same terminal, the updated user PATH is not loaded yet, so run `& "$env:USERPROFILE\.clew\bin\clew.cmd" doctor` in PowerShell or `"%USERPROFILE%\.clew\bin\clew.cmd" doctor` in cmd).
 
-- Installing with `--yes` leaves signal collection off. To turn it on, the user runs `wisp privacy consent` (in a non-interactive terminal this opens a 90-second `wisp 수집 동의` confirmation window; to record refusal, run `wisp privacy consent --no`).
+- Installing with `--yes` leaves signal collection off. To turn it on, the user runs `clew privacy consent` (in a non-interactive terminal this opens a 90-second `clew 수집 동의` confirmation window; to record refusal, run `clew privacy consent --no`).
 
 ## Check and sample output
 
 In a new terminal, check health, per-turn token cost, and pending proposals (CLI output is in Korean):
 
 ```powershell
-> wisp doctor
+> clew doctor
 경고: 동의 기록이 없어 수집하지 않는다
-  고치는 명령: wisp privacy consent
+  고치는 명령: clew privacy consent
 문제 없음
 claude: 훅 설치됨 · 검증됨
 codex: 훅 설치됨 · 미검증
-  폴백: `wisp pending`으로 대기 제안을 확인한다. Codex는 `/hooks`로 훅 신뢰를 승인해야 돈다.
+  폴백: `clew pending`으로 대기 제안을 확인한다. Codex는 `/hooks`로 훅 신뢰를 승인해야 돈다.
 antigravity: 훅 설치됨 · 검증됨
 선택 파일 agents 꺼짐 · codex-rules 설치됨
 claude: 알림 훅 알림 · 훅 알 수 없음 (수집 꺼짐)
@@ -100,45 +104,45 @@ codex: 알림 폴백 · 훅 미검증
 antigravity: 알림 폴백 · 훅 알 수 없음 (수집 꺼짐)
 대기 제안 1건
 
-> wisp cost
+> clew cost
 claude: 관리 구간 6607바이트 ≈ 2099토큰 · 파일 전체 6681바이트 ≈ 2118토큰
 codex: 관리 구간 6849바이트 ≈ 2171토큰 · 파일 전체 6887바이트 ≈ 2180토큰
 antigravity: 관리 구간 7100바이트 ≈ 2261토큰 · 파일 전체 7138바이트 ≈ 2271토큰
 합계 (관리 구간): 약 6531토큰/턴 (근사: ASCII 4자 = 1토큰, 그 밖 1자 = 1토큰)
 
-> wisp pending
+> clew pending
 20261209T093000Z-0b7ab3  add_rule  all  2026-12-09T09:30:00Z  수정 전 관련 테스트 파일 먼저 확인
 대기 1건
 ```
 
-Each problem or warning in `wisp doctor` comes with the command that fixes it.
+Each problem or warning in `clew doctor` comes with the command that fixes it.
 
 ## Use
 
 1. Type `/evolve` in your agent. Proposals go into a queue.
-2. List them with `wisp pending`, preview one with `wisp pending --show <ID>`.
+2. List them with `clew pending`, preview one with `clew pending --show <ID>`.
 3. Pick one:
 
 | Command | What it does |
 |---|---|
-| `wisp approve <ID>` | Apply and commit |
-| `wisp edit <ID>` | Edit the text, then approve |
-| `wisp reject <ID>` | Delete |
-| `wisp later <ID> --days 3` | Snooze the notice (1 to 30 days) |
-| `wisp rollback` | Undo the latest approval |
+| `clew approve <ID>` | Apply and commit |
+| `clew edit <ID>` | Edit the text, then approve |
+| `clew reject <ID>` | Delete |
+| `clew later <ID> --days 3` | Snooze the notice (1 to 30 days) |
+| `clew rollback` | Undo the latest approval |
 
 `approve`, `edit`, `reject` and `rollback` need a human confirmation (`y` in a terminal, or a confirmation window). Piped input is not accepted.
 
-Also: `wisp status` (one-line state), `wisp sync` (rewrite the managed blocks), `wisp cost` (fixed per-turn cost), `wisp report --weeks 4` (weekly approvals and tokens).
+Also: `clew status` (one-line state), `clew sync` (rewrite the managed blocks), `clew cost` (fixed per-turn cost), `clew report --weeks 4` (weekly approvals and tokens).
 
 ## Packs
 
 ```powershell
-wisp packs                                       # list and install state
-wisp packs install <name>                        # install a pack from the manifest
-wisp packs install <owner/repo>                  # install a skill from any GitHub repo
-wisp packs install <owner/repo> --path <subpath> # install a skill from a repo subfolder
-wisp packs remove <name>
+clew packs                                       # list and install state
+clew packs install <name>                        # install a pack from the manifest
+clew packs install <owner/repo>                  # install a skill from any GitHub repo
+clew packs install <owner/repo> --path <subpath> # install a skill from a repo subfolder
+clew packs remove <name>
 ```
 
 | Name | Source | What it does |
@@ -156,9 +160,9 @@ wisp packs remove <name>
 | `data-iso` | this repo (partly from [anatomy](https://github.com/wheresryan22/anatomy), MIT) | Isometric SVG figures of measured data |
 | `humanizer-ko` | this repo (adapted from `blader/humanizer`, `IsaacEryn/humanizer-ko`, `rkttu/humanizer-ko`, MIT) | De-AI Korean prose (32 patterns + SNS guide) |
 
-External packs are downloaded at a pinned commit. When you pass an arbitrary GitHub repo outside the manifest (`<owner/repo>`, or `--path <subpath>` for a subfolder), wisp first resolves the latest remote commit SHA, previews the source and SHA, and installs pinned to that SHA only after human confirmation (`--yes` is not allowed; requires terminal `y` or confirmation window). A folder with the same name that wisp did not create is left alone. Unchanged reinstalls of the same version are skipped. On reinstall or removal (`wisp packs remove <name>`), if a pack folder has files you added or edited (or anything that cannot be verified), wisp moves the whole folder to `~/.wisp/backup/packs/` and prints the path.
+External packs are downloaded at a pinned commit. When you pass an arbitrary GitHub repo outside the manifest (`<owner/repo>`, or `--path <subpath>` for a subfolder), clew first resolves the latest remote commit SHA, previews the source and SHA, and installs pinned to that SHA only after human confirmation (`--yes` is not allowed; requires terminal `y` or confirmation window). A folder with the same name that clew did not create is left alone. Unchanged reinstalls of the same version are skipped. On reinstall or removal (`clew packs remove <name>`), if a pack folder has files you added or edited (or anything that cannot be verified), clew moves the whole folder to `~/.clew/backup/packs/` and prints the path.
 
-Optional plugins that `wisp packs` does not install (install by hand, docs in Korean): [agent-guard](packs/agent-guard/README.md), [agent-band](packs/agent-band/README.md), [wisp-band](packs/claude-plugins/wisp-band/README.md).
+Optional plugins that `clew packs` does not install (install by hand, docs in Korean): [agent-guard](packs/agent-guard/README.md), [agent-band](packs/agent-band/README.md), [clew-band](packs/claude-plugins/clew-band/README.md).
 
 ## Hooks and collected data
 
@@ -168,43 +172,55 @@ Signals are stored **only if you consent**.
 
 - Stored: format version, time, agent, kind, an 8-character salted hash of the project folder; depending on the agent, `permission_mode`, `terminationReason`, `executionNum`, error category name
 - Not stored: conversation text, paths, session IDs
-- Location: `%LOCALAPPDATA%\wisp\signals` (never sent off your PC)
-- Retention: 60 days; old signals are deleted when you run `wisp pending`, `wisp evolve`, `wisp later`, or confirm `approve` / `reject` / `edit`
+- Location: `%LOCALAPPDATA%\clew\signals` (never sent off your PC)
+- Retention: 60 days; old signals are deleted when you run `clew pending`, `clew evolve`, `clew later`, or confirm `approve` / `reject` / `edit`
 
 | To | Run |
 |---|---|
-| Pause / resume collection | `wisp privacy pause` / `wisp privacy resume` |
-| Consent / refuse | `wisp privacy consent` / `wisp privacy consent --no` |
-| See what is stored | `wisp privacy show` |
-| Delete collected data | `wisp privacy wipe` |
-| Turn optional hooks off | `wisp init --without reply-guard,compact-handoff` |
-| Remove all hooks | `wisp uninstall` |
+| Pause / resume collection | `clew privacy pause` / `clew privacy resume` |
+| Consent / refuse | `clew privacy consent` / `clew privacy consent --no` |
+| See what is stored | `clew privacy show` |
+| Delete collected data | `clew privacy wipe` |
+| Turn optional hooks off | `clew init --without reply-guard,compact-handoff` |
+| Remove all hooks | `clew uninstall` |
 
 ## Update and uninstall
 
 ```powershell
-wisp update       # clone install: shows incoming commits; on approval, fast-forwards and syncs
-# uv / pipx install: uv tool upgrade wisp or pipx upgrade wisp
-wisp uninstall
+clew update       # clone install: shows incoming commits; on approval, fast-forwards and syncs
+# uv / pipx install: uv tool upgrade clew or pipx upgrade clew
+clew uninstall
 ```
 
-- If `wisp update` says skills changed, run `wisp init` again.
-- Updating a `uv` / `pipx` install: run `uv tool upgrade wisp` (or `pipx upgrade wisp`), then `wisp sync` (or `wisp init`).
-- Uninstalling a `uv` / `pipx` install: always run `wisp uninstall` first to clean up agent hooks and managed blocks, then run `uv tool uninstall wisp` (or `pipx uninstall wisp`).
-- Update a pack with `wisp packs install <name>` (if you added or edited files, the old folder is moved whole to `~/.wisp/backup/packs/`). If the skills folder is a junction to another drive and the move fails, the folder goes to `wisp-pack-backup/` next to the real skills folder on that drive, and wisp prints the path.
-- If you edited the `evolve` skill, the Codex rules or an agent definition file, `wisp init` and `wisp uninstall` save a copy in `~/.wisp/backup/files/` before they overwrite or delete it, and print the path.
-- `wisp uninstall` removes the hooks, the `evolve` skill, the managed blocks, installed packs, the `wisp` command, the PATH entry and the `.wisp-bak` backups. If a step fails, the `wisp` command and the PATH entry stay. Fix the cause and run `wisp uninstall` again.
-- Your profile (`~/.wisp/profile`), collected data, and backups (`~/.wisp/backup/`, `wisp-pack-backup/`) stay. To delete collected data, run `wisp privacy wipe` **first**.
+- If `clew update` says skills changed, run `clew init` again.
+- Updating a `uv` / `pipx` install: run `uv tool upgrade clew` (or `pipx upgrade clew`), then `clew sync` (or `clew init`).
+- Uninstalling a `uv` / `pipx` install: always run `clew uninstall` first to clean up agent hooks and managed blocks, then run `uv tool uninstall clew` (or `pipx uninstall clew`).
+- Update a pack with `clew packs install <name>` (if you added or edited files, the old folder is moved whole to `~/.clew/backup/packs/`). If the skills folder is a junction to another drive and the move fails, the folder goes to `clew-pack-backup/` next to the real skills folder on that drive, and clew prints the path.
+- If you edited the `evolve` skill, the Codex rules or an agent definition file, `clew init` and `clew uninstall` save a copy in `~/.clew/backup/files/` before they overwrite or delete it, and print the path.
+- `clew uninstall` removes the hooks, the `evolve` skill, the managed blocks, installed packs, the `clew` command, the PATH entry and the `.clew-bak` backups. If a step fails, the `clew` command and the PATH entry stay. Fix the cause and run `clew uninstall` again.
+- Your profile (`~/.clew/profile`), collected data, and backups (`~/.clew/backup/`, `clew-pack-backup/`) stay. To delete collected data, run `clew privacy wipe` **first**.
+
+## Migrating from wisp
+
+1. **First**, run `wisp uninstall` from the old version **before updating the code**. If you update the code while old hooks are still registered, the hook file disappears and can block agent turns. If that happens, remove the `wisp-hook.py` entry directly from your agent config file.
+2. Copy `~/.wisp` to `~/.clew`. Do not copy `bin\`, `runtime.json`, or `wisp.lock` (`profile\` with approved rules and `pending\` with queued proposals are what matter).
+3. Copy `%LOCALAPPDATA%\wisp` to `%LOCALAPPDATA%\clew` (collection consent and signals).
+4. If installed via `uv` or `pipx`, run `uv tool uninstall wisp` or `pipx uninstall wisp`.
+5. Install `clew`, then run `clew init` and `clew doctor`.
+
+- If an old installation remains, `clew init` stops without writing anything and `clew doctor` reports it as a problem.
+- Earlier approvals can still be undone with `clew rollback`.
+- Remove any manually installed `wisp-band` plugin and install `clew-band` instead (the plugin name changed).
 
 ## Known limitations
 
 - Windows only.
 - Codex hooks are unverified. Codex does not run a hook until you trust it.
-- Only Claude gets the hook notice. For other agents use `wisp pending` or `wisp status`.
+- Only Claude gets the hook notice. For other agents use `clew pending` or `clew status`.
 - Proposals exist only after you run `/evolve`.
 - The optional hooks, agent definitions and the 3 optional plugins have not been verified in live agent sessions.
 - Pack skills have not been verified in Codex or Antigravity.
-- Without the `py` launcher, wisp refuses to create `wisp.cmd` if the Python path is still non-ASCII after replacing `%LOCALAPPDATA%` / `%USERPROFILE%`.
+- Without the `py` launcher, clew refuses to create `clew.cmd` if the Python path is still non-ASCII after replacing `%LOCALAPPDATA%` / `%USERPROFILE%`.
 - While expired signals are being pruned, a single concurrent new signal may be dropped.
 - Pack downloads have no transfer or temporary disk cap (the 5 MB / 500-file check runs after download).
 - In the optional plugins, `secret-guard` blocks `Grep` only when `path` points to a secret file, not folder-wide searches or searches selecting a secret file with `glob`.

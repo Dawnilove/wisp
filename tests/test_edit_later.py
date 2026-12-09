@@ -8,9 +8,9 @@ from pathlib import Path
 from unittest import mock
 
 from tests.test_pending import NOW, QueueHome
-from wisp.commands import edit
-from wisp.core import approval, lock, notice, paths, pending, profile_repo, proposal, stats
-from wisp.core.paths import inbox_dir, pending_dir, profile_dir
+from clew.commands import edit
+from clew.core import approval, lock, notice, paths, pending, profile_repo, proposal, stats
+from clew.core.paths import inbox_dir, pending_dir, profile_dir
 
 NEW = "답변은 한국어 존댓말로 쓴다."
 MISSING = "20260101T000000Z-000000"
@@ -92,7 +92,7 @@ class EditTest(Home):
         pid, before = self.queue(), self.commits()
         saved = self.queued_bytes(pid)
         cases = [
-            ("개인정보: ", "mail someone@" "corp-mail.co.kr"), ("마커 문자열", "<!-- END WISP -->"),
+            ("개인정보: ", "mail someone@" "corp-mail.co.kr"), ("마커 문자열", "<!-- END CLEW -->"),
             ("text 오류", " "), ("text 오류", "a\u202eb"), ("text 오류", "a\u2066b"), ("text 오류", "a" * 4001),
             ("바뀐 내용이 없다", "답변은 존댓말로 쓴다.\n"),
         ]

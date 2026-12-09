@@ -11,10 +11,10 @@ from pathlib import Path
 from unittest import mock
 
 from tests.test_pending import NOW, QueueHome
-from wisp.core import notice, notified, paths, pending
+from clew.core import notice, notified, paths, pending
 
 NETWORK = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "asyncio", "xmlrpc", "requests"}
-TEXT_1 = "[wisp] 규칙 제안 1건 대기. 확인: wisp pending"
+TEXT_1 = "[clew] 규칙 제안 1건 대기. 확인: clew pending"
 
 
 class NotifiedTest(QueueHome):
@@ -93,7 +93,7 @@ class NoticeLineTest(QueueHome):
         self.assertIsNone(notice.notice_line("claude", NOW + timedelta(minutes=5)))
         later = NOW + timedelta(hours=1)
         self.queue(now=later)
-        self.assertEqual(notice.notice_line("claude", later), "[wisp] 규칙 제안 2건 대기. 확인: wisp pending")
+        self.assertEqual(notice.notice_line("claude", later), "[clew] 규칙 제안 2건 대기. 확인: clew pending")
 
     def test_remind_after_24_hours(self):
         self.queue(now=NOW)
@@ -137,7 +137,7 @@ class NoticeLineTest(QueueHome):
         self.assertEqual(notice.notice_line("claude", NOW), TEXT_1)
         second = self.queue(now=NOW)  # last와 같은 초에 생긴 새 건
         self.assertNotEqual(first, second)
-        self.assertEqual(notice.notice_line("claude", NOW), "[wisp] 규칙 제안 2건 대기. 확인: wisp pending")
+        self.assertEqual(notice.notice_line("claude", NOW), "[clew] 규칙 제안 2건 대기. 확인: clew pending")
         self.assertIsNone(notice.notice_line("claude", NOW), "이미 알린 건은 다시 알리지 않는다")
         self.assertIsNone(notice.notice_line("claude", NOW + timedelta(minutes=5)))
 
@@ -147,7 +147,7 @@ class NoticeLineTest(QueueHome):
         paths.notified_file("claude").write_text('{"v": 1, "last": "2026-12-04T08:00:00Z"}', encoding="utf-8")
         self.assertIsNone(notice.notice_line("claude", NOW + timedelta(minutes=1)), "옛 건은 시각으로 거른다")
         self.queue(now=NOW + timedelta(minutes=2))
-        self.assertEqual(notice.notice_line("claude", NOW + timedelta(minutes=3)), "[wisp] 규칙 제안 2건 대기. 확인: wisp pending")
+        self.assertEqual(notice.notice_line("claude", NOW + timedelta(minutes=3)), "[clew] 규칙 제안 2건 대기. 확인: clew pending")
 
     def test_no_pending_does_not_read_notified(self):
         with mock.patch.object(notified, "read", side_effect=AssertionError("읽지 않는다")):
@@ -184,13 +184,13 @@ class FallbackAndLimitTest(QueueHome):
         self.queue(now=NOW)
         self.queue(now=NOW)
         files = sorted(self.tmp.rglob("*"))
-        self.assertEqual(notice.fallback_line(NOW), "대기 제안 2건. 확인: wisp pending")
+        self.assertEqual(notice.fallback_line(NOW), "대기 제안 2건. 확인: clew pending")
         self.assertEqual(sorted(self.tmp.rglob("*")), files, "파일을 쓰지 않는다")
 
     def test_fallback_ignores_notified(self):
         self.queue(now=NOW)
         notice.notice_line("claude", NOW)
-        self.assertEqual(notice.fallback_line(NOW), "대기 제안 1건. 확인: wisp pending")
+        self.assertEqual(notice.fallback_line(NOW), "대기 제안 1건. 확인: clew pending")
 
     def test_queue_read_limit(self):
         pending.pending_dir().mkdir(parents=True)

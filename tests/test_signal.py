@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.home import isolate_home
-from wisp.core import paths, privacy, signal, signal_store, state
+from clew.core import paths, privacy, signal, signal_store, state
 
 NOW = datetime(2026, 12, 4, 12, 0, 0, tzinfo=timezone.utc)
 SALT = "0123456789abcdef" * 2
@@ -23,7 +23,7 @@ class TempEnv(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.tmp = Path(temp.name).resolve()
         isolate_home(self, self.tmp / "home", self.tmp / "local")
-        assert paths.local_dir() == self.tmp / "local" / "wisp"
+        assert paths.local_dir() == self.tmp / "local" / "clew"
 
 
 def record(ts: datetime, kind: str = "turn_start", proj: str = "ab12cd34", **extra) -> dict:
@@ -180,7 +180,7 @@ class StoreTest(TempEnv):
         self.assertEqual([p.name for p in paths.signals_dir().iterdir()], ["signals.claude.jsonl"])
 
     def test_prune_and_append_share_lock_no_loss(self):
-        from wisp.core import lock
+        from clew.core import lock
 
         old = record(NOW - timedelta(days=90))
         fresh = record(NOW)
@@ -193,7 +193,7 @@ class StoreTest(TempEnv):
         self.assertEqual(list(signal_store.read("claude")), [fresh])
 
     def test_wipe_succeeds_while_signal_lock_is_held(self):
-        from wisp.core import datastore, lock
+        from clew.core import datastore, lock
 
         signal_store.append("claude", [record(NOW)])
         with lock.held(paths.signal_lock_file("claude")):

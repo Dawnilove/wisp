@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 
-from wisp.core.guard import is_forbidden_path, scan
+from clew.core.guard import is_forbidden_path, scan
 
 HOOKS = Path(__file__).resolve().parents[1] / "tools" / "hooks"
 USER = "fakehong"
@@ -53,9 +53,9 @@ class ScanTest(unittest.TestCase):
     def test_passes_normal_text(self):
         for text in [
             "user@example.com", f"noreply{AT}anthropic.com", f"git{AT}github.com:o/r.git",
-            f"wisp{AT}wisp.local", f"icon{AT}2x.png", f"{AT}types/node",
+            f"clew{AT}clew.local", f"icon{AT}2x.png", f"{AT}types/node",
             r"C:\Users\<user>\x", r"C:\Users\<이름>", "/c/Users/<이름>", "/home/<이름>",
-            r"C:\Users\me", r"C:\Users\%USERNAME%", "/home/$USER", "~/.wisp/profile/",
+            r"C:\Users\me", r"C:\Users\%USERNAME%", "/home/$USER", "~/.clew/profile/",
             "https://site.invalid/home/index", "max_tokens = 4096", "token = None",
             "token = self.read_token_v2(path)", "task-aaaaaaaaaaaaaaaaaaaaaaaa",
             "api_key = <your-key-here>", f"{USER}son", "비밀값 · password 규칙",
@@ -138,7 +138,7 @@ class ForbiddenPathTest(unittest.TestCase):
         for path in [
             "", "config.json", "config/settings.json", "settings.json", "settings.local.json",
             ".claude/settings.json", "my_oauth_creds.json", "installation_id.md",
-            "wisp/core/settings_edit.py", "docs/agent-hooks.md",
+            "clew/core/settings_edit.py", "docs/agent-hooks.md",
         ]:
             with self.subTest(path=path):
                 self.assertFalse(is_forbidden_path(path))

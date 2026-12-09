@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.home import isolate_home
-from wisp.core import compact_handoff
+from clew.core import compact_handoff
 
 
 class CompactHandoffTest(unittest.TestCase):

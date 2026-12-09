@@ -11,11 +11,11 @@ import unittest
 from pathlib import Path
 
 from tests.test_install import TempHome
-from wisp.commands import doctor as doctor_command
-from wisp.commands import init, uninstall
-from wisp.core import adapters, doctor, install, profile_repo, settings_edit
+from clew.commands import doctor as doctor_command
+from clew.commands import init, uninstall
+from clew.core import adapters, doctor, install, profile_repo, settings_edit
 
-SCRIPT = Path(__file__).resolve().parents[1] / "wisp-hook.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "clew-hook.py"
 ENGLISH = "Now the robot is visible. Run the script again for the remaining robots."
 USER_GUARD = b'{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "node korean-reply-guard.mjs"}]}]}}\n'
 USER_HANDOFF = (
@@ -29,7 +29,7 @@ class ExtrasHome(TempHome):
         super().setUp()
         (self.home / ".claude").mkdir()
         self.settings = self.home / ".claude/settings.json"
-        self.profile = self.home / ".wisp/profile/profile.json"
+        self.profile = self.home / ".clew/profile/profile.json"
 
     def init(self, *args: str) -> str:
         code, output = self.call(init, "--yes", *args)
@@ -37,12 +37,12 @@ class ExtrasHome(TempHome):
         return output
 
     def kinds(self) -> list[tuple[str, str | None, str]]:
-        """settings.json의 wisp 엔트리 (이벤트, matcher, kind). 정렬해 돌려준다."""
+        """settings.json의 clew 엔트리 (이벤트, matcher, kind). 정렬해 돌려준다."""
         hooks = json.loads(self.settings.read_text(encoding="utf-8")).get("hooks", {})
         return sorted(
             (event, entry.get("matcher"), settings_edit.hook_kind(hook["command"]))
             for event, group in hooks.items() for entry in group for hook in entry["hooks"]
-            if settings_edit.is_wisp(hook["command"])
+            if settings_edit.is_clew(hook["command"])
         )
 
     def extras(self) -> list[str]:
@@ -79,7 +79,7 @@ class ToggleTest(ExtrasHome):
         self.assertEqual(self.extras(), ["codex-rules"])
 
         self.init("--with", "reply-guard,compact-handoff")
-        code, output = self.call(uninstall, "--yes")  # 모든 이벤트의 wisp 엔트리를 지운다
+        code, output = self.call(uninstall, "--yes")  # 모든 이벤트의 clew 엔트리를 지운다
         self.assertEqual(code, 0, output)
         self.assertEqual(self.settings.read_bytes(), mine)
 
@@ -216,7 +216,7 @@ class UninstallPreviewTest(ExtrasHome):
 
 
 class HookProcessTest(ExtrasHome):
-    """`wisp-hook.py claude <kind>`를 하위 프로세스로 실행한다. cwd는 임시 폴더."""
+    """`clew-hook.py claude <kind>`를 하위 프로세스로 실행한다. cwd는 임시 폴더."""
 
     def setUp(self):
         super().setUp()

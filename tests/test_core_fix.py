@@ -9,9 +9,9 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 from tests.test_core import ID1, ID2, HomeCase
-from wisp import __main__ as cli
-from wisp.core import approval, atomic, install, profile_repo, region, render, rollback, rules, sync
-from wisp.core.paths import agent_global_file, profile_dir
+from clew import __main__ as cli
+from clew.core import approval, atomic, install, profile_repo, region, render, rollback, rules, sync
+from clew.core.paths import agent_global_file, profile_dir
 
 ID3 = "20261204T030000Z-cccccc"
 
@@ -41,7 +41,7 @@ class GlobalGitConfigTest(HomeCase):  # 지적 1 · 2
         profile_repo.init_profile(["claude"])
         self.assertEqual(profile_repo.run_git("config", "--local", "revert.reference").strip(), "false")
         self.assertEqual(profile_repo.run_git("config", "--local", "core.hooksPath").strip(),
-                         ".git/wisp-no-hooks")
+                         ".git/clew-no-hooks")
 
 
 class ProfileCase(HomeCase):
@@ -147,12 +147,12 @@ class AtomicWriteTest(ProfileCase):  # 지적 9 · 12 · 15
         self.write(self.claude, b"mine\n")
         sync.sync_all()
         atomic.write_atomic(self.claude, b"later\n")
-        backup = self.claude.with_name(".CLAUDE.md.wisp-bak")
+        backup = self.claude.with_name(".CLAUDE.md.clew-bak")
         self.assertEqual(backup.read_bytes(), b"mine\n")
-        self.assertFalse(self.claude.with_name("CLAUDE.md.wisp-bak").exists())
+        self.assertFalse(self.claude.with_name("CLAUDE.md.clew-bak").exists())
         self.assertEqual(self.claude.read_bytes(), b"later\n")
         self.assertEqual(sorted(p.name for p in self.claude.parent.iterdir()),
-                         [".CLAUDE.md.wisp-bak", "CLAUDE.md"])
+                         [".CLAUDE.md.clew-bak", "CLAUDE.md"])
 
     def test_failed_write_keeps_original_and_no_temp(self):
         self.write(self.claude, b"mine\n")
@@ -167,14 +167,14 @@ class AtomicWriteTest(ProfileCase):  # 지적 9 · 12 · 15
         real = os.replace
         with mock.patch.object(atomic.os, "replace", side_effect=lambda a, b: (seen.append(a.name), real(a, b))):
             atomic.write_atomic(self.claude, b"new\n", backup=False)
-        self.assertEqual(seen, [f".CLAUDE.md.{os.getpid()}.wisp-tmp"])
+        self.assertEqual(seen, [f".CLAUDE.md.{os.getpid()}.clew-tmp"])
         self.assertEqual([p.name for p in self.claude.parent.iterdir()], ["CLAUDE.md"])
 
     def test_preplanted_temp_hardlink_is_not_overwritten(self):  # 보안 F3
         self.write(self.claude, b"mine\n")
         victim = self.home / "victim.txt"
         victim.write_bytes(b"victim\n")
-        planted = self.claude.with_name(f".CLAUDE.md.{os.getpid()}.wisp-tmp")
+        planted = self.claude.with_name(f".CLAUDE.md.{os.getpid()}.clew-tmp")
         os.link(victim, planted)
         with self.assertRaises(OSError):
             atomic.write_atomic(self.claude, b"new\n", backup=False)
@@ -231,11 +231,11 @@ class ConfirmTest(ProfileCase):  # 원칙 6
         code, out = self.run_cli(["sync"], "n")
         self.assertEqual(code, 1)
         self.assertIn(f"바꾼다: {self.claude}", out)
-        self.assertIn("+<!-- BEGIN WISP -->", out)
+        self.assertIn("+<!-- BEGIN CLEW -->", out)
         self.assertEqual(self.claude.read_bytes(), b"mine\n")
         self.assertFalse(self.codex.exists())
         self.assertEqual(self.run_cli(["sync"], "y")[0], 0)
-        self.assertIn(b"BEGIN WISP", self.codex.read_bytes())
+        self.assertIn(b"BEGIN CLEW", self.codex.read_bytes())
         code, out = self.run_cli(["sync"], "n")  # 바뀔 것이 없으면 묻지 않는다.
         self.assertEqual(code, 0)
         self.assertIn("바뀐 파일이 없다", out)
@@ -247,7 +247,7 @@ class ConfirmTest(ProfileCase):  # 원칙 6
         with mock.patch("sys.stdin", terminal):
             code, out = self.run_cli(["rollback"], "n")
             self.assertEqual(code, 1)
-            self.assertIn(f"wisp approve {ID1}", out)
+            self.assertIn(f"clew approve {ID1}", out)
             self.assertEqual(rules.count_rules(), 1)
             self.assertEqual(self.run_cli(["rollback"], "y")[0], 0)
         self.assertEqual(rules.count_rules(), 0)
@@ -263,7 +263,7 @@ class PartialRemoveTest(ProfileCase):
         self.assertEqual(caught.exception.changed, [self.codex])
         self.assertIn(str(self.claude), str(caught.exception))
         self.assertEqual(self.claude.read_bytes(), broken)
-        self.assertNotIn(b"BEGIN WISP", self.codex.read_bytes())
+        self.assertNotIn(b"BEGIN CLEW", self.codex.read_bytes())
 
     def test_uninstall_reports_only_broken_file(self):
         sync.sync_all()
@@ -272,7 +272,7 @@ class PartialRemoveTest(ProfileCase):
             _, _, errors = install.uninstall()
         removed.assert_not_called()
         self.assertEqual(len(errors), 1)
-        self.assertNotIn(b"BEGIN WISP", self.codex.read_bytes())
+        self.assertNotIn(b"BEGIN CLEW", self.codex.read_bytes())
 
 
 if __name__ == "__main__":

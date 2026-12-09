@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.test_pending import QueueHome
-from wisp.core import adapters, install, packs
+from clew.core import adapters, install, packs
 
 BASE = {"name": "demo", "kind": "skill", "description": "시험 팩", "license": "MIT",
         "commit": "a" * 40, "source": "https://example.invalid/demo.git", "agents": ["claude"]}
@@ -168,7 +168,7 @@ class InstallTest(PackHome):
                 packs.install(self.pack(path=path))
 
     def test_temp_folder_is_removed(self):
-        temp = self.tmp / "wisp-pack-test"
+        temp = self.tmp / "clew-pack-test"
         temp.mkdir()
         with mock.patch.object(packs.tempfile, "mkdtemp", return_value=str(temp)):
             packs.install(self.pack())
@@ -181,7 +181,7 @@ class InstallTest(PackHome):
         installed, warnings, _ = packs.install(self.pack())
         self.assertEqual(installed, [])
         self.assertIn("건너뛰었다", warnings[0])
-        self.assertEqual(packs.state(self.pack(), mine), "비-wisp 폴더")
+        self.assertEqual(packs.state(self.pack(), mine), "비-clew 폴더")
         self.assertEqual(packs.remove("demo"), [])
         self.assertEqual((mine / "SKILL.md").read_text(encoding="utf-8"), "내 것")
 
@@ -191,7 +191,7 @@ class InstallTest(PackHome):
         real = os.rename
 
         def rename(source, target):
-            if str(source).endswith(".wisp-new"):
+            if str(source).endswith(".clew-new"):
                 raise PermissionError("잠김")
             real(source, target)
 
@@ -212,7 +212,7 @@ class InstallTest(PackHome):
     def test_manifest_path_and_local_source_follow_packs_root(self):
         # wheel 설치 시뮬레이션: repo_root()/packs가 없고 package_root()/_packs에 번들 팩이 있다
         fake_site = self.tmp / "site-packages"
-        fake_pkg = fake_site / "wisp"
+        fake_pkg = fake_site / "clew"
         bundled = fake_pkg / "_packs"
         (bundled / "demo").mkdir(parents=True)
         (bundled / "demo" / "SKILL.md").write_text("wheel-local", encoding="utf-8")
@@ -238,7 +238,7 @@ class InstallTest(PackHome):
         self.assertEqual(installed, [target])
         self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), "v2")
         self.assertTrue(any("백업으로 옮겼다" in w for w in warnings), warnings)
-        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        backups = list((self.home / ".clew" / "backup" / "packs").iterdir())
         self.assertEqual(len(backups), 1)
         self.assertEqual((backups[0] / "memo.md").read_text(encoding="utf-8"), "내 메모")
         self.assertEqual((backups[0] / "SKILL.md").read_text(encoding="utf-8"), "내가 고친 스킬")
@@ -250,7 +250,7 @@ class InstallTest(PackHome):
         self.assertEqual(removed, [target])
         self.assertFalse(target.exists())
         self.assertTrue(any("백업으로 옮겼다" in w for w in remove_warnings), remove_warnings)
-        self.assertEqual(len(list((self.home / ".wisp" / "backup" / "packs").iterdir())), 2)
+        self.assertEqual(len(list((self.home / ".clew" / "backup" / "packs").iterdir())), 2)
 
     def test_same_version_unchanged_skips_reinstall(self):
         packs.install(self.pack())
@@ -270,7 +270,7 @@ class InstallTest(PackHome):
         installed, warnings, _ = packs.install(self.pack())
         self.assertEqual(installed, [target])
         self.assertTrue(any("백업으로 옮겼다" in w for w in warnings), warnings)
-        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        backups = list((self.home / ".clew" / "backup" / "packs").iterdir())
         self.assertEqual((backups[0] / "memo.md").read_text(encoding="utf-8"), "옛 표식 메모")
 
         # 옛 표식 폴더 제거도 통째 백업으로 성공한다
@@ -283,17 +283,17 @@ class InstallTest(PackHome):
         self.assertFalse(target.exists())
         self.assertTrue(any("백업으로 옮겼다" in w for w in rem_warnings), rem_warnings)
 
-    def test_interrupted_wisp_old_recovered_before_download_and_wisp_new_no_mark(self):
+    def test_interrupted_clew_old_recovered_before_download_and_clew_new_no_mark(self):
         packs.install(self.pack())
         target = self.skills / "demo"
-        old = self.skills / "demo.wisp-old"
-        new = self.skills / "demo.wisp-new"
+        old = self.skills / "demo.clew-old"
+        new = self.skills / "demo.clew-new"
         (target / "memo.md").write_text("중단 전 메모", encoding="utf-8")
         os.rename(target, old)
-        new.mkdir()  # 표식 없는 .wisp-new도 다음 설치를 막지 않고 백업으로 옮긴다
+        new.mkdir()  # 표식 없는 .clew-new도 다음 설치를 막지 않고 백업으로 옮긴다
         (new / "partial.txt").write_text("p", encoding="utf-8")
 
-        # 다운로드가 실패해도 먼저 .wisp-old가 원래 자리로 복구된다
+        # 다운로드가 실패해도 먼저 .clew-old가 원래 자리로 복구된다
         with mock.patch.object(packs, "_download", side_effect=packs.PackError("네트워크 실패")):
             with self.assertRaises(packs.PackError):
                 packs.install(self.pack())
@@ -302,10 +302,10 @@ class InstallTest(PackHome):
         self.assertFalse(new.exists())
         self.assertEqual((target / "memo.md").read_text(encoding="utf-8"), "중단 전 메모")
 
-    def test_both_target_and_wisp_old_backs_up_old_even_on_same_version(self):
+    def test_both_target_and_clew_old_backs_up_old_even_on_same_version(self):
         packs.install(self.pack())
         target = self.skills / "demo"
-        old = self.skills / "demo.wisp-old"
+        old = self.skills / "demo.clew-old"
         old.mkdir()
         (old / packs.MARK).write_text("{broken", encoding="utf-8")  # 손상된 표식도 통째 백업
         (old / "old-memo.md").write_text("옛 메모", encoding="utf-8")
@@ -313,7 +313,7 @@ class InstallTest(PackHome):
         self.assertEqual(installed, [])  # target은 이미 최신
         self.assertFalse(old.exists())
         self.assertTrue(any("백업으로 옮겼다" in w for w in warnings), warnings)
-        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        backups = list((self.home / ".clew" / "backup" / "packs").iterdir())
         self.assertEqual((backups[0] / "old-memo.md").read_text(encoding="utf-8"), "옛 메모")
 
     @unittest.skipUnless(os.name == "nt", "정션은 Windows 전용")
@@ -332,7 +332,7 @@ class InstallTest(PackHome):
         self.assertEqual(secret.read_text(encoding="utf-8"), "바깥 파일")
         self.assertTrue(any("백업으로 옮겼다" in w for w in rem_warnings), rem_warnings)
         # 정리 시 백업 안 정션을 제거해 임시 폴더 정리가 깔끔히 끝나게 한다
-        for b in (self.home / ".wisp" / "backup" / "packs").iterdir():
+        for b in (self.home / ".clew" / "backup" / "packs").iterdir():
             if (b / "linked-dir").exists():
                 os.rmdir(b / "linked-dir")
 
@@ -346,7 +346,7 @@ class InstallTest(PackHome):
         packs.remove("demo", rem_warnings)
         self.assertFalse(target.exists())
         self.assertTrue(any("백업으로 옮겼다" in w for w in rem_warnings), rem_warnings)
-        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        backups = list((self.home / ".clew" / "backup" / "packs").iterdir())
         self.assertEqual((backups[0] / "skill.md").read_text(encoding="utf-8"), "대소문자 수정본")
 
     def test_corrupted_mark_is_backed_up_not_deleted(self):
@@ -358,7 +358,7 @@ class InstallTest(PackHome):
         installed, warnings, _ = packs.install(self.pack())
         self.assertEqual(installed, [target])
         self.assertTrue(any("백업으로 옮겼다" in w for w in warnings), warnings)
-        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        backups = list((self.home / ".clew" / "backup" / "packs").iterdir())
         self.assertEqual((backups[0] / "note.txt").read_text(encoding="utf-8"), "보존")
 
     def test_backup_rename_failure_deletes_nothing(self):
@@ -371,7 +371,7 @@ class InstallTest(PackHome):
         self.assertEqual((target / "memo.md").read_text(encoding="utf-8"), "중요 메모")
 
     def test_pack_operations_use_lock_held(self):
-        from wisp.core import lock
+        from clew.core import lock
 
         with lock.held():
             with self.assertRaises(lock.Busy):
@@ -389,7 +389,7 @@ class InstallTest(PackHome):
         self.assertEqual(errors, [])
         self.assertIn(target, changed)
         self.assertFalse(target.exists())
-        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        backups = list((self.home / ".clew" / "backup" / "packs").iterdir())
         self.assertEqual(len(backups), 1)
         self.assertEqual((backups[0] / "memo.md").read_text(encoding="utf-8"), "제거 후 백업")
 
@@ -409,7 +409,7 @@ class InstallTest(PackHome):
         subprocess.run(["cmd", "/c", "mklink", "/J", str(codex_skills), str(shared)],
                        check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         self.addCleanup(lambda: codex_skills.exists() and os.rmdir(codex_skills))
-        from wisp.core import profile_repo
+        from clew.core import profile_repo
         profile_repo.merge_agents(["codex"])
 
         pack = self.pack(agents=["claude", "codex"])
@@ -447,7 +447,7 @@ class InstallTest(PackHome):
         notes: list[str] = []
         removed = packs.remove("demo", notes)
         self.assertEqual(len(removed), 1)
-        self.assertEqual(list(self.skills.glob(".demo.wisp-rm-*")), [])
+        self.assertEqual(list(self.skills.glob(".demo.clew-rm-*")), [])
         self.assertEqual(packs.installed_folders("demo"), [])
 
         # uninstall(remove_all) 경로도 같은 잔여물을 정리한다
@@ -458,7 +458,7 @@ class InstallTest(PackHome):
         notes2: list[str] = []
         removed2 = packs.remove_all(notes2)
         self.assertEqual(len(removed2), 1)
-        self.assertEqual(list(self.skills.glob(".demo.wisp-rm-*")), [])
+        self.assertEqual(list(self.skills.glob(".demo.clew-rm-*")), [])
 
     def test_download_uses_depth_1_blob_none_and_no_cone_sparse_checkout(self):
         self.commit = self.make_source({"root-big.txt": "x" * 1024, "inner/SKILL.md": "in", "outside/other.txt": "other"})
@@ -521,7 +521,7 @@ class CommandTest(PackHome):
         self.assertEqual(code, 1, output)
         self.assertIn("경고:", output)
 
-        # 모든 대상이 비-wisp 폴더
+        # 모든 대상이 비-clew 폴더
         mine = self.skills / "demo"
         mine.mkdir(parents=True)
         (mine / "SKILL.md").write_text("내 것", encoding="utf-8")
@@ -531,7 +531,7 @@ class CommandTest(PackHome):
         self.assertEqual(code, 1, output)
 
     def test_remove_failure_still_prints_backup_warning(self):
-        from wisp.core import profile_repo
+        from clew.core import profile_repo
         (self.home / ".codex").mkdir(exist_ok=True)
         profile_repo.merge_agents(["codex"])
         pack = self.pack(agents=["claude", "codex"])
@@ -554,7 +554,7 @@ class CommandTest(PackHome):
         allowing = functools.partial(packs.load_manifest, allow_file=True)
         packs.install(self.pack())
         target = self.skills / "demo"
-        old = target.with_name("demo.wisp-old")
+        old = target.with_name("demo.clew-old")
         old.mkdir()
         (old / "memo.md").write_text("중단 메모", encoding="utf-8")
         with mock.patch.object(packs, "manifest_path", return_value=self.manifest(self.pack())), \
@@ -573,7 +573,7 @@ def _other_volume_dir(test: unittest.TestCase, near: Path) -> Path:
     drive = os.path.splitdrive(str(near))[0].upper()
     for base in ([Path(_REAL_LOCALAPPDATA) / "Temp"] if _REAL_LOCALAPPDATA else []) + [Path("C:/Temp"), Path("D:/Temp")]:
         if base.is_dir() and os.path.splitdrive(str(base))[0].upper() not in ("", drive):
-            folder = Path(tempfile.mkdtemp(prefix="wisp-xvol-", dir=base))
+            folder = Path(tempfile.mkdtemp(prefix="clew-xvol-", dir=base))
             test.addCleanup(shutil.rmtree, folder, True)
             return folder
     test.skipTest("다른 볼륨의 임시 폴더가 없다")
@@ -581,7 +581,7 @@ def _other_volume_dir(test: unittest.TestCase, near: Path) -> Path:
 
 @unittest.skipUnless(os.name == "nt", "정션은 Windows 전용")
 class CrossVolumeTest(PackHome):
-    """S20 높음 1: 스킬 루트가 다른 볼륨으로 가는 정션이면 `~/.wisp/backup/packs/`로 이름을 바꿀 수 없다."""
+    """S20 높음 1: 스킬 루트가 다른 볼륨으로 가는 정션이면 `~/.clew/backup/packs/`로 이름을 바꿀 수 없다."""
 
     def setUp(self):
         super().setUp()
@@ -600,7 +600,7 @@ class CrossVolumeTest(PackHome):
         installed, warnings, _ = packs.install(self.pack())
         self.assertEqual(installed, [target])
         self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), "v2")
-        backup_root = self.real.parent / "wisp-pack-backup"
+        backup_root = self.real.parent / "clew-pack-backup"
         self.assertTrue(any(str(backup_root) in w for w in warnings), warnings)
         (first,) = backup_root.iterdir()
         self.assertEqual((first / "memo.md").read_text(encoding="utf-8"), "갱신 전 메모")
@@ -706,7 +706,7 @@ class GitHubPackTest(PackHome):
         self.assertEqual(len(mark["commit"]), 40)
         self.assertEqual(mark["license"], "unknown (외부 GitHub)")
 
-        # 4) wisp packs remove <repo>로 정상 제거된다
+        # 4) clew packs remove <repo>로 정상 제거된다
         code, output = self.call("packs", "remove", "demo", "--yes")
         self.assertEqual(code, 0, output)
         self.assertIn("지움: ", output)
@@ -773,7 +773,7 @@ class GitHubPackTest(PackHome):
         self.assertEqual(code, 0, output)
         self.assertIn("백업으로 옮겼다:", output)
         self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), "v2")
-        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        backups = list((self.home / ".clew" / "backup" / "packs").iterdir())
         self.assertEqual(len(backups), 1)
         self.assertEqual((backups[0] / "user-note.md").read_text(encoding="utf-8"), "사용자 메모")
         self.assertEqual((backups[0] / "SKILL.md").read_text(encoding="utf-8"), "사용자 수정본")

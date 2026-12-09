@@ -14,7 +14,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-import wisp.core
+import clew.core
 from tests.test_install import TempHome
 from tests.test_signal import NOW, TempEnv, record
 
@@ -22,18 +22,18 @@ from tests.test_signal import NOW, TempEnv, record
 _STUBS = {
     name: types.SimpleNamespace(**{function: None})
     for name, function in (("cost", "turn_costs"), ("lifecycle", "use_summary"))
-    if importlib.util.find_spec(f"wisp.core.{name}") is None
+    if importlib.util.find_spec(f"clew.core.{name}") is None
 }
-with mock.patch.dict(sys.modules, {f"wisp.core.{name}": stub for name, stub in _STUBS.items()}):
+with mock.patch.dict(sys.modules, {f"clew.core.{name}": stub for name, stub in _STUBS.items()}):
     for _name, _stub in _STUBS.items():
-        setattr(wisp.core, _name, _stub)
-    from wisp.commands import init, privacy as privacy_command, report
-    from wisp.core import (
+        setattr(clew.core, _name, _stub)
+    from clew.commands import init, privacy as privacy_command, report
+    from clew.core import (
         approval, cost, datastore, lifecycle, notice, paths, pending, privacy, profile_repo,
         signal_store, state, stats, status,
     )
     for _name in _STUBS:
-        delattr(wisp.core, _name)
+        delattr(clew.core, _name)
 
 ID1 = "20261204T010000Z-aaaaaa"
 RULE_BODY = "SECRETRULEBODY"
@@ -118,7 +118,7 @@ class StateTest(Case):
                 self.assertEqual(datastore.show(NOW)[0], f"수집: {text} · 동의: {word} · salt: 없음")
                 suffix = f" · 수집 {text}" if reason else ""
                 self.assertEqual(
-                    status.status_line(NOW), f"wisp: 제안 2건 · 승인 규칙 0개 · 마지막 신호 없음{suffix}"
+                    status.status_line(NOW), f"clew: 제안 2건 · 승인 규칙 0개 · 마지막 신호 없음{suffix}"
                 )
         self.put(paths.state_file(), b"{broken")
         self.assertEqual((state.collecting(), status.collection_text()), (False, "꺼짐 (동의 미기록 · 멈춤)"))
@@ -159,7 +159,7 @@ class StateTest(Case):
 class CommandTest(Case):
     def test_pause_resume(self):
         self.assertEqual(
-            self.call(privacy_command, "pause"), (0, "수집 멈춤. 다시 켜기: wisp privacy resume\n")
+            self.call(privacy_command, "pause"), (0, "수집 멈춤. 다시 켜기: clew privacy resume\n")
         )
         self.assertTrue(state.read_pause())
         # 동의 미기록이면 멈춤을 풀어도 켜짐이 아니다.
@@ -174,7 +174,7 @@ class CommandTest(Case):
             code, output = self.call(privacy_command, "consent", *argv, answer=answer, tty=tty)
             self.assertEqual(code, 0, output)
             self.assertIn("60일", output)
-            self.assertIn("동의가 예일 때만 수집한다. 동의해도 멈춤이면 수집하지 않는다 (wisp privacy resume).", output)
+            self.assertIn("동의가 예일 때만 수집한다. 동의해도 멈춤이면 수집하지 않는다 (clew privacy resume).", output)
             self.assertIn(f"동의: {word} (", output)
             self.assertIn("수집: 켜짐\n" if value == "yes" else "수집: 꺼짐 (동의 아니오)\n", output)
             self.assertEqual(state.read_consent()["value"], value)
@@ -233,7 +233,7 @@ class CommandTest(Case):
         out = io.StringIO()
         with redirect_stdout(out):
             init._print_preview([], [])
-        self.assertNotIn("wisp privacy consent", out.getvalue())
+        self.assertNotIn("clew privacy consent", out.getvalue())
 
 
 class InitConsentTest(TempHome):
@@ -250,7 +250,7 @@ class InitConsentTest(TempHome):
     def test_yes_flag_is_not_consent(self):
         output, asked = self.run_init("--yes")
         self.assertEqual((asked, state.read_consent()), (0, None))
-        self.assertEqual(output.count("수집은 꺼져 있다. 켜기: wisp privacy consent"), 1)
+        self.assertEqual(output.count("수집은 꺼져 있다. 켜기: clew privacy consent"), 1)
 
     def test_answer_is_recorded_once(self):
         for answer, value in (("y", "yes"), ("", "no")):
@@ -269,13 +269,13 @@ class InitConsentTest(TempHome):
     def test_eof_records_nothing(self):
         output, asked = self.run_init(answers=["y", EOFError()])
         self.assertEqual((asked, state.read_consent()), (2, None))
-        self.assertEqual(output.count("수집은 꺼져 있다. 켜기: wisp privacy consent"), 1)
+        self.assertEqual(output.count("수집은 꺼져 있다. 켜기: clew privacy consent"), 1)
 
     def test_yes_without_a_terminal_records_nothing(self):
         output, asked = self.run_init(answers=["y", "y"], tty=False)
         self.assertEqual((asked, state.read_consent()), (1, None), "동의 질문은 isatty를 먼저 봐서 input()을 부르지 않는다")
         self.assertIn("PowerShell · cmd", output)
-        self.assertEqual(output.count("수집은 꺼져 있다. 켜기: wisp privacy consent"), 1)
+        self.assertEqual(output.count("수집은 꺼져 있다. 켜기: clew privacy consent"), 1)
 
     def test_write_failure_keeps_install_success(self):
         with mock.patch.object(state, "set_consent", side_effect=PermissionError("잠김")):
@@ -404,13 +404,13 @@ class ShowTest(Case):
 class StatusTest(Case):
     def test_format_and_pause_suffix(self):
         state.set_consent("yes", NOW)
-        self.assertEqual(status.status_line(NOW), "wisp: 제안 2건 · 승인 규칙 0개 · 마지막 신호 없음")
+        self.assertEqual(status.status_line(NOW), "clew: 제안 2건 · 승인 규칙 0개 · 마지막 신호 없음")
         self.commit_rule()
         signal_store.append("claude", [record(NOW)])
         signal_store.append("codex", [record(NOW.replace(hour=11))])
         state.set_pause(True)
         self.assertEqual(
-            status.status_line(NOW), f"wisp: 제안 2건 · 승인 규칙 1개 · 마지막 신호 {STAMP} · 수집 꺼짐 (멈춤)"
+            status.status_line(NOW), f"clew: 제안 2건 · 승인 규칙 1개 · 마지막 신호 {STAMP} · 수집 꺼짐 (멈춤)"
         )
 
     def test_git_error_is_question_mark(self):
@@ -423,7 +423,7 @@ class ReportTest(Case):
         super().setUp()
         self.read = self.fake(stats, "read", [("2026-W49", counts(approve=1, reject=2, edit=1))])
         self.costs = self.fake(cost, "turn_costs", [{"region_tokens": 100}, {"region_tokens": 20}])
-        self.line = "wisp 주간 보고 2026-W49: 교정 3건 (거절 2 · 수정 1) · 승인 1건"
+        self.line = "clew 주간 보고 2026-W49: 교정 3건 (거절 2 · 수정 1) · 승인 1건"
 
     def test_current_week_with_tokens(self):
         self.assertEqual(self.call(report), (0, f"{self.line} · 매 턴 고정 약 120토큰\n"))
@@ -433,7 +433,7 @@ class ReportTest(Case):
         self.read.return_value = self.read.return_value + [("2026-W48", counts())]
         code, output = self.call(report, "--weeks", "2")
         self.read.assert_called_with(2)
-        self.assertEqual(output.splitlines()[1], "wisp 주간 보고 2026-W48: 교정 0건 (거절 0 · 수정 0) · 승인 0건")
+        self.assertEqual(output.splitlines()[1], "clew 주간 보고 2026-W48: 교정 0건 (거절 0 · 수정 0) · 승인 0건")
 
     def test_token_part_is_dropped_on_failure(self):
         for error in (FileNotFoundError(), ValueError(), profile_repo.GitError()):

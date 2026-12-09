@@ -12,9 +12,9 @@ from pathlib import Path
 from unittest import mock
 
 from tests.home import human_yes, isolate_home
-from wisp import __main__ as cli
-from wisp.core import pending, profile_repo
-from wisp.core.paths import agent_global_file, inbox_dir, pending_dir, profile_dir
+from clew import __main__ as cli
+from clew.core import pending, profile_repo
+from clew.core.paths import agent_global_file, inbox_dir, pending_dir, profile_dir
 
 NOW = datetime(2026, 12, 4, 8, 0, 0, tzinfo=timezone.utc)
 
@@ -201,12 +201,12 @@ class CommandTest(QueueHome):
     def test_open_pipe_stdin_does_not_hang(self):
         """닫히지 않는 파이프로 사람 확인을 부르면 input()에서 멈추지 않고 거부한다."""
         root = Path(__file__).resolve().parents[1]
-        # 환경 변수 WISP_NO_WINDOW=1(isolate_home)을 물려받아 하위 프로세스도 진짜 창을 열지 않는다.
+        # 환경 변수 CLEW_NO_WINDOW=1(isolate_home)을 물려받아 하위 프로세스도 진짜 창을 열지 않는다.
         for call in ("confirm_human('t', 'b')", "ask_consent('b') is not None"):
             with self.subTest(call=call):
                 child = subprocess.Popen(
                     [sys.executable, "-X", "utf8", "-c",
-                     f"import sys; from wisp.commands.init import confirm_human, ask_consent; sys.exit(0 if {call} else 1)"],
+                     f"import sys; from clew.commands.init import confirm_human, ask_consent; sys.exit(0 if {call} else 1)"],
                     cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     creationflags=subprocess.CREATE_NO_WINDOW,
                 )
@@ -236,7 +236,7 @@ class CommandTest(QueueHome):
         pid = self.queue()
         target = agent_global_file("claude")
         target.parent.mkdir(parents=True)
-        target.write_bytes(b"<!-- BEGIN WISP -->\n")  # 마커 1개뿐이면 sync가 거부한다.
+        target.write_bytes(b"<!-- BEGIN CLEW -->\n")  # 마커 1개뿐이면 sync가 거부한다.
         before = self.commits()
         code, output = self.call("approve", pid, "--yes")
         self.assertEqual(code, 1, output)
@@ -254,7 +254,7 @@ class CommandTest(QueueHome):
 
     def test_every_command_prunes_signals(self):
         p1, p2 = self.queue(), self.queue()
-        with mock.patch("wisp.core.signal_store.prune") as prune:
+        with mock.patch("clew.core.signal_store.prune") as prune:
             for argv in (("pending",), ("approve", p1, "--yes"), ("reject", p2, "--yes"),
                          ("evolve", "--prepare", "--agent", "claude")):
                 self.call(*argv)
@@ -270,7 +270,7 @@ class NoProfileTest(QueueHome):
             with self.subTest(argv=argv):
                 code, output = self.call(*argv)
                 self.assertEqual(code, 1)
-                self.assertIn("wisp init", output)
+                self.assertIn("clew init", output)
         self.assertFalse(pending_dir().exists())
 
 

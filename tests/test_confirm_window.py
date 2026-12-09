@@ -10,13 +10,13 @@ from unittest import mock
 
 from tests.home import isolate_home
 from tests import test_pending
-from wisp import __main__ as cli
-from wisp.commands import confirm_window
-from wisp.commands.init import ask_consent, confirm_human
-from wisp.core import approval, pending, state
-from wisp.core.paths import pending_dir
+from clew import __main__ as cli
+from clew.commands import confirm_window
+from clew.commands.init import ask_consent, confirm_human
+from clew.core import approval, pending, state
+from clew.core.paths import pending_dir
 
-WINDOW = "wisp.commands.init.ask_in_window"
+WINDOW = "clew.commands.init.ask_in_window"
 NO_TERMINAL = mock.Mock(isatty=mock.Mock(return_value=False))
 TERMINAL = mock.Mock(isatty=mock.Mock(return_value=True))
 REFUSAL = "대화형 터미널이 아니라 진행하지 않는다."
@@ -126,7 +126,7 @@ class ConsentTest(unittest.TestCase):
                 self.assertEqual(ask_consent("동의 문구 전체"), value)
                 body = window.call_args.args[1]
                 self.assertTrue(body.startswith("동의 문구 전체"))
-                self.assertTrue(body.endswith("거부 기록: `wisp privacy consent --no`"))
+                self.assertTrue(body.endswith("거부 기록: `clew privacy consent --no`"))
         self.assertIsNone(state.read_consent())  # 함수는 기록하지 않는다
 
     def test_window_announcement_goes_to_stderr_before_the_window(self):
@@ -150,7 +150,7 @@ class ConsentTest(unittest.TestCase):
 
 class NoWindowSwitchTest(unittest.TestCase):
     def test_switch_returns_none_without_importing_tkinter(self):
-        with mock.patch.dict(os.environ, {"WISP_NO_WINDOW": "1"}), \
+        with mock.patch.dict(os.environ, {"CLEW_NO_WINDOW": "1"}), \
                 mock.patch.dict("sys.modules", {"tkinter": None}):  # import하면 ImportError가 난다
             self.assertIsNone(confirm_window.ask_in_window("t", "b", timeout_s=1))
 
@@ -161,7 +161,7 @@ class NoWindowSwitchTest(unittest.TestCase):
     def test_approve_button_starts_disabled_and_is_enabled_after_delay(self):
         fake = mock.MagicMock()
         fake.TclError = type("TclError", (Exception,), {})
-        with mock.patch.dict(os.environ, {"WISP_NO_WINDOW": "0"}), mock.patch.dict("sys.modules", {"tkinter": fake}):
+        with mock.patch.dict(os.environ, {"CLEW_NO_WINDOW": "0"}), mock.patch.dict("sys.modules", {"tkinter": fake}):
             self.assertFalse(confirm_window.ask_in_window("t", "b"))
         approve_call = next(c for c in fake.Button.call_args_list if c.kwargs["text"] == "승인")
         self.assertEqual(approve_call.kwargs["state"], "disabled")
@@ -181,7 +181,7 @@ class NoWindowSwitchTest(unittest.TestCase):
             (tmp / "home").mkdir()
             with mock.patch.dict(os.environ):
                 isolate_home(probe, tmp / "home", tmp / "local")
-                self.assertEqual(os.environ["WISP_NO_WINDOW"], "1")
+                self.assertEqual(os.environ["CLEW_NO_WINDOW"], "1")
                 self.assertIsNone(confirm_window.ask_in_window("t", "b"))
                 probe.doCleanups()
 

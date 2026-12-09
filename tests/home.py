@@ -13,7 +13,7 @@ def isolate_home(case: unittest.TestCase, home: Path, local: Path) -> None:
         "HOME": str(home), "USERPROFILE": str(home),
         "XDG_CONFIG_HOME": str(home), "LOCALAPPDATA": str(local),
         "APPDATA": str(home / "AppData" / "Roaming"),  # 실제 Orca 프로필을 읽거나 쓰지 않게 한다.
-        "WISP_NO_WINDOW": "1",  # 시험이 진짜 확인 창을 띄우지 않게 한다 (하위 프로세스도 물려받는다).
+        "CLEW_NO_WINDOW": "1",  # 시험이 진짜 확인 창을 띄우지 않게 한다 (하위 프로세스도 물려받는다).
     })
     env.start()
     case.addCleanup(env.stop)

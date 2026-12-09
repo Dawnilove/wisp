@@ -10,13 +10,13 @@ import unittest
 from datetime import timedelta
 from unittest import mock
 
-from wisp.core import adapters, hook, notice, paths, signal_store
+from clew.core import adapters, hook, notice, paths, signal_store
 
 from tests.test_hook import SCRIPT, ready, sample, stream
 from tests.test_pending import NOW, QueueHome
 
-TEXT_1 = "[wisp] 규칙 제안 1건 대기. 확인: wisp pending"
-TEXT_2 = "[wisp] 규칙 제안 2건 대기. 확인: wisp pending"
+TEXT_1 = "[clew] 규칙 제안 1건 대기. 확인: clew pending"
+TEXT_2 = "[clew] 규칙 제안 2건 대기. 확인: clew pending"
 
 
 class NoticeHookHome(QueueHome):
@@ -89,13 +89,13 @@ class CollectionOffTest(NoticeHookHome):
             with self.subTest(case=case):
                 paths.notified_file("claude").unlink(missing_ok=True)
                 if case == "동의 없음":
-                    from wisp.core import state
+                    from clew.core import state
                     state.set_consent("no")
                 self.assertEqual(self.run_main(["claude", "turn_start"]), TEXT_1 + "\n")
                 self.assertFalse(paths.signals_dir().exists())
 
     def test_notice_while_paused(self):
-        from wisp.core import state
+        from clew.core import state
         ready()
         state.set_pause(True)
         self.queue(now=NOW)
@@ -158,7 +158,7 @@ class FaultTest(NoticeHookHome):
 
 
 class ScriptOutputTest(NoticeHookHome):
-    """`wisp-hook.py`는 os._exit(0)로 끝난다. flush가 없으면 줄이 사라진다."""
+    """`clew-hook.py`는 os._exit(0)로 끝난다. flush가 없으면 줄이 사라진다."""
 
     def test_line_arrives_on_stdout_as_utf8(self):
         # 수집을 켜지 않는다: 신호 단계가 느린 디스크에서 100ms를 넘으면 알림을 건너뛰므로 시간에 흔들린다.
@@ -180,7 +180,7 @@ class ScriptOutputTest(NoticeHookHome):
         self.assertFalse(paths.signals_dir().exists())
 
     def test_bad_stdin_exits_zero_and_still_notifies(self):
-        # 신호 단계가 실패해도 알림은 나가고 종료 코드는 0이다 (wisp-hook.py가 예외를 잡는다).
+        # 신호 단계가 실패해도 알림은 나가고 종료 코드는 0이다 (clew-hook.py가 예외를 잡는다).
         ready()
         self.queue()
         for stdin in (b"", b"{broken", b"\xff\xfe\x00"):
@@ -196,20 +196,20 @@ class ScriptOutputTest(NoticeHookHome):
         self.run_script(["claude", "turn_start"], json.dumps(sample()).encode("utf-8"))
         command = (
             "@(Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^pythonw?\\.exe$|^py\\.exe$' "
-            "-and $_.CommandLine -like '*wisp-hook.py*claude turn_start*' -and $_.ProcessId -ne $PID }).Count"
+            "-and $_.CommandLine -like '*clew-hook.py*claude turn_start*' -and $_.ProcessId -ne $PID }).Count"
         )
         done = subprocess.run(["powershell", "-NoProfile", "-Command", command], capture_output=True, timeout=60)
         self.assertEqual(done.stdout.decode("utf-8", "replace").strip(), "0")
 
 
 class InstallShapeTest(unittest.TestCase):
-    def test_every_hook_entry_uses_wisp_hook_script_and_no_notice_entry(self):
+    def test_every_hook_entry_uses_clew_hook_script_and_no_notice_entry(self):
         """⑦ 훅 프로세스 1개: 설치가 쓰는 표(HOOKS)와 command 문자열에 notice용 별도 엔트리가 없다."""
         for agent, entries in adapters.HOOKS.items():
             for _event, kind in entries:
                 with self.subTest(agent=agent, kind=kind):
                     self.assertNotIn("notice", kind)
-                    self.assertIn("wisp-hook.py", adapters.hook_command(agent, kind))
+                    self.assertIn("clew-hook.py", adapters.hook_command(agent, kind))
 
 
 if __name__ == "__main__":

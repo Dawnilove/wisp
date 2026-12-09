@@ -1,6 +1,6 @@
-// 이 파일이 정본이다. `packs/claude-plugins/wisp-band/`가 바이트 복사본을 가진다. 고치면 복사본도 고치고 `tests/test_guard_rules_copy.py`를 돌린다.
+// 이 파일이 정본이다. `packs/claude-plugins/clew-band/`가 바이트 복사본을 가진다. 고치면 복사본도 고치고 `tests/test_guard_rules_copy.py`를 돌린다.
 // edit-guard 규칙: 파일을 조용히 깨뜨리는 명령(sed -i, heredoc 로 파일 쓰기, python/PowerShell 문자열 치환)을 찾는다.
-// 입출력이 없는 순수 함수다. 복사본: packs/claude-plugins/wisp-band/hooks/edit-rules.ts.
+// 입출력이 없는 순수 함수다. 복사본: packs/claude-plugins/clew-band/hooks/edit-rules.ts.
 // shortcut: 플러그인 폴더만 설치되므로 다른 폴더를 import 하지 못해 복사본을 둔다. 규칙이 자주 바뀌면 복사를 자동화한다.
 
 const stripQuoted = (s: string) => s.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""')

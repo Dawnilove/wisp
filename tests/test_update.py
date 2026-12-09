@@ -1,4 +1,4 @@
-"""M5-a: `wisp update`. 출처는 임시 폴더의 bare 저장소뿐이고 `socket`을 막은 채로 돈다."""
+"""M5-a: `clew update`. 출처는 임시 폴더의 bare 저장소뿐이고 `socket`을 막은 채로 돈다."""
 
 import socket
 import subprocess
@@ -8,9 +8,9 @@ from pathlib import Path
 from unittest import mock
 
 from tests.test_install import TempHome
-from wisp.commands import update as update_command
-from wisp.core import profile_repo, update
-from wisp.core.profile_repo import git_at
+from clew.commands import update as update_command
+from clew.core import profile_repo, update
+from clew.core.profile_repo import git_at
 
 _IDENTITY = ("-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false")
 
@@ -73,35 +73,35 @@ class UpdateTest(TempHome):
 
     def test_fast_forward_keeps_profile(self):
         profile_repo.init_profile(["claude"])
-        profile = self.home / ".wisp/profile"
+        profile = self.home / ".clew/profile"
 
         def snapshot():
             files = {p: p.read_bytes() for p in profile.rglob("*") if p.is_file()}
             return files, profile_repo.run_git("log", "--format=%H")
 
         before, old = snapshot(), self.head()
-        self.publish("wisp/core/fragments/10_work.md", message="조각 변경")
-        self.publish("wisp/adapters/claude/evolve/SKILL.md", message="스킬 변경")
+        self.publish("clew/core/fragments/10_work.md", message="조각 변경")
+        self.publish("clew/adapters/claude/evolve/SKILL.md", message="스킬 변경")
         code, output = self.call(update_command, "--yes")
         self.assertEqual(code, 0, output)
         for text in ("조각 변경", "스킬 변경", "2 files changed", "관리 구간 조각이 바뀐다", "스킬 원본이 바뀐다",
-                     "`wisp init`을 다시 실행해", f'git -C "{self.repo}" reset --keep {old} 뒤 wisp sync'):
+                     "`clew init`을 다시 실행해", f'git -C "{self.repo}" reset --keep {old} 뒤 clew sync'):
             self.assertIn(text, output)
         self.assertEqual(self.head(), git_at(self.upstream, "rev-parse", "main").strip())
-        self.assertEqual(self.syncs, [(["-m", "wisp", "sync", "--yes"], self.repo)])
+        self.assertEqual(self.syncs, [(["-m", "clew", "sync", "--yes"], self.repo)])
         self.assertEqual(snapshot(), before)
 
     def test_change_flags(self):
         for name, expected in (
-            ("wisp/adapters/codex/10_codex.md", (True, False)),
-            ("wisp/adapters/orca/vault/10_vault.md", (True, False)),  # 볼트 조각도 sync 안내 대상
-            ("wisp/adapters/codex/evolve/agents/openai.yaml", (False, True)),
-            ("wisp/adapters/codex/wisp.rules", (False, True)),
-            ("wisp/agents/relay-build.md", (False, True)),
+            ("clew/adapters/codex/10_codex.md", (True, False)),
+            ("clew/adapters/orca/vault/10_vault.md", (True, False)),  # 볼트 조각도 sync 안내 대상
+            ("clew/adapters/codex/evolve/agents/openai.yaml", (False, True)),
+            ("clew/adapters/codex/clew.rules", (False, True)),
+            ("clew/agents/relay-build.md", (False, True)),
             ("docs/a.md", (False, False)),
             # 선택 훅 모듈은 훅 command가 저장소 파일을 가리키므로 재설치 안내(`init` 다시 실행)가 필요 없다
-            ("wisp/core/reply_guard.py", (False, False)),
-            ("wisp/core/compact_handoff.py", (False, False)),
+            ("clew/core/reply_guard.py", (False, False)),
+            ("clew/core/compact_handoff.py", (False, False)),
         ):
             with self.subTest(name=name):
                 self.publish(name)
@@ -127,14 +127,14 @@ class UpdateTest(TempHome):
         with mock.patch("builtins.input", return_value="y"):
             code, output = self.call(update_command)
         self.assertEqual(code, 0, output)
-        self.assertEqual(self.syncs, [(["-m", "wisp", "sync"], self.repo)])
+        self.assertEqual(self.syncs, [(["-m", "clew", "sync"], self.repo)])
 
     def test_sync_failure(self):
         self.publish("a.txt")
         self.sync_code = 1
         code, output = self.call(update_command, "--yes")
         self.assertEqual(code, 1, output)
-        self.assertIn("코드는 갱신됨 · 반영 실패: wisp sync를 실행한다", output)
+        self.assertIn("코드는 갱신됨 · 반영 실패: clew sync를 실행한다", output)
         self.assertIn("reset --keep", output)
         self.assertTrue((self.repo / "a.txt").exists())
 

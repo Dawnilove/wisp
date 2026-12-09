@@ -1,6 +1,6 @@
-# Codex 위험 명령 규칙 (`wisp.rules`)의 한계
+# Codex 위험 명령 규칙 (`clew.rules`)의 한계
 
-`wisp init`은 Codex가 설치 대상이면 `~/.codex/rules/wisp.rules`를 쓴다 (선택 기능 `codex-rules`, **기본 켬**). 파일은 위험한 명령 4종을 실행 전에 **확인**(`decision = "prompt"`)으로 바꾼다. 허용(`allow`)은 쓰지 않는다.
+`clew init`은 Codex가 설치 대상이면 `~/.codex/rules/clew.rules`를 쓴다 (선택 기능 `codex-rules`, **기본 켬**). 파일은 위험한 명령 4종을 실행 전에 **확인**(`decision = "prompt"`)으로 바꾼다. 허용(`allow`)은 쓰지 않는다.
 
 ## 걸리는 명령 (`codex execpolicy check`로 확인함)
 
@@ -20,17 +20,17 @@
 
 ## 끄는 방법
 
-1. `wisp init --without codex-rules`를 실행한다. wisp 표시(첫 줄 `# wisp-rules`)가 있는 `wisp.rules`만 지운다. `rules` 폴더가 비면 폴더도 지운다.
-2. 끈 상태는 `profile.json`의 `extras`에 남는다. 다시 켜려면 `wisp init --with codex-rules`를 실행한다.
-3. `wisp uninstall`도 같은 파일을 지운다.
+1. `clew init --without codex-rules`를 실행한다. clew 표시(첫 줄 `# clew-rules`)가 있는 `clew.rules`만 지운다. `rules` 폴더가 비면 폴더도 지운다.
+2. 끈 상태는 `profile.json`의 `extras`에 남는다. 다시 켜려면 `clew init --with codex-rules`를 실행한다.
+3. `clew uninstall`도 같은 파일을 지운다.
 
 ## 같은 이름의 사용자 파일
 
-표시가 없는 `~/.codex/rules/wisp.rules`가 이미 있으면 wisp는 덮어쓰지 않는다. 경고 1줄을 쓰고 건너뛴다. `wisp doctor`는 이를 정보 줄(`건너뜀`)로 보이고 문제로 세지 않는다. `default.rules`(Codex가 사용자의 "항상 허용"을 적는 파일)와 `config.toml`은 읽지도 쓰지도 않는다.
+표시가 없는 `~/.codex/rules/clew.rules`가 이미 있으면 clew는 덮어쓰지 않는다. 경고 1줄을 쓰고 건너뛴다. `clew doctor`는 이를 정보 줄(`건너뜀`)로 보이고 문제로 세지 않는다. `default.rules`(Codex가 사용자의 "항상 허용"을 적는 파일)와 `config.toml`은 읽지도 쓰지도 않는다.
 
 ## Codex 에이전트 정의에는 도구 · 쓰기 제한이 없다
 
-`wisp init --with agents`가 `~/.codex/agents/`에 쓰는 정의에는 도구 · 쓰기 제한이 없다. **본문 지시로만 막는다.** `summarizer` · `relay-design` · `relay-review`도 부모 세션의 샌드박스 · 승인 설정을 그대로 받는다.
+`clew init --with agents`가 `~/.codex/agents/`에 쓰는 정의에는 도구 · 쓰기 제한이 없다. **본문 지시로만 막는다.** `summarizer` · `relay-design` · `relay-review`도 부모 세션의 샌드박스 · 승인 설정을 그대로 받는다.
 
 - 근거 (Codex 공식 문서 Subagents, 2026-12-07 확인): "A custom agent file can’t replace those settings." / "`sandbox_mode`, `approval_policy` … don’t override the parent configuration when placed in a custom agent file." / "Custom agent instructions can ask an agent to avoid edits, but they don’t create a separate read-only sandbox."
 - 그래서 정의에 `sandbox_mode = "read-only"`를 넣지 않는다. 넣어도 효과가 없고, 막힌다고 오해하게 만든다.

@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.test_pending import NOW, QueueHome
-from wisp.core import notice, paths, pending, stats
+from clew.core import notice, paths, pending, stats
 
 NETWORK = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "asyncio", "xmlrpc", "requests"}
 ZERO = {"approve": 0, "reject": 0, "edit": 0}
@@ -81,7 +81,7 @@ class NoticeTest(QueueHome):
 
     def test_text_and_count_write_nothing(self):
         # notice_line의 빈도 제한 시험은 tests/test_notice.py에 있다.
-        self.assertEqual(notice.notice_text(2), "[wisp] 규칙 제안 2건 대기. 확인: wisp pending")
+        self.assertEqual(notice.notice_text(2), "[clew] 규칙 제안 2건 대기. 확인: clew pending")
         self.queue(now=NOW)
         self.queue(now=NOW, snoozed_until=None)
         files = sorted(self.tmp.rglob("*"))

@@ -1,6 +1,0 @@
-# wisp-rules
-# wisp가 소유한 파일이다. 확인(prompt)만 더하고 허용(allow)은 쓰지 않는다. wisp init이 다시 쓰고 wisp uninstall이 지운다.
-prefix_rule(pattern = ["rm", ["-rf", "-fr", "-r"]], decision = "prompt", justification = "Recursive delete", match = ["rm -rf build"], not_match = ["rm file.txt"])
-prefix_rule(pattern = ["git", "reset", "--hard"], decision = "prompt", justification = "Discards local changes")
-prefix_rule(pattern = ["git", "clean"], decision = "prompt", justification = "Deletes untracked files")
-prefix_rule(pattern = ["git", "push", ["--force", "-f"]], decision = "prompt", justification = "Rewrites remote history", match = ["git push --force origin main", "git push -f"], not_match = ["git push origin main"])

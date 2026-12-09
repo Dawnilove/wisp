@@ -7,9 +7,9 @@ from unittest import mock
 
 from tests.home import human_yes
 from tests.test_core import ID1, ID2, HomeCase
-from wisp import __main__ as cli
-from wisp.core import approval, pending, profile_repo, region, rollback, rules
-from wisp.core.paths import agent_global_file, pending_dir, profile_dir
+from clew import __main__ as cli
+from clew.core import approval, pending, profile_repo, region, rollback, rules
+from clew.core.paths import agent_global_file, pending_dir, profile_dir
 
 ID3 = "20261204T030000Z-cccccc"
 

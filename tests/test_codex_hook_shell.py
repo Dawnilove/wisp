@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from wisp.core import settings_edit as se
+from clew.core import settings_edit as se
 
 PROBE = "import os, sys; open(os.environ['PROBE_OUT'], 'w', encoding='utf-8').write(sys.stdin.read() + '|' + '|'.join(sys.argv[1:]))"
 
@@ -16,7 +16,7 @@ PROBE = "import os, sys; open(os.environ['PROBE_OUT'], 'w', encoding='utf-8').wr
 class CodexHookShellTest(unittest.TestCase):
     def run_in(self, shell_argv_of):
         with tempfile.TemporaryDirectory(prefix="위습 ") as tmp:
-            script = Path(tmp) / "wisp-hook.py"  # 이름만 맞춘다. 내용은 시험용 탐침이다.
+            script = Path(tmp) / "clew-hook.py"  # 이름만 맞춘다. 내용은 시험용 탐침이다.
             script.write_text(PROBE, encoding="utf-8")
             inner = f'"{sys.executable}" -X utf8 "{script}" codex turn_end'
             _, hook = se.hook_entry("codex", "Stop", inner)

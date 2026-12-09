@@ -1,4 +1,4 @@
-"""훅 시험. `wisp-hook.py`는 subprocess로 임시 HOME · LOCALAPPDATA에서만 실행한다."""
+"""훅 시험. `clew-hook.py`는 subprocess로 임시 HOME · LOCALAPPDATA에서만 실행한다."""
 
 import io
 import json
@@ -10,11 +10,11 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from wisp.core import hook, paths, privacy, signal_store, state
+from clew.core import hook, paths, privacy, signal_store, state
 
 from tests.test_signal import NOW, TempEnv
 
-SCRIPT = Path(__file__).resolve().parents[1] / "wisp-hook.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "clew-hook.py"
 
 
 def sample(index: int = 0) -> dict:
