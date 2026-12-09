@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 390" width="960" height="390" role="img" aria-labelledby="wf-title wf-desc">
+  <title id="wf-title">clew Evolution and Safety Workflow</title>
+  <desc id="wf-desc">Workflow diagram showing local signal collection, /evolve proposals, human approval gate with confirm_window and pipe blocking, local git commit in ~/.clew/profile, and downstream sync, rollback, and token cost/gate controls.</desc>
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", "Malgun Gothic", sans-serif; }
+      .mono { font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace; }
+      .title { font-size: 20px; font-weight: 700; fill: #1F2328; }
+      .subtitle { font-size: 12.5px; fill: #57606A; }
+      .badge-txt { font-size: 11px; font-weight: 600; fill: #8C4226; }
+      .step-num { font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; fill: #8C4226; }
+      .card-title { font-size: 13.5px; font-weight: 700; fill: #1F2328; }
+      .gate-title { font-size: 13.5px; font-weight: 700; fill: #7C3419; }
+      .card-sub { font-size: 11.5px; fill: #57606A; }
+      .pill-txt { font-size: 10.8px; font-weight: 600; fill: #24292F; }
+      .gate-pill { font-size: 10.8px; font-weight: 600; fill: #7C3419; }
+      .hint { font-size: 10.5px; fill: #6E7781; }
+    </style>
+    <marker id="wf-arrow" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M2,1.5 L8,5 L2,8.5" fill="none" stroke="#B85D3B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="wf-arrow-down" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M2,1.5 L8,5 L2,8.5" fill="none" stroke="#8C6245" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Card (Light & Dark GitHub safe) -->
+  <rect x="1" y="1" width="958" height="388" rx="12" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="38" class="sans title">clew Evolution &amp; Safety Loop</text>
+  <text x="36" y="57" class="sans subtitle">Local signals -&gt; /evolve proposal -&gt; Human approval gate -&gt; Local Git -&gt; Sync, Rollback &amp; Cost</text>
+  <rect x="708" y="22" width="216" height="24" rx="12" fill="#FDF5EF" stroke="#E3B8A2" stroke-width="1"/>
+  <text x="816" y="38" text-anchor="middle" class="sans badge-txt">Human-in-the-Loop · Reversible</text>
+
+  <!-- Step 1: Local Signals -->
+  <rect x="36" y="88" width="198" height="114" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2"/>
+  <text x="50" y="109" class="sans step-num">STEP 01</text>
+  <text x="50" y="129" class="sans card-title">Local Signals</text>
+  <text x="50" y="148" class="sans card-sub">Opt-in only · 60-day TTL</text>
+  <text x="50" y="164" class="sans card-sub">No prompts, paths, or IDs</text>
+  <rect x="50" y="174" width="154" height="20" rx="5" fill="#EAECEF"/>
+  <text x="58" y="187.5" class="mono pill-txt">clew privacy consent</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="236" y1="145" x2="262" y2="145" stroke="#B85D3B" stroke-width="1.8" marker-end="url(#wf-arrow)"/>
+
+  <!-- Step 2: /evolve Proposal -->
+  <rect x="266" y="88" width="198" height="114" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2"/>
+  <text x="280" y="109" class="sans step-num">STEP 02</text>
+  <text x="280" y="129" class="sans card-title">/evolve Proposal</text>
+  <text x="280" y="148" class="sans card-sub">Agent drafts rule update</text>
+  <text x="280" y="164" class="sans card-sub">Queued in ~/.clew/pending/</text>
+  <rect x="280" y="174" width="146" height="20" rx="5" fill="#EAECEF"/>
+  <text x="288" y="187.5" class="mono pill-txt">clew pending --show</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="466" y1="145" x2="492" y2="145" stroke="#B85D3B" stroke-width="1.8" marker-end="url(#wf-arrow)"/>
+
+  <!-- Step 3: Human Approval Gate (Highlighted) -->
+  <rect x="496" y="88" width="198" height="114" rx="10" fill="#FDF5EF" stroke="#C86D4B" stroke-width="2"/>
+  <text x="510" y="109" class="sans step-num">STEP 03 · GATE</text>
+  <text x="510" y="129" class="sans gate-title">Human Approval</text>
+  <text x="510" y="148" class="sans card-sub">Terminal y / confirm_window</text>
+  <text x="510" y="164" class="sans card-sub">Piped stdin strictly blocked</text>
+  <rect x="510" y="174" width="154" height="20" rx="5" fill="#F6DFD1"/>
+  <text x="518" y="187.5" class="mono gate-pill">clew approve | edit</text>
+
+  <!-- Arrow 3 -> 4 -->
+  <line x1="696" y1="145" x2="722" y2="145" stroke="#B85D3B" stroke-width="1.8" marker-end="url(#wf-arrow)"/>
+
+  <!-- Step 4: Local Git Commit -->
+  <rect x="726" y="88" width="198" height="114" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2"/>
+  <text x="740" y="109" class="sans step-num">STEP 04</text>
+  <text x="740" y="129" class="sans card-title">Local Git Commit</text>
+  <text x="740" y="148" class="sans card-sub">Committed in ~/.clew/profile</text>
+  <text x="740" y="164" class="sans card-sub">Full local revision history</text>
+  <rect x="740" y="174" width="144" height="20" rx="5" fill="#EAECEF"/>
+  <text x="748" y="187.5" class="mono pill-txt">~/.clew/profile (git)</text>
+
+  <!-- Distribution Bus: Step 4 -> Bottom 3 Cards -->
+  <line x1="825" y1="202" x2="825" y2="232" stroke="#8C6245" stroke-width="1.6"/>
+  <line x1="174" y1="232" x2="825" y2="232" stroke="#8C6245" stroke-width="1.6"/>
+  <line x1="174" y1="232" x2="174" y2="258" stroke="#8C6245" stroke-width="1.6" marker-end="url(#wf-arrow-down)"/>
+  <line x1="480" y1="232" x2="480" y2="258" stroke="#8C6245" stroke-width="1.6" marker-end="url(#wf-arrow-down)"/>
+  <line x1="786" y1="232" x2="786" y2="258" stroke="#8C6245" stroke-width="1.6" marker-end="url(#wf-arrow-down)"/>
+
+  <!-- Bottom Card 1: Non-invasive Sync -->
+  <rect x="36" y="262" width="276" height="90" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2"/>
+  <text x="52" y="285" class="sans card-title">Non-Invasive Sync</text>
+  <text x="52" y="304" class="sans card-sub">Updates BEGIN/END CLEW block only</text>
+  <text x="52" y="320" class="sans card-sub">Across Claude, Codex &amp; Antigravity</text>
+  <rect x="52" y="328" width="90" height="18" rx="5" fill="#EAECEF"/>
+  <text x="60" y="340.5" class="mono pill-txt">clew sync</text>
+
+  <!-- Bottom Card 2: Instant Rollback -->
+  <rect x="342" y="262" width="276" height="90" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2"/>
+  <text x="358" y="285" class="sans card-title">Instant Rollback</text>
+  <text x="358" y="304" class="sans card-sub">Reverts latest approved git commit</text>
+  <text x="358" y="320" class="sans card-sub">Requires human confirmation</text>
+  <rect x="358" y="328" width="116" height="18" rx="5" fill="#EAECEF"/>
+  <text x="366" y="340.5" class="mono pill-txt">clew rollback</text>
+
+  <!-- Bottom Card 3: Cost & Token Gate -->
+  <rect x="648" y="262" width="276" height="90" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2"/>
+  <text x="664" y="285" class="sans card-title">Cost &amp; Token Gate</text>
+  <text x="664" y="304" class="sans card-sub">Tracks per-turn prompt &amp; skill bytes</text>
+  <text x="664" y="320" class="sans card-sub">Optional token-gate blocks sleep loops</text>
+  <rect x="664" y="328" width="144" height="18" rx="5" fill="#EAECEF"/>
+  <text x="672" y="340.5" class="mono pill-txt">clew cost --detail</text>
+
+  <!-- Feedback Loop Dashed Line (Sync -> Step 1) -->
+  <path d="M 36,307 L 18,307 L 18,145 L 33,145" fill="none" stroke="#8C6245" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#wf-arrow)"/>
+  <text x="480" y="374" text-anchor="middle" class="sans hint">Continuous loop: synced agents run with updated rules and emit optional local signals for the next /evolve cycle.</text>
+</svg>
