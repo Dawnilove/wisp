@@ -1,4 +1,4 @@
-"""`clew mcp print|apply <카탈로그>`: MCP 설정 조각 출력 및 공식 CLI 위임 적용."""
+"""`clew mcp print|apply|remove <카탈로그>`: MCP 설정 조각 출력 및 공식 CLI 위임 적용 · 제거."""
 
 import argparse
 import sys
@@ -18,7 +18,18 @@ def _apply_catalog(args: argparse.Namespace) -> int:
     servers = mcp.load_catalog(Path(args.catalog))
     warnings: list[str] = []
     commands = mcp.build_apply_commands(servers, agent=args.agent, warnings=warnings)
+    return _run_official(args, commands, warnings, "clew MCP 공식 CLI 적용")
 
+
+def _remove_catalog(args: argparse.Namespace) -> int:
+    servers = mcp.load_catalog(Path(args.catalog), check_secrets=False)
+    warnings: list[str] = []
+    commands = mcp.build_remove_commands(servers, agent=args.agent, warnings=warnings)
+    return _run_official(args, commands, warnings, "clew MCP 공식 CLI 제거")
+
+
+def _run_official(args: argparse.Namespace, commands: list[list[str]], warnings: list[str], title: str) -> int:
+    """명령을 미리 보이고, `--dry-run`이 아니면 사람 승인 뒤 실행한다."""
     print("실행할 공식 CLI 명령:")
     for argv in commands:
         print(f"  - {mcp.format_command(argv)}")
@@ -39,7 +50,7 @@ def _apply_catalog(args: argparse.Namespace) -> int:
         body_lines.extend(f"경고: {w}" for w in warnings)
     body = "\n".join(body_lines)
 
-    if not confirm_human("clew MCP 공식 CLI 적용", body):
+    if not confirm_human(title, body):
         print("취소했다. 실행한 명령이 없다.")
         return 1
 
@@ -90,6 +101,24 @@ def run(argv: list[str]) -> int:
         help="실행할 공식 CLI 명령만 출력하고 실행하지 않는다",
     )
     cmd_apply.set_defaults(handler=_apply_catalog)
+
+    cmd_remove = actions.add_parser(
+        "remove",
+        help="카탈로그의 서버 이름을 공식 CLI(claude/codex)로 제거한다 (apply의 원복, 사람 승인 필요)",
+    )
+    cmd_remove.add_argument("catalog", help="apply에 쓴 .mcp.json 카탈로그 파일 경로")
+    cmd_remove.add_argument(
+        "--agent",
+        choices=mcp.APPLY_AGENTS,
+        default=None,
+        help="특정 에이전트에서만 제거 (미지정 시 claude, codex 모두)",
+    )
+    cmd_remove.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="실행할 공식 CLI 명령만 출력하고 실행하지 않는다",
+    )
+    cmd_remove.set_defaults(handler=_remove_catalog)
 
     args = parser.parse_args(argv)
     try:

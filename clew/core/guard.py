@@ -23,6 +23,7 @@ _SAFE_LOCAL = {"git", "noreply", "no-reply"}  # SSH 주소 · 발신 전용 주�
 _TOKEN = re.compile(
     r"(?<![A-Za-z0-9])(?:"
     r"sk-(?=[A-Za-z_-]{0,200}\d)[A-Za-z0-9_-]{20,}"  # 숫자 없는 CSS 이름(.sk-loading-…) 제외
+    r"|sk-ant-[A-Za-z0-9_-]{20,}"  # Anthropic 키는 숫자가 없어도 접두사로 안다
     r"|glpat-[A-Za-z0-9_-]{20,}"
     r"|sk_(?:live|test)_[A-Za-z0-9]{16,}"
     r"|npm_[A-Za-z0-9]{30,}"
@@ -40,15 +41,23 @@ _TOKEN = re.compile(
     r")"
 )
 _PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
-# 따옴표 없는 값은 `.` `(` 가 이어지면 코드 식으로 본다.
+# 따옴표 없는 값은 `.` `(` 가 이어지면 코드 식으로 본다. 배포 접미사(`_PROD` · `_LIVE` 등)만 허용한다.
 _ASSIGN = re.compile(
-    r"(api[_-]?key|secret|token|passw(?:or)?d|access[_-]?key|private[_-]?key)"
-    r"(?:[_-]?(?:key|id|value))?[\"']?\s*[:=]\s*"
+    r"(?<![A-Za-z0-9])"
+    r"(api[_-]?key|secret|token|passw(?:or)?d|access[_-]?key|private[_-]?key|credential)"
+    r"(?:[_-]?(?:key|id|value)|[_-](?:prod|production|live|test|dev|staging|stage|local|v?\d+))?"
+    r"(?![A-Za-z0-9_-])[\"']?\s*[:=]\s*"
     r"(?:[\"']([A-Za-z0-9_+/=.!@#$%^&*-]{8,})[\"']"
     r"|([A-Za-z0-9_+/=!@#$%^&*-]{8,})(?![\w.(\[+/=!@#$%^&*-]))",
     re.IGNORECASE,
 )
+_FILE_EXT = re.compile(
+    r"\.(?:json|ya?ml|toml|txt|md|pem|crt|key|pub|env|cfg|conf|ini|xml|py|js|ts|sh|ps1)$",
+    re.IGNORECASE,
+)
 _BEARER = re.compile(r"\bBearer\s+([A-Za-z0-9._~+/=-]{16,})", re.IGNORECASE)
+# `user:pass`의 base64는 숫자가 없을 수 있어 헤더 이름과 함께 볼 때만 잡는다.
+_BASIC = re.compile(r"\bAuthorization[\"']?\s*[:=]\s*[\"']?Basic\s+[A-Za-z0-9+/]{8,}", re.IGNORECASE)
 _URL_PASSWORD = re.compile(r"://[^:/@\s\"'`<>\[\](){}\\]*:([^/@\s\"'`<>]+)@")
 _PLACEHOLDER_PASSWORDS = {"pass", "password", "passwd", "pw", "pwd", "secret", "token", "xxx"}
 _HOME_PATH = re.compile(
@@ -106,7 +115,11 @@ def _is_mixed(value: str) -> bool:
 
 
 def _is_secret_value(key: str, value: str) -> bool:
-    if value.startswith(("$", "%")) or not _is_mixed(value):  # $VAR · %VAR%는 참조다.
+    if value.startswith(("$", "%")):  # $VAR · %VAR%는 참조다.
+        return False
+    if "/" in value and _FILE_EXT.search(value):  # 파일 경로는 비밀값이 아니다.
+        return False
+    if not _is_mixed(value):
         return False
     # 비밀번호는 짧아도 기호가 섞이면 실제 값으로 본다.
     return len(value) >= 16 or (key.lower().startswith("pass") and bool(re.search(r"[!@#$%^&*]", value)))
@@ -148,6 +161,7 @@ def scan(text: str, users: Iterable[str] = ()) -> list[Finding]:
         ("이메일", _is_email),
         ("토큰", _TOKEN.search),
         ("토큰", _is_bearer),
+        ("토큰", _BASIC.search),
         ("개인키", _PRIVATE_KEY.search),
         ("비밀 대입", _is_secret_assignment),
         ("비밀 대입", _is_url_password),

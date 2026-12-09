@@ -1,4 +1,4 @@
-"""MCP 카탈로그(`.mcp.json`) 검사, 에이전트별 출력 생성 및 공식 CLI 위임 적용."""
+"""MCP 카탈로그(`.mcp.json`) 검사, 에이전트별 출력 생성 및 공식 CLI 위임 적용 · 제거."""
 
 from dataclasses import dataclass
 import json
@@ -20,6 +20,13 @@ SECRET_KINDS = frozenset({"토큰", "개인키", "비밀 대입"})
 
 _BARE_TOML_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
 _ENV_REF = re.compile(r"\$\{[^}]+\}")
+# 이름(플래그 · env 키 · 헤더)이 비밀을 가리키면 값이 짧거나 영문만이어도 평문 비밀로 본다.
+_SECRET_NAME = re.compile(
+    r"(?:^|[_-])(?:api[_-]?key|key|secret|token|passw(?:or)?d|pwd|credentials?|authorization|cookie)(?:[_-]|$)",
+    re.IGNORECASE,
+)
+_NOT_SECRET_NAME = re.compile(r"[_-](?:file|path|dir|url|uri|env|var|name|id|type|mode)$", re.IGNORECASE)
+_FLAG = re.compile(r"--?([A-Za-z0-9_-]+)(?:=(.*))?", re.DOTALL)
 
 
 class McpError(ValueError):
@@ -38,12 +45,59 @@ class McpSecretError(McpError):
         )
 
 
+def _names_secret(name: str) -> bool:
+    return bool(_SECRET_NAME.search(name)) and not _NOT_SECRET_NAME.search(name)
+
+
+def _is_literal(value: str) -> bool:
+    """환경변수 참조(`${VAR}` · `$VAR` · `%VAR%`)나 다음 플래그가 아닌 8자 이상 값."""
+    return len(value) >= 8 and not value.startswith(("$", "%", "-")) and not _ENV_REF.search(value)
+
+
+def _plain_secret_values(spec: Any) -> list[str]:
+    """서버 1개의 `args` 플래그 쌍 · `env` · `headers`에서 이름이 비밀을 가리키는 평문 값."""
+    if not isinstance(spec, dict):
+        return []
+    found: list[str] = []
+    args = spec.get("args") if isinstance(spec.get("args"), list) else []
+    for index, arg in enumerate(args):
+        flag = _FLAG.fullmatch(arg) if isinstance(arg, str) else None
+        if flag is None or not _names_secret(flag.group(1)):
+            continue
+        value = flag.group(2)
+        if value is None:  # `--api-key <값>`처럼 다음 칸에 값이 온다.
+            value = args[index + 1] if index + 1 < len(args) and isinstance(args[index + 1], str) else ""
+        if _is_literal(value):
+            found.append(value)
+    for field in ("env", "headers"):
+        mapping = spec.get(field)
+        if isinstance(mapping, dict):
+            found += [value for key, value in mapping.items()
+                      if isinstance(key, str) and isinstance(value, str)
+                      and _names_secret(key) and _is_literal(value)]
+    return found
+
+
+def _line_of(text: str, value: str) -> int:
+    for needle in (json.dumps(value, ensure_ascii=False)[1:-1], json.dumps(value)[1:-1]):
+        index = text.find(needle)
+        if index >= 0:
+            return text.count("\n", 0, index) + 1
+    return 1  # 유니코드 이스케이프를 섞어 쓴 값은 원문 위치를 찾지 못한다.
+
+
 def find_secrets(text: str, data: Any = None) -> list[guard.Finding]:
-    """카탈로그 원문과(있으면) 파싱 뒤 정규화 JSON에서 비밀 3종(`토큰` · `개인키` · `비밀 대입`)만 찾는다."""
+    """카탈로그 원문과(있으면) 파싱 뒤 정규화 JSON에서 비밀 3종(`토큰` · `개인키` · `비밀 대입`)을 찾는다.
+
+    `data`가 있으면 서버별 `args` 플래그 쌍 · `env` · `headers`의 평문 비밀값도 찾는다."""
     findings = [f for f in guard.scan(text) if f.kind in SECRET_KINDS]
     if data is not None:
         normalized = json.dumps(data, ensure_ascii=False, indent=2)
         findings.extend(f for f in guard.scan(normalized) if f.kind in SECRET_KINDS)
+        if isinstance(data, dict):
+            for spec in _unwrap_servers(data).values():
+                findings.extend(guard.Finding(_line_of(text, value), "비밀 대입")
+                                for value in _plain_secret_values(spec))
     return list(dict.fromkeys(findings))
 
 
@@ -93,8 +147,10 @@ def _validate_server(name: Any, spec: Any) -> dict[str, Any]:
     return spec
 
 
-def load_catalog(path: Path) -> dict[str, dict[str, Any]]:
-    """`.mcp.json` 카탈로그를 읽고 스키마와 비밀값 3종을 검사해 `mcpServers`를 돌려준다."""
+def load_catalog(path: Path, *, check_secrets: bool = True) -> dict[str, dict[str, Any]]:
+    """`.mcp.json` 카탈로그를 읽고 스키마와 비밀값 3종을 검사해 `mcpServers`를 돌려준다.
+
+    `check_secrets=False`는 `remove`만 쓴다. 이름만 넘기므로 옛 규칙으로 적용한 카탈로그도 지울 수 있어야 한다."""
     if not path.is_file():
         raise McpError(f"카탈로그 파일이 없다: {path}")
 
@@ -121,7 +177,7 @@ def load_catalog(path: Path) -> dict[str, dict[str, Any]]:
     for name, spec in servers.items():
         validated[name] = _validate_server(name, spec)
 
-    findings = find_secrets(raw, data)
+    findings = find_secrets(raw, data) if check_secrets else []
     if findings:
         raise McpSecretError(findings)
 
@@ -264,6 +320,43 @@ def _unwrap_servers(catalog: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return catalog
 
 
+def _target_agents(agent: str | None, warn: list[str]) -> list[str]:
+    if agent is None:
+        return list(APPLY_AGENTS)
+    if agent in APPLY_AGENTS:
+        return [agent]
+    warn.append(f"에이전트 '{agent}'는 공식 CLI 적용을 지원하지 않아 건너뛴다 (지원: {', '.join(APPLY_AGENTS)}).")
+    return []
+
+
+def _check_cli_name(name: Any) -> None:
+    if not isinstance(name, str) or not _BARE_TOML_KEY.match(name) or name.startswith("-"):
+        raise McpError(
+            f"서버 이름 '{name}'은 공식 CLI 적용에 허용되지 않는다 "
+            "(영문자 · 숫자 · 밑줄 · 하이픈만 허용하며 '-'로 시작할 수 없다)."
+        )
+
+
+def build_remove_commands(
+    catalog: dict[str, Any],
+    agent: str | None = None,
+    *,
+    warnings: list[str] | None = None,
+) -> list[list[str]]:
+    """`apply`가 추가한 서버를 공식 CLI(`claude mcp remove`, `codex mcp remove`)로 지울 argv 목록을 만든다."""
+    warn = warnings if warnings is not None else []
+    servers = _unwrap_servers(catalog)
+    commands: list[list[str]] = []
+    for target in _target_agents(agent, warn):
+        for name in servers:
+            _check_cli_name(name)
+            if target == "claude":
+                commands.append(["claude", "mcp", "remove", "--scope", "user", name])
+            else:
+                commands.append(["codex", "mcp", "remove", name])
+    return commands
+
+
 def build_apply_commands(
     catalog: dict[str, Any],
     agent: str | None = None,
@@ -277,24 +370,10 @@ def build_apply_commands(
     warn = warnings if warnings is not None else []
     servers = _unwrap_servers(catalog)
 
-    if agent is None:
-        target_agents = list(APPLY_AGENTS)
-    elif agent in APPLY_AGENTS:
-        target_agents = [agent]
-    else:
-        warn.append(
-            f"에이전트 '{agent}'는 공식 CLI 적용을 지원하지 않아 건너뛴다 (지원: {', '.join(APPLY_AGENTS)})."
-        )
-        return []
-
     commands: list[list[str]] = []
-    for target in target_agents:
+    for target in _target_agents(agent, warn):
         for name, spec in servers.items():
-            if not isinstance(name, str) or not _BARE_TOML_KEY.match(name) or name.startswith("-"):
-                raise McpError(
-                    f"서버 이름 '{name}'은 공식 CLI 적용에 허용되지 않는다 "
-                    "(영문자 · 숫자 · 밑줄 · 하이픈만 허용하며 '-'로 시작할 수 없다)."
-                )
+            _check_cli_name(name)
             if not isinstance(spec, dict):
                 warn.append(f"서버 '{name}'({target})의 정의가 객체가 아니어서 건너뛴다.")
                 continue
@@ -355,8 +434,8 @@ apply_commands = build_apply_commands
 
 
 def format_command(argv: list[str]) -> str:
-    """미리보기 출력용 명령 문자열을 만든다."""
-    return shlex.join(argv)
+    """미리보기 · 수동 실행 안내용 명령 문자열. Windows는 cmd.exe가 작은따옴표를 인용으로 보지 않는다."""
+    return subprocess.list2cmdline(argv) if os.name == "nt" else shlex.join(argv)
 
 
 def apply_catalog(

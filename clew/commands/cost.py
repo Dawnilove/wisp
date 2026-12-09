@@ -3,6 +3,7 @@
 import argparse
 import re
 import sys
+from pathlib import Path
 
 from clew.core import cost
 from clew.core.i18n import is_en, t
@@ -125,10 +126,26 @@ def run(argv: list[str]) -> int:
                 f" · 파일 전체 {item['file_bytes']}바이트 ≈ {item['file_tokens']}토큰{mark}"
             )
     total = sum(item["region_tokens"] for item in costs)
+    # KS-U2: cl100k 실측 대비 한국어 본문은 약 -22% 과소추정이었다.
     if en:
-        print(f"Total (managed block): ~{total} tokens/turn (approx: 4 ASCII chars = 1 token, other 1 char = 1 token)")
+        print(
+            f"Total (managed block): ~{total} tokens/turn (approx: 4 ASCII chars = 1 token, other 1 char = 1 token;"
+            " Korean text may read ~20% lower than a real BPE tokenizer; measured against tiktoken cl100k_base)"
+        )
     else:
-        print(f"합계 (관리 구간): 약 {total}토큰/턴 (근사: ASCII 4자 = 1토큰, 그 밖 1자 = 1토큰)")
+        print(
+            f"합계 (관리 구간): 약 {total}토큰/턴 (근사: ASCII 4자 = 1토큰, 그 밖 1자 = 1토큰."
+            " 한국어는 실제 BPE 토크나이저보다 약 20% 낮게 나올 수 있다 · tiktoken cl100k_base 기준)"
+        )
+    rules_cost = cost.project_rules_cost(Path.cwd())
+    if rules_cost["count"]:
+        print(
+            f"Project rules (current folder, SessionStart): {rules_cost['count']} rules"
+            f" · {rules_cost['bytes']} bytes ≈ {rules_cost['tokens']} tokens"
+            if en else
+            f"프로젝트 규칙 (현재 폴더, SessionStart): {rules_cost['count']}개"
+            f" · {rules_cost['bytes']}바이트 ≈ {rules_cost['tokens']}토큰"
+        )
     desc_costs = [cost.skill_description_cost(item["agent"]) for item in costs]
     _print_description_costs(desc_costs, detail=args.detail, en=en)
     for line in cost.size_warnings(costs):

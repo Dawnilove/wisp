@@ -112,6 +112,52 @@ class NewPatternTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(kinds(text), set())
 
+    def test_blocks_cross_validation_bypasses(self):
+        # P3-A: 교차검증에서 우회했던 형태. 값은 조각으로 이어 이 파일이 가드에 걸리지 않게 한다.
+        # 15자 짧은 키와 영문 전용 값은 공용 가드 대신 구조적 검사(`tests/test_mcp.py`)가 담당한다.
+        mixed = "a1b2c3d4" + "e5f6g7h8i9"
+        samples = {
+            "GITHUB_TOKEN_PROD": ("GITHUB_TOKEN_PROD" + "=" + mixed, "비밀 대입"),
+            "API_KEY_LIVE": ("API_KEY_LIVE" + "=" + mixed, "비밀 대입"),
+            "Basic 헤더": ('"Authorization"' + ': "Basic ' + "dXNlcjpw" + 'YXNz"', "토큰"),
+            "MY_CREDENTIAL": ("MY_CREDENTIAL" + "=" + mixed, "비밀 대입"),
+            "숫자 없는 sk-ant": ("sk-" + "ant-api-" + "abcdefghijklmnopqrstuvwxyz", "토큰"),
+        }
+        for label, (text, kind) in samples.items():
+            with self.subTest(label=label):
+                self.assertIn(kind, kinds(text))
+
+    def test_env_refs_and_identifiers_still_pass(self):
+        for text in [
+            '"GITHUB_TOKEN_PROD": "${GITHUB_TOKEN_PROD}"', "API_KEY_LIVE=$API_KEY_LIVE",
+            "MY_CREDENTIAL=%MY_CREDENTIAL%", "Authorization: Basic ${BASIC_AUTH}",
+            '"Authorization": "Bearer ${TOKEN}"', "token = getAccessTokenFromEnvironment",
+            "max_tokens_limit = 4096", "Basic authentication is disabled",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(kinds(text), set())
+
+    def test_passes_normal_config_statements(self):
+        # 정상 설정 문장 음성 회귀 시험(오탐 0건).
+        for text in [
+            'token_budget = "v1-beta-2026"',
+            'token_model = "gpt-4o-mini-2026"',
+            'tokenizer = "cl100k_base_v2"',
+            'credentials_path = "/etc/ssl/creds_2026.json"',
+            'password_policy = "min12_upper1_digit1"',
+            'secret_name = "app-secret-v2-2026"',
+            'API_KEY_PATH = "/etc/ssl/key_2026.pem"',
+            'TOKEN_FILE = "/var/run/token_2026.txt"',
+            'GOOGLE_APPLICATION_CREDENTIALS = "/opt/gcp/sa_2026.json"',
+            'secret_manager = "aws-sm-v2-prod"',
+            'token_expiry = "2026-12-09T00:00:00Z"',
+            'api_key = "/etc/certs/client_2026.pem"',
+            'secret = "ThisIsMyVeryLongIdentifierNameForVault"',
+            'API_KEY = "short1234567890"',
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(kinds(text), set())
+
     def test_long_lines_are_fast(self):
         size = 500_000
         for unit in ["a", "a.", "A+/9", "://", "sk-", f"a{AT}"]:

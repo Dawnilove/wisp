@@ -1,4 +1,4 @@
-"""`clew vault search <질의> [--limit N]` · `clew vault reindex`: 볼트 읽기 전용 검색."""
+"""`clew vault search <질의> [--limit N] [--no-sync]` · `clew vault reindex`: 볼트 읽기 전용 검색."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def _search(args: argparse.Namespace) -> int:
     if not query:
         print("검색 질의가 비어 있다.", file=sys.stderr)
         return 1
-    hits = vault_search.search(query, limit=args.limit)
+    hits = vault_search.search(query, limit=args.limit, sync=not args.no_sync)
     if not hits:
         print(f"검색 결과 없음: {query}")
         return 0
@@ -52,6 +52,11 @@ def run(argv: list[str]) -> int:
         type=_positive_int,
         default=10,
         help="최대 출력 결과 수 (기본 10)",
+    )
+    cmd_search.add_argument(
+        "--no-sync",
+        action="store_true",
+        help="볼트 스캔 없이 기존 인덱스만 검색한다 (인덱스가 없으면 처음 1번은 만든다)",
     )
     cmd_search.set_defaults(handler=_search)
 

@@ -11,6 +11,7 @@ import os
 import re
 import sqlite3
 import stat
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +26,8 @@ _SCHEMA_VERSION = "1"
 _WHITESPACE_RE = re.compile(r"\s+")
 _ANSI_ESC_RE = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+_SHORT_ASCII_RE = re.compile(r"[A-Za-z0-9]{1,2}")
+DEFAULT_SYNC_TTL_S = 30.0
 
 
 @dataclass(frozen=True)
@@ -168,6 +171,10 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     )
 
 
+def _norm_vault(vault: Path) -> str:
+    return os.path.normcase(str(vault.resolve()))
+
+
 def _reset_tables(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM docs_fts")
     conn.execute("DELETE FROM docs")
@@ -181,7 +188,7 @@ def _sync_into_db(vault: Path, db_path: Path, *, rebuild: bool) -> SyncStats:
         db_path.unlink()
 
     found, skipped = _scan_vault(vault)
-    norm_vault = os.path.normcase(str(vault.resolve()))
+    norm_vault = _norm_vault(vault)
 
     with contextlib.closing(sqlite3.connect(db_path)) as conn:
         _ensure_schema(conn)
@@ -256,6 +263,10 @@ def _sync_into_db(vault: Path, db_path: Path, *, rebuild: bool) -> SyncStats:
                 added += 1
             indexed_total += 1
 
+        conn.execute(
+            "INSERT OR REPLACE INTO index_meta(key, value) VALUES ('last_sync_ns', ?)",
+            (str(time.time_ns()),),
+        )
         conn.commit()
     return SyncStats(
         total=indexed_total,
@@ -277,6 +288,35 @@ def sync_index(vault: Path, db_path: Path | None = None, *, rebuild: bool = Fals
             raise
         target_db.unlink(missing_ok=True)
         return _sync_into_db(vault, target_db, rebuild=True)
+
+
+def _db_matches_vault(vault: Path, db_path: Path) -> dict[str, str] | None:
+    """`db_path`가 현재 `vault`와 같은 스키마의 유효한 인덱스면 `index_meta`를 돌려준다."""
+    if is_link(db_path) or not db_path.is_file():
+        return None
+    try:
+        with contextlib.closing(sqlite3.connect(db_path)) as conn:
+            meta = dict(conn.execute("SELECT key, value FROM index_meta").fetchall())
+    except sqlite3.Error:
+        return None
+    if meta.get("vault_root") != _norm_vault(vault) or meta.get("schema_version") != _SCHEMA_VERSION:
+        return None
+    return meta
+
+
+def _sync_is_fresh(vault: Path, db_path: Path, ttl_s: float) -> bool:
+    """같은 볼트를 `ttl_s`초 안에 동기화한 인덱스면 True. 판단할 수 없으면 False(= 동기화한다)."""
+    if ttl_s <= 0:
+        return False
+    meta = _db_matches_vault(vault, db_path)
+    if meta is None:
+        return False
+    try:
+        last_ns = int(meta.get("last_sync_ns", ""))
+    except ValueError:
+        return False
+    age_ns = time.time_ns() - last_ns
+    return 0 <= age_ns < ttl_s * 1_000_000_000
 
 
 def reindex(vault: Path | None = None, db_path: Path | None = None) -> SyncStats:
@@ -302,18 +342,25 @@ def _clean_snippet(text: str) -> str:
     return _WHITESPACE_RE.sub(" ", cleaned).strip()
 
 
-def _make_like_snippet(title: str, body: str, terms: list[str], radius: int = 40) -> str:
+def _term_pattern(term: str) -> re.Pattern[str]:
+    escaped = re.escape(term)
+    if _SHORT_ASCII_RE.fullmatch(term):
+        # SQLite LIKE는 "fail" 속 "ai" 같은 부분 일치도 돌려주므로, 짧은 영문 · 숫자는 단어 경계로 거른다.
+        escaped = rf"(?<![A-Za-z0-9_]){escaped}(?![A-Za-z0-9_])"
+    return re.compile(escaped, re.IGNORECASE)
+
+
+def _make_like_snippet(title: str, body: str, patterns: list[re.Pattern[str]], radius: int = 40) -> str:
     haystack = _clean_snippet(body) or _clean_snippet(title)
     if not haystack:
         return ""
-    lower = haystack.lower()
     best_pos = -1
     best_len = 0
-    for term in terms:
-        pos = lower.find(term.lower())
-        if pos != -1 and (best_pos == -1 or pos < best_pos):
-            best_pos = pos
-            best_len = len(term)
+    for pattern in patterns:
+        match = pattern.search(haystack)
+        if match and (best_pos == -1 or match.start() < best_pos):
+            best_pos = match.start()
+            best_len = match.end() - match.start()
     if best_pos == -1:
         return haystack[: radius * 2] + ("..." if len(haystack) > radius * 2 else "")
     start = max(0, best_pos - radius)
@@ -358,7 +405,10 @@ def _search_like(
 
     first_pat = f"%{_like_escape(terms[0])}%"
     where = " AND ".join(clauses)
-    fetch_limit = limit + (len(exclude) if exclude else 0)
+    patterns = [_term_pattern(term) for term in terms]
+    needs_boundary = any(_SHORT_ASCII_RE.fullmatch(term) for term in terms)
+    # 단어 경계 후처리로 몇 행이 빠질지 모르므로 그때는 SQL LIMIT을 풀고(-1) 커서를 필요한 만큼만 읽는다.
+    fetch_limit = -1 if needs_boundary else limit + (len(exclude) if exclude else 0)
     sql = (
         "SELECT rel_path, title, body FROM docs_fts "
         f"WHERE {where} "
@@ -368,17 +418,22 @@ def _search_like(
         "ELSE 2 END, rel_path "
         "LIMIT ?"
     )
-    rows = conn.execute(sql, (*params, first_pat, first_pat, fetch_limit)).fetchall()
+    rows = conn.execute(sql, (*params, first_pat, first_pat, fetch_limit))
     hits: list[SearchHit] = []
     skip = exclude or set()
     for rel_path, title, body in rows:
         if rel_path in skip:
             continue
+        if needs_boundary and not all(
+            pattern.search(title) or pattern.search(body) or pattern.search(rel_path)
+            for pattern in patterns
+        ):
+            continue
         hits.append(
             SearchHit(
                 rel_path=rel_path,
                 title=title,
-                snippet=_make_like_snippet(title, body, terms),
+                snippet=_make_like_snippet(title, body, patterns),
             )
         )
         if len(hits) >= limit:
@@ -386,26 +441,8 @@ def _search_like(
     return hits
 
 
-def search(
-    query: str,
-    limit: int = 10,
-    *,
-    vault: Path | None = None,
-    db_path: Path | None = None,
-) -> list[SearchHit]:
-    """증분 인덱싱 후 볼트 문서를 검색한다. 3글자 이상은 FTS5 trigram, 1~2글자는 LIKE 폴백."""
-    if limit < 1:
-        raise ValueError("limit은 1 이상이어야 한다.")
-    cleaned = query.replace("\x00", "").strip()
-    if not cleaned:
-        return []
-
-    target_vault = vault if vault is not None else resolve_vault()
-    target_db = db_path if db_path is not None else index_db_path()
-    sync_index(target_vault, target_db)
-
-    tokens = cleaned.split()
-    with contextlib.closing(sqlite3.connect(target_db)) as conn:
+def _run_query(db_path: Path, cleaned: str, tokens: list[str], limit: int) -> list[SearchHit]:
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
         if len(cleaned) < 3:
             return _search_like(conn, tokens, limit)
 
@@ -425,3 +462,40 @@ def search(
             )
             hits.extend(extra)
         return hits
+
+
+def search(
+    query: str,
+    limit: int = 10,
+    *,
+    vault: Path | None = None,
+    db_path: Path | None = None,
+    sync_ttl_s: float = DEFAULT_SYNC_TTL_S,
+    sync: bool = True,
+) -> list[SearchHit]:
+    """증분 인덱싱 후 볼트 문서를 검색한다. 3글자 이상은 FTS5 trigram, 1~2글자는 LIKE 폴백.
+
+    마지막 동기화가 `sync_ttl_s`초 안이면 볼트 스캔을 건너뛰되, 결과가 0건이면 1회 재동기화한다 (`0`이면 항상 동기화).
+    `sync=False`는 현재 볼트와 일치하는 인덱스 DB가 있으면 스캔하지 않는다. DB가 없거나 다른 볼트면 1회 동기화한다.
+    """
+    if limit < 1:
+        raise ValueError("limit은 1 이상이어야 한다.")
+    cleaned = query.replace("\x00", "").strip()
+    if not cleaned:
+        return []
+
+    target_vault = vault if vault is not None else resolve_vault()
+    target_db = db_path if db_path is not None else index_db_path()
+    if sync:
+        skip_sync = _sync_is_fresh(target_vault, target_db, sync_ttl_s)
+    else:
+        skip_sync = _db_matches_vault(target_vault, target_db) is not None
+    if not skip_sync:
+        sync_index(target_vault, target_db)
+
+    tokens = cleaned.split()
+    hits = _run_query(target_db, cleaned, tokens, limit)
+    if not hits and skip_sync and sync:
+        sync_index(target_vault, target_db)
+        hits = _run_query(target_db, cleaned, tokens, limit)
+    return hits

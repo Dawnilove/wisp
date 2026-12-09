@@ -6,7 +6,7 @@ import tomllib
 from math import ceil
 from pathlib import Path
 
-from clew.core import adapters, agent_defs
+from clew.core import adapters, agent_defs, project_rules
 from clew.core.atomic import is_link
 from clew.core.paths import agent_global_file
 from clew.core.profile_repo import read_profile
@@ -53,6 +53,20 @@ def turn_costs() -> list[dict]:
             "synced": synced,
         })
     return costs
+
+
+def project_rules_cost(cwd: Path | None = None) -> dict:
+    """`cwd` 프로젝트에서 SessionStart 훅이 실제로 주입할 승인 규칙의 개수 · 바이트 · 토큰."""
+    try:
+        rules = project_rules.approved_rules(cwd)
+    except (OSError, ValueError):
+        rules = []  # 훅도 오류면 아무것도 주입하지 않는다(fail-closed).
+    texts = [text for _, text in rules]
+    return {
+        "count": len(rules),
+        "bytes": sum(len(text.encode("utf-8")) for text in texts),
+        "tokens": sum(estimate_tokens(text) for text in texts),
+    }
 
 
 def size_warnings(costs: list[dict]) -> list[str]:

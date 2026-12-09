@@ -113,6 +113,7 @@ class EnglishCommandsTest(TempHome):
             self.assertEqual((code, err), (0, ""))
             self.assertIn("managed block", out)
             self.assertIn("Total (managed block): ~", out)
+            self.assertIn("tiktoken cl100k_base", out)
             self.assertIn("tokens/turn", out)
             self.assertIn("Skill/agent descriptions:", out)
             self.assertNotIn("바이트", out)
@@ -146,6 +147,15 @@ class EnglishCommandsTest(TempHome):
             self.assertEqual(code, 0, out)
             self.assertIn("Warning: collection is paused", out)
             self.assertIn("Fix: clew privacy resume", out)
+
+            # 미승인 프로젝트 규칙 경고 영문 번역 확인
+            rules_dir = self.tmp / "local/clew/projects/abcdef012345/rules"
+            rules_dir.mkdir(parents=True)
+            (rules_dir / "legacy.md").write_text("unapproved rule\n", encoding="utf-8")
+            code, out, _ = _run_cmd(doctor_command)
+            self.assertEqual(code, 0, out)
+            self.assertIn("Warning: 1 unapproved project rule is not injected", out)
+            self.assertIn("Fix: check with `clew project list` and re-approve with `clew project add`", out)
 
     def test_pending_en(self):
         now = datetime.now(timezone.utc)

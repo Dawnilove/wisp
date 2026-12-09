@@ -7,7 +7,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from clew.core import cost, guard, legacy, lifecycle, notice, rules, signal_store, state
+from clew.core import cost, guard, legacy, lifecycle, notice, project_rules, rules, signal_store, state
 from clew.core.adapters import EXTRA_HOOKS, FILE_EXTRAS, HOOKS, PROBE, STATUS, UNVERIFIED_EXTRAS, repo_root, rules_status, rules_target, runs
 from clew.core.install import agent_def_conflicts, agent_def_missing, extra_skip_reason, profile_language, settings_file
 from clew.core.paths import (
@@ -381,6 +381,16 @@ def _cleanup() -> list[tuple[str, str]]:
     return [(line, "/evolve") for line in lines]
 
 
+def _unapproved_project_rules() -> list[tuple[str, str]]:
+    unapproved = project_rules.unapproved_rules_summary()
+    if not unapproved:
+        return []
+    return [(
+        f"미승인 프로젝트 규칙 {len(unapproved)}개가 주입되지 않는다",
+        "clew project list로 확인 후 clew project add로 다시 승인한다",
+    )]
+
+
 def _legacy() -> list[tuple[str, str]]:
     found = legacy.find_legacy()
     if not found:
@@ -409,6 +419,7 @@ _WARNING_CHECKS = (
     (_collection, "clew privacy consent"),
     (_size, "clew cost"),
     (_cleanup, "/evolve"),
+    (_unapproved_project_rules, "clew project list로 확인 후 clew project add로 다시 승인한다"),
 )
 
 

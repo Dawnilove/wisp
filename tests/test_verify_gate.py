@@ -101,13 +101,49 @@ class VerifyGateTest(unittest.TestCase):
 
         self.assertEqual(self._run_main({"cwd": str(repo)}), "")
 
-    def test_max_files_limit_is_respected(self) -> None:
+    def _run_main_with_err(self, repo: Path) -> tuple[str, str]:
+        out = io.StringIO()
+        err = io.StringIO()
+        verify_gate.main(json.dumps({"cwd": str(repo)}), out, err=err)
+        return out.getvalue(), err.getvalue()
+
+    def test_over_max_files_warns_via_system_message(self) -> None:
         repo = self._init_repo()
-        for idx in range(verify_gate.MAX_FILES + 5):
+        total = verify_gate.MAX_FILES + 1
+        for idx in range(total):
             (repo / f"f{idx:02d}.py").write_text(f"X = {idx}\n", encoding="utf-8")
 
-        found = verify_gate.find_changed_py_files(repo)
-        self.assertEqual(len(found), verify_gate.MAX_FILES)
+        self.assertEqual(len(verify_gate.find_changed_py_files(repo)), total)
+        out, err = self._run_main_with_err(repo)
+        self.assertEqual(err, "")
+        self.assertEqual(
+            json.loads(out),
+            {"systemMessage": f"clew verify-gate: 변경 .py 파일 {total}개 중 앞 {verify_gate.MAX_FILES}개만 구문 검사했다"},
+        )
+
+    def test_over_max_files_and_syntax_error_merge_system_message(self) -> None:
+        repo = self._init_repo()
+        total = verify_gate.MAX_FILES + 1
+        (repo / "f00.py").write_text("def oops(:\n    pass\n", encoding="utf-8")
+        for idx in range(1, total):
+            (repo / f"f{idx:02d}.py").write_text(f"X = {idx}\n", encoding="utf-8")
+
+        out, err = self._run_main_with_err(repo)
+        self.assertEqual(err, "")
+        parsed = json.loads(out)
+        self.assertEqual(parsed["decision"], "block")
+        self.assertIn("f00.py:1", parsed["reason"])
+        self.assertEqual(
+            parsed["systemMessage"],
+            f"clew verify-gate: 변경 .py 파일 {total}개 중 앞 {verify_gate.MAX_FILES}개만 구문 검사했다",
+        )
+
+    def test_at_max_files_has_no_warning(self) -> None:
+        repo = self._init_repo()
+        for idx in range(verify_gate.MAX_FILES):
+            (repo / f"f{idx:02d}.py").write_text(f"X = {idx}\n", encoding="utf-8")
+
+        self.assertEqual(self._run_main_with_err(repo), ("", ""))
 
 
 if __name__ == "__main__":

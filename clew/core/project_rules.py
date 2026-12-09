@@ -2,6 +2,10 @@
 
 Git 저장소 안에는 파일을 전혀 만들지 않고, 사용자 로컬 격리 폴더
 (`paths.local_dir() / "projects" / <proj-hash-12> / "rules"`)에 `<slug>.md`로 보관한다.
+
+로컬 승인 해시 무결성 점검: 사람 승인(`confirm_human`) 뒤의 `add_rule`만 `.approved.json`에 sha256을 남긴다.
+로드할 때 해시 · 크기 상한 · `guard.scan`을 다시 검사해 직접 편집 · 변조 실수, 크기 폭주, 민감정보 유입을 막는다(fail-closed).
+같은 사용자 권한의 공격자는 막지 못한다.
 """
 
 from __future__ import annotations
@@ -18,6 +22,10 @@ from clew.core.atomic import is_link, write_atomic
 
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _GIT_TIMEOUT_S = 3.0
+MAX_RULE_BYTES = 4096  # 파일 1개 상한
+MAX_TOTAL_BYTES = 16384  # 프로젝트 전체 주입 상한
+_MANIFEST = ".approved.json"
+_MAX_MANIFEST_BYTES = 65536
 
 
 def _git_toplevel(cwd: Path) -> Path | None:
@@ -76,7 +84,11 @@ def validate_body(body: str) -> str:
     if findings:
         kinds = ", ".join(dict.fromkeys(f.kind for f in findings))
         raise ValueError(f"규칙 본문에 허용되지 않는 민감 정보가 포함돼 있다 ({kinds}).")
-    return body.replace("\r\n", "\n").rstrip("\n") + "\n"
+    content = body.replace("\r\n", "\n").rstrip("\n") + "\n"
+    size = len(content.encode("utf-8"))
+    if size > MAX_RULE_BYTES:
+        raise ValueError(f"규칙 본문이 너무 크다 ({size}바이트 > {MAX_RULE_BYTES}바이트).")
+    return content
 
 
 def _check_dir_chain(cwd: Path | None = None) -> Path:
@@ -101,6 +113,36 @@ def _rule_path(name: str, cwd: Path | None = None) -> Path:
     return target
 
 
+def _read_manifest(rules_dir: Path) -> dict[str, str]:
+    """승인 해시 매니페스트를 읽는다. 없거나 링크 · 크기 초과 · 깨진 형식이면 빈 dict(승인 0건)."""
+    manifest = rules_dir / _MANIFEST
+    try:
+        if is_link(manifest) or not manifest.is_file():
+            return {}
+        with manifest.open("rb") as stream:
+            raw = stream.read(_MAX_MANIFEST_BYTES + 1)
+        if len(raw) > _MAX_MANIFEST_BYTES:
+            return {}
+        data = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError):  # UnicodeDecodeError · JSONDecodeError는 ValueError다.
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
+
+
+def _write_manifest(rules_dir: Path, manifest: dict[str, str]) -> None:
+    target = rules_dir / _MANIFEST
+    if is_link(target):
+        raise ValueError(f"심볼릭 링크 · 정션 파일은 허용하지 않는다: {target}")
+    text = json.dumps(dict(sorted(manifest.items())), ensure_ascii=True, indent=2) + "\n"
+    write_atomic(target, text.encode("utf-8"), backup=False)
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
 def list_rules(cwd: Path | None = None) -> list[str]:
     """현재 프로젝트의 모듈형 규칙 이름 목록을 정렬해 돌려준다."""
     rules_dir = _check_dir_chain(cwd)
@@ -123,11 +165,103 @@ def read_rule(name: str, cwd: Path | None = None) -> str:
     return target.read_text(encoding="utf-8")
 
 
+def approved_rules(cwd: Path | None = None) -> list[tuple[str, str]]:
+    """주입해도 되는 규칙만 `(이름, 본문)`으로 돌려준다.
+
+    승인 해시 일치 · 파일 상한 · 누적 상한 · `guard.scan` 통과를 모두 만족해야 한다.
+    """
+    rules_dir = _check_dir_chain(cwd)
+    manifest = _read_manifest(rules_dir)
+    approved: list[tuple[str, str]] = []
+    total = 0
+    for name in list_rules(cwd):
+        expected = manifest.get(name)
+        if expected is None:
+            continue
+        try:
+            with (rules_dir / f"{name}.md").open("rb") as stream:
+                data = stream.read(MAX_RULE_BYTES + 1)  # 거대 파일을 통째로 읽지 않는다.
+        except OSError:
+            continue
+        if len(data) > MAX_RULE_BYTES or total + len(data) > MAX_TOTAL_BYTES:
+            continue
+        if _sha256(data) != expected:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if guard.scan(text):
+            continue
+        total += len(data)
+        approved.append((name, text))
+    return approved
+
+
+def unapproved_rules_summary() -> list[tuple[str, str, str]]:
+    """전체 프로젝트(`local_dir()/projects/*/rules`, 링크 제외)에서 주입되지 않는 규칙 `(프로젝트ID, 이름, 사유)` 목록을 돌려준다."""
+    local = paths.local_dir()
+    projects_root = local / "projects"
+    if is_link(local) or is_link(projects_root) or not projects_root.is_dir():
+        return []
+    found: list[tuple[str, str, str]] = []
+    for proj_dir in sorted(projects_root.iterdir(), key=lambda p: p.name):
+        if is_link(proj_dir) or not proj_dir.is_dir():
+            continue
+        rules_dir = proj_dir / "rules"
+        if is_link(rules_dir) or not rules_dir.is_dir():
+            continue
+        manifest = _read_manifest(rules_dir)
+        total = 0
+        for entry in sorted(rules_dir.iterdir(), key=lambda p: p.name):
+            if entry.suffix != ".md" or is_link(entry) or not entry.is_file():
+                continue
+            name = entry.stem
+            if _SLUG.fullmatch(name) is None:
+                continue
+            expected = manifest.get(name)
+            if expected is None:
+                found.append((proj_dir.name, name, "해시"))
+                continue
+            try:
+                with entry.open("rb") as stream:
+                    data = stream.read(MAX_RULE_BYTES + 1)
+            except OSError:
+                found.append((proj_dir.name, name, "크기"))
+                continue
+            if len(data) > MAX_RULE_BYTES or total + len(data) > MAX_TOTAL_BYTES:
+                found.append((proj_dir.name, name, "크기"))
+                continue
+            if _sha256(data) != expected:
+                found.append((proj_dir.name, name, "해시"))
+                continue
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                found.append((proj_dir.name, name, "가드"))
+                continue
+            if guard.scan(text):
+                found.append((proj_dir.name, name, "가드"))
+                continue
+            total += len(data)
+    return found
+
+
 def add_rule(name: str, body: str, cwd: Path | None = None) -> Path:
-    """규칙 이름과 본문을 검증한 뒤 격리 폴더에 원자적으로 저장한다."""
+    """규칙을 검증해 원자적으로 저장하고 승인 해시를 남긴다. 사람 승인(`confirm_human`) 뒤에만 부른다."""
     target = _rule_path(name, cwd)
-    content = validate_body(body)
-    write_atomic(target, content.encode("utf-8"), backup=False)
+    data = validate_body(body).encode("utf-8")
+    others = sum(len(text.encode("utf-8")) for rule, text in approved_rules(cwd) if rule != name)
+    if others + len(data) > MAX_TOTAL_BYTES:
+        raise ValueError(
+            f"프로젝트 규칙 합계가 너무 크다 ({others + len(data)}바이트 > {MAX_TOTAL_BYTES}바이트)."
+        )
+    rules_dir = target.parent
+    manifest = _read_manifest(rules_dir)
+    # 파일을 먼저 쓴다. 매니페스트 기록 전에 멈추면 해시 불일치로 주입되지 않는다(fail-closed).
+    write_atomic(target, data, backup=False)
+    manifest[name] = _sha256(data)
+    _write_manifest(rules_dir, manifest)
     return target
 
 
@@ -136,18 +270,19 @@ def remove_rule(name: str, cwd: Path | None = None) -> Path:
     target = _rule_path(name, cwd)
     if not target.is_file():
         raise FileNotFoundError(f"규칙이 없다: {name}")
+    manifest = _read_manifest(target.parent)
+    if manifest.pop(name, None) is not None:
+        # 승인을 먼저 지운다. 삭제 중에 멈춰도 남은 파일은 주입되지 않는다.
+        _write_manifest(target.parent, manifest)
     target.unlink()
     return target
 
 
 def render_project_rules(cwd: Path | None = None) -> str:
-    """현재 프로젝트의 모든 규칙을 마크다운 섹션으로 합쳐 돌려준다. 규칙이 없으면 빈 문자열."""
-    names = list_rules(cwd)
-    if not names:
-        return ""
+    """승인 검증을 통과한 규칙만 마크다운 섹션으로 합쳐 돌려준다. 없으면 빈 문자열."""
     sections: list[str] = []
-    for name in names:
-        body = read_rule(name, cwd).strip()
+    for name, text in approved_rules(cwd):
+        body = text.strip()
         if body:
             sections.append(f"## {name}\n\n{body}")
     return ("\n\n".join(sections) + "\n") if sections else ""
@@ -156,7 +291,7 @@ def render_project_rules(cwd: Path | None = None) -> str:
 def run_hook(stdin_text: str) -> str:
     """Claude SessionStart 훅: stdin JSON의 `cwd` 프로젝트 규칙을 컨텍스트 JSON으로 돌려준다.
 
-    규칙이 없거나 오류가 나면 빈 문자열을 돌려준다(토큰 0, fail-open).
+    승인된 규칙이 없거나 오류가 나면 빈 문자열을 돌려준다(주입 0바이트, fail-closed).
     """
     try:
         payload = json.loads(stdin_text) if isinstance(stdin_text, str) and stdin_text.strip() else {}

@@ -10,7 +10,7 @@ from tests.test_install import TempHome
 from clew.commands import cost as cost_command
 from clew.commands import doctor as doctor_command
 from clew.commands import init
-from clew.core import cost, doctor, profile_repo, signal_store, state
+from clew.core import cost, doctor, profile_repo, project_rules, signal_store, state
 from clew.core.region import RegionError, region_body
 
 _CLEAN = {"judged": True, "evolve_days": 3, "unused": [], "duplicates": []}
@@ -170,6 +170,23 @@ class DoctorWarningTest(Installed):
         self.assertEqual(code, 0, output)
         self.assertNotIn("정리 판정 보류", output)
 
+    def test_unapproved_project_rules_warning(self):
+        project = self.tmp / "legacy-proj"
+        project.mkdir()
+        rules_dir = project_rules.project_rules_dir(project)
+        rules_dir.mkdir(parents=True)
+        (rules_dir / "legacy.md").write_text("승인 매니페스트 없는 기존 규칙\n", encoding="utf-8")
+
+        self.assert_warning(
+            "미승인 프로젝트 규칙 1개가 주입되지 않는다",
+            "clew project list로 확인 후 clew project add로 다시 승인한다",
+        )
+        self.assertEqual(len(doctor.warnings()), 1)
+
+        # 승인 뒤에는 경고가 사라진다.
+        project_rules.add_rule("legacy", "승인 매니페스트 없는 기존 규칙", project)
+        self.assertEqual(doctor.warnings(), [])
+
 
 class CostTest(Installed):
     def test_estimate_tokens(self):
@@ -296,6 +313,34 @@ class CostTest(Installed):
         code, detail_out = self.call(cost_command, "--detail")
         self.assertEqual(code, 0, detail_out)
         self.assertIn("스킬·에이전트 description: 없음 (스킬 0개 · 에이전트 0개)", detail_out)
+
+    def test_cost_includes_approved_project_rules_of_cwd(self):
+        project = self.tmp / "proj"
+        project.mkdir()
+        previous = os.getcwd()
+        os.chdir(project)
+        self.addCleanup(os.chdir, previous)
+
+        code, output = self.call(cost_command)
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("프로젝트 규칙", output)  # 승인 규칙 0개면 기존 출력 그대로
+        self.assertIn("한국어는 실제 BPE 토크나이저보다 약 20% 낮게", output)
+        self.assertIn("tiktoken cl100k_base", output)
+
+        body = "모든 함수에 타입 힌트를 적는다."
+        project_rules.add_rule("style", body, project)
+        (project_rules.project_rules_dir(project) / "rogue.md").write_text("승인 없음\n", encoding="utf-8")
+        expected = cost.project_rules_cost(project)
+        self.assertEqual(expected["count"], 1)  # 직접 쓴 rogue.md는 세지 않는다
+        self.assertEqual(expected["bytes"], len((body + "\n").encode("utf-8")))
+        self.assertEqual(expected["tokens"], cost.estimate_tokens(body + "\n"))
+
+        code, output = self.call(cost_command)
+        self.assertEqual(code, 0, output)
+        self.assertIn(
+            f"프로젝트 규칙 (현재 폴더, SessionStart): 1개 · {expected['bytes']}바이트 ≈ {expected['tokens']}토큰",
+            output,
+        )
 
 
 class DescriptionCostTest(TempHome):

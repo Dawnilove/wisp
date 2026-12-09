@@ -15,12 +15,15 @@ def _resolve_cwd(raw: str | None) -> Path | None:
 
 
 def _cmd_list(args: argparse.Namespace) -> int:
-    names = project_rules.list_rules(_resolve_cwd(args.cwd))
+    cwd = _resolve_cwd(args.cwd)
+    names = project_rules.list_rules(cwd)
     if not names:
         print("등록된 프로젝트 규칙이 없다.")
         return 0
+    approved = {name for name, _ in project_rules.approved_rules(cwd)}
     for name in names:
-        print(name)
+        # 직접 쓴 파일 · 변조 · 상한 초과는 주입되지 않는다. `clew project add`로 다시 승인한다.
+        print(name if name in approved else f"{name} (미승인 · 주입 안 함)")
     return 0
 
 

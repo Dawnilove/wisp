@@ -12,6 +12,7 @@ _NOTICE_RE = re.compile(r"^(?P<agent>\S+): 알림 (?P<how>훅 알림|폴백) · 
 _NOTICE_ERR_RE = re.compile(r"^(?P<agent>\S+): 훅 상태를 읽지 못했다: (?P<err>.+)$")
 _PENDING_RE = re.compile(r"^대기 제안 (?P<count>\d+)건$")
 _PENDING_ERR_RE = re.compile(r"^대기 제안: 확인하지 못했다: (?P<err>.+)$")
+_UNAPPROVED_RULES_RE = re.compile(r"^미승인 프로젝트 규칙 (?P<count>\d+)개가 주입되지 않는다$")
 
 _STATE_EN = {
     "설치됨": "installed",
@@ -44,6 +45,7 @@ _EXACT_FIX_EN = {
     "/evolve 또는 clew rollback": "/evolve or clew rollback",
     "clew uninstall을 다시 실행한다": "run `clew uninstall` again",
     "install.cmd를 다시 실행한다": "run install.cmd again",
+    "clew project list로 확인 후 clew project add로 다시 승인한다": "check with `clew project list` and re-approve with `clew project add`",
 }
 
 
@@ -58,6 +60,10 @@ def _translate_reason_en(reason: str) -> str:
         return "profile.json is corrupted: " + reason.removeprefix("profile.json이 깨졌다: ")
     if reason.startswith("profile.json 형식이 틀렸다: "):
         return "invalid profile.json format: " + reason.removeprefix("profile.json 형식이 틀렸다: ")
+    if m := _UNAPPROVED_RULES_RE.match(reason):
+        count = int(m.group("count"))
+        noun = "rule is" if count == 1 else "rules are"
+        return f"{count} unapproved project {noun} not injected"
     return reason
 
 

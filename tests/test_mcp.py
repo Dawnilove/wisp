@@ -150,6 +150,55 @@ class McpPrintTest(unittest.TestCase):
                 self.assertIn(kind, stderr)
                 self.assertNotIn(secret_val, stderr)
 
+    def test_cross_validation_bypasses_are_blocked(self):
+        # P3-A: 교차검증에서 우회했던 8종. 값은 런타임에 조립한다.
+        mixed = "a1b2c3d4" + "e5f6g7h8i9"
+        letters = "XqWvTrPlMnBvCxZa" + "SdFgHjKlQwErTyUi"
+        basic = "Basic " + "dXNlcjpw" + "YXNz"
+        no_digit_sk = "sk-" + "ant-api-" + "abcdefghijklmnopqrstuvwxyz"
+        plain = "plain" + "value"
+
+        def stdio(**fields):
+            return {"mcpServers": {"s": {"command": "x", **fields}}}
+
+        cases = {
+            "GITHUB_TOKEN_PROD": (stdio(env={"GITHUB_TOKEN_PROD": mixed}), mixed),
+            "API_KEY_LIVE": (stdio(env={"API_KEY_LIVE": mixed}), mixed),
+            "15자 API_KEY": (stdio(env={"API_KEY": mixed[:15]}), mixed[:15]),
+            "영문만 SECRET": (stdio(env={"SECRET": letters}), letters),
+            "Basic 헤더": ({"mcpServers": {"s": {"url": "https://mcp.example.com",
+                                                 "headers": {"Authorization": basic}}}}, basic),
+            "MY_CREDENTIAL": (stdio(env={"MY_CREDENTIAL": mixed}), mixed),
+            "숫자 없는 sk-ant": (stdio(env={"NOTE": no_digit_sk}), no_digit_sk),
+            "args --api-key": (stdio(args=["--api-key", plain]), plain),
+            "args --token=": (stdio(args=["--token=" + plain]), plain),
+            "args --key": (stdio(args=["serve", "--key", plain]), plain),
+            "헤더 X-Api-Key": ({"mcpServers": {"s": {"url": "https://mcp.example.com",
+                                                    "headers": {"X-Api-Key": plain}}}}, plain),
+        }
+        for label, (payload, secret_val) in cases.items():
+            with self.subTest(label=label):
+                catalog = self._write_catalog(payload, name="bypass.mcp.json")
+                with self.assertRaises(mcp.McpSecretError):
+                    mcp.load_catalog(catalog)
+                code, stdout, stderr = self._run_cli("print", str(catalog))
+                self.assertEqual(code, 1)
+                self.assertEqual(stdout, "")
+                self.assertNotIn(secret_val, stderr)
+
+    def test_env_refs_and_non_secret_flags_are_allowed(self):
+        catalog = self._write_catalog({"mcpServers": {
+            "a": {"command": "x", "args": ["--api-key", "${API_KEY}", "--token=${TOKEN}",
+                                          "--token-file", "/etc/app/token.txt", "--max-tokens", "40960000"],
+                  "env": {"GITHUB_TOKEN_PROD": "${GITHUB_TOKEN_PROD}", "LOG_LEVEL": "debugverbose",
+                          "API_KEY_PATH": "/etc/ssl/key_2026.pem", "TOKEN_FILE": "/var/run/token_2026.txt"}},
+            "b": {"url": "https://mcp.example.com",
+                  "headers": {"Authorization": "Bearer ${TOKEN}", "X-Api-Key": "${API_KEY}"}},
+        }})
+        raw = catalog.read_text(encoding="utf-8")
+        self.assertEqual(mcp.find_secrets(raw, json.loads(raw)), [])
+        self.assertEqual(set(mcp.load_catalog(catalog)), {"a", "b"})
+
     def test_unicode_escaped_secret_is_blocked(self):
         # JSON 유니코드 이스케이프(\u0073 -> 's')로 원문 정규식을 우회하는 평문 토큰도 차단한다.
         escaped_sk = "\\u0073" + "k-proj1234567890abcdefghijk"
@@ -218,7 +267,7 @@ class McpPrintTest(unittest.TestCase):
                 self.assertIn("mcp print 실패", stderr)
 
     def test_unsupported_subcommands_are_rejected(self):
-        for sub in ("add", "sync", "remove"):
+        for sub in ("add", "sync"):
             with self.subTest(sub=sub):
                 err = io.StringIO()
                 with redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
@@ -445,6 +494,81 @@ class McpApplyTest(unittest.TestCase):
         self.assertEqual(results[0].returncode, 1)
         self.assertIn("찾을 수 없다", results[0].stderr)
         runner.assert_not_called()
+
+    def test_format_command_uses_cmd_quoting_on_windows(self):
+        # P3-B: cmd.exe는 작은따옴표를 인용으로 보지 않는다.
+        argv = ["claude", "mcp", "add-json", "--scope", "user", "qmd",
+                json.dumps({"command": "qmd", "args": ["mcp", "a b"]})]
+        with mock.patch("clew.core.mcp.os.name", "nt"):
+            windows = mcp.format_command(argv)
+        self.assertNotIn("'", windows)
+        self.assertEqual(windows, subprocess.list2cmdline(argv))
+        self.assertIn('"{\\"command\\": \\"qmd\\"', windows)
+        with mock.patch("clew.core.mcp.os.name", "posix"):
+            self.assertIn("'{\"command\"", mcp.format_command(argv))
+
+    def test_remove_dry_run_prints_remove_commands_only(self):
+        catalog = self._write_catalog({"mcpServers": {"qmd": {"command": "qmd"}, "docs": {"url": "https://mcp.example.com"}}})
+        with (
+            mock.patch("clew.core.mcp.subprocess.run") as mock_run,
+            mock.patch("clew.commands.mcp.confirm_human") as mock_confirm,
+        ):
+            code, stdout, stderr = self._run_cli("remove", str(catalog), "--dry-run")
+        self.assertEqual(code, 0, stderr)
+        for expected in ("claude mcp remove --scope user qmd", "claude mcp remove --scope user docs",
+                         "codex mcp remove qmd", "codex mcp remove docs"):
+            self.assertIn(expected, stdout)
+        self.assertNotIn("add", stdout)
+        mock_run.assert_not_called()
+        mock_confirm.assert_not_called()
+
+    def test_remove_rejected_runs_nothing_and_approved_runs_shell_false(self):
+        catalog = self._write_catalog({"mcpServers": {"qmd": {"command": "qmd"}}})
+        with (
+            mock.patch("clew.commands.mcp.confirm_human", return_value=False) as mock_confirm,
+            mock.patch("clew.core.mcp.subprocess.run") as mock_run,
+        ):
+            code, stdout, _ = self._run_cli("remove", str(catalog), "--agent", "claude")
+        self.assertEqual(code, 1)
+        self.assertIn("취소했다", stdout)
+        self.assertEqual(mock_confirm.call_args.args[0], "clew MCP 공식 CLI 제거")
+        self.assertIn("mcp remove --scope user qmd", mock_confirm.call_args.args[1])
+        mock_run.assert_not_called()
+
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+        with (
+            mock.patch("clew.commands.mcp.confirm_human", return_value=True),
+            mock.patch("clew.core.mcp.shutil.which", return_value=r"C:\Tools\codex.exe"),
+            mock.patch("clew.core.mcp.subprocess.run", return_value=completed) as mock_run,
+        ):
+            code, stdout, stderr = self._run_cli("remove", str(catalog), "--agent", "codex")
+        self.assertEqual(code, 0, stderr)
+        mock_run.assert_called_once_with(["codex", "mcp", "remove", "qmd"], shell=False, timeout=30)
+        self.assertIn("성공:", stdout)
+
+    def test_remove_works_for_catalog_applied_under_old_rules(self):
+        # 옛 규칙으로 이미 적용된 평문 비밀 카탈로그도 원복할 수 있어야 한다. 출력에는 이름만 나온다.
+        plain = "plain" + "value"
+        catalog = self._write_catalog({"mcpServers": {"qmd": {"command": "qmd", "args": ["--api-key", plain]}}})
+        self.assertEqual(self._run_cli("apply", str(catalog), "--dry-run")[0], 1)
+        code, stdout, stderr = self._run_cli("remove", str(catalog), "--dry-run")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("codex mcp remove qmd", stdout)
+        self.assertNotIn(plain, stdout)
+
+    def test_remove_windows_cmd_shim_is_not_run_and_prints_manual_command(self):
+        catalog = self._write_catalog({"mcpServers": {"qmd": {"command": "qmd"}}})
+        with (
+            mock.patch("clew.commands.mcp.confirm_human", return_value=True),
+            mock.patch("clew.core.mcp.os.name", "nt"),
+            mock.patch("clew.core.mcp.shutil.which", return_value=r"C:\npm\claude.cmd"),
+            mock.patch("clew.core.mcp.subprocess.run") as mock_run,
+        ):
+            code, _, stderr = self._run_cli("remove", str(catalog), "--agent", "claude")
+        self.assertEqual(code, 1)
+        self.assertIn("직접 실행", stderr)
+        self.assertIn("claude mcp remove --scope user qmd", stderr)
+        mock_run.assert_not_called()
 
 
 if __name__ == "__main__":

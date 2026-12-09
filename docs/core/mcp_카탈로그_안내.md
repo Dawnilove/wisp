@@ -1,13 +1,13 @@
-# MCP 카탈로그 안내 (`clew mcp print`)
+# MCP 카탈로그 안내 (`clew mcp print` · `apply` · `remove`)
 
-`clew mcp print`는 표준 `.mcp.json` 카탈로그 1개를 읽어 Claude Code · Codex · Antigravity용 MCP 설정 조각을 **화면에 출력만 하는** 명령이다.
+`clew mcp`는 표준 `.mcp.json` 카탈로그 1개를 읽어 Claude Code · Codex · Antigravity용 MCP 설정을 다룬다. `print`는 설정 조각을 **화면에 출력만** 한다. `apply` · `remove`는 사람 승인 뒤에 에이전트 **공식 CLI에 위임**한다.
 
 ## 1. 안전 원칙
 
-1. **설정 파일 읽기 · 쓰기 0곳**: `~/.claude.json`, `~/.codex/config.toml`, Antigravity `mcp_config.json` 등 에이전트 설정 파일을 읽지도 쓰지도 않는다.
+1. **설정 파일 직접 편집 0곳**: `clew`는 `~/.claude.json`, `~/.codex/config.toml`, Antigravity `mcp_config.json` 등 에이전트 설정 파일을 직접 읽거나 쓰지 않는다. 등록 · 해제는 공식 CLI(`claude` · `codex`)가 한다.
 2. **상태 없음**: `~/.clew/profile/` 아래에 MCP 상태를 저장하지 않는다. 인자로 넘긴 `.mcp.json` 파일만 읽는다.
-3. **하위 명령 1개 (`print`)**: `add` · `sync` · `apply` 같은 자동 등록 명령을 두지 않으며, 출력한 내용을 `clew`가 대신 실행하지 않는다.
-4. **비밀값 3종 차단**: 출력 전에 카탈로그 원문에서 `토큰` · `개인키` · `비밀 대입` 3종을 검사한다. 평문 비밀값이 있으면 출력을 중단한다(exit 1). `command` · `args`의 로컬 경로는 정상 입력으로 허용한다.
+3. **하위 명령 3개 (`print` · `apply` · `remove`)**: `print`는 출력만 한다. `apply`(등록) · `remove`(해제)는 실행할 공식 CLI 명령을 먼저 보이고, 사람 확인 창(`confirm_human`)의 승인을 받은 뒤에만 실행한다. 승인하지 않으면 아무 명령도 실행하지 않는다. 두 명령 모두 `--dry-run`이면 명령만 출력한다. Antigravity는 공식 CLI가 없어 `print` 조각을 사람이 직접 반영한다.
+4. **비밀값 3종 차단**: 출력 · 실행 전에 카탈로그 원문에서 `토큰` · `개인키` · `비밀 대입` 3종을 검사한다. 평문 비밀값이 있으면 중단한다(exit 1). `command` · `args`의 로컬 경로는 정상 입력으로 허용한다.
 
 ## 2. 사용법
 
@@ -17,6 +17,11 @@ clew mcp print path\to\.mcp.json
 
 # 특정 에이전트 조각만 출력 (claude | codex | antigravity)
 clew mcp print path\to\.mcp.json --agent codex
+
+# 사람 승인 뒤 공식 CLI(claude · codex)로 등록 · 해제
+clew mcp apply path\to\.mcp.json --agent claude --dry-run
+clew mcp apply path\to\.mcp.json --agent claude
+clew mcp remove path\to\.mcp.json --agent claude
 ```
 
 ### 카탈로그 형식 (`.mcp.json`)

@@ -798,6 +798,89 @@ class GitHubPackTest(PackHome):
         self.assertEqual(code, 1, output)
         self.assertIn("--path는 외부 GitHub 저장소", output)
 
+    def test_github_confirm_body_shows_staged_content_and_reject_cleans_up(self):
+        # P2: 확인 창을 띄우기 전에 받아 둔 본문의 요약이 창 본문에 있어야 한다.
+        bare = self.make_bare()
+        temp = self.tmp / "clew-pack-stage"
+        temp.mkdir()
+        allowing = functools.partial(packs.resolve_github_pack, allow_file=True)
+        seen = {}
+
+        def reject(title, body):
+            seen["body"] = body
+            seen["staged"] = (temp / "repo" / "SKILL.md").is_file()
+            return False
+
+        with mock.patch.object(packs, "github_url", return_value=bare.as_uri()), \
+                mock.patch.object(packs, "resolve_github_pack", allowing), \
+                mock.patch.object(packs.tempfile, "mkdtemp", return_value=str(temp)), \
+                mock.patch("clew.commands.packs.confirm_human", side_effect=reject):
+            code, output = self.call("packs", "install", "alice/demo")
+        self.assertEqual(code, 1, output)
+        self.assertIn("취소했다", output)
+        self.assertTrue(seen["staged"], "확인 전에 내려받아야 한다")
+        for expected in ("파일: 2개 · 3 바이트 (실행 파일 0개)", "  - SKILL.md (2 B)", "  - sub/a.txt (1 B)",
+                         f"스테이징 경로: {(temp / 'repo').resolve()}", "SKILL.md 미리보기:", "  | v1",
+                         "guard.scan 경고: 0건", f"source: {bare.as_uri()}", f"commit: {self.commit}"):
+            self.assertIn(expected, seen["body"])
+            self.assertIn(expected, output)  # 터미널 미리보기에도 같이 보인다
+        self.assertFalse((self.skills / "demo").exists())
+        self.assertFalse(temp.exists(), "거부하면 임시 폴더를 지운다")
+
+    def test_github_preview_flags_secrets_and_hides_control_chars_then_installs_staged(self):
+        token = "ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        lines = ["# 제목\x1b[2J‮", token] + [f"줄 {n}" for n in range(25)]
+        self.commit = self.make_source({"SKILL.md": "\n".join(lines)})
+        bare = self.make_bare("remote-secret.git")
+        allowing = functools.partial(packs.resolve_github_pack, allow_file=True)
+        with mock.patch.object(packs, "github_url", return_value=bare.as_uri()), \
+                mock.patch.object(packs, "resolve_github_pack", allowing), \
+                mock.patch.object(packs, "_download", wraps=packs._download) as download, \
+                mock.patch("clew.commands.packs.confirm_human", return_value=True) as confirm:
+            code, output = self.call("packs", "install", "alice/demo")
+        self.assertEqual(code, 0, output)
+        body = confirm.call_args.args[1]
+        self.assertIn("guard.scan 경고: 1건", body)
+        self.assertIn("SKILL.md:2 토큰", body)
+        self.assertIn("  | # 제목?[2J?", body)
+        self.assertNotIn("\x1b", body)
+        self.assertNotIn("‮", body)
+        self.assertIn("줄 17", body)
+        self.assertNotIn("줄 18", body)  # 앞 20줄만 보인다
+        self.assertEqual(download.call_count, 1, "승인한 본문을 다시 받지 않고 설치한다")
+        self.assertEqual((self.skills / "demo" / "SKILL.md").read_text(encoding="utf-8"), "\n".join(lines))
+
+    def test_github_stage_summary_skips_frontmatter_counts_execs_and_caps_files(self):
+        source = self.tmp / "stage-src"
+        source.mkdir()
+        skill_text = "---\nname: demo\ndescription: 숨겨질 앞머리\n---\n\n# 실제 본문\n핵심 지시\n"
+        (source / "SKILL.md").write_text(skill_text, encoding="utf-8")
+        (source / "scripts").mkdir()
+        (source / "scripts" / "run.py").write_text("print(1)\n", encoding="utf-8")
+        (source / "scripts" / "setup.sh").write_text("echo 1\n", encoding="utf-8")
+        (source / "scripts" / "check.ps1").write_text("Write-Host 1\n", encoding="utf-8")
+        files = [Path("SKILL.md"), Path("scripts/run.py"), Path("scripts/setup.sh"), Path("scripts/check.ps1")]
+        for i in range(18):
+            rel = Path(f"docs/doc_{i:02d}.md")
+            (source / rel).parent.mkdir(parents=True, exist_ok=True)
+            (source / rel).write_text("ok", encoding="utf-8")
+            files.append(rel)
+
+        summary = "\n".join(packs.stage_summary(packs.Staged(source, files, {})))
+        self.assertIn("파일: 22개 · ", summary)
+        self.assertIn("(실행 파일 3개)", summary)
+        self.assertIn("  - SKILL.md (", summary)
+        self.assertIn("  - 외 2개", summary)
+        self.assertIn(f"스테이징 경로: {source}", summary)
+        self.assertIn("  | # 실제 본문", summary)
+        self.assertIn("  | 핵심 지시", summary)
+        self.assertNotIn("숨겨질 앞머리", summary)
+
+        # 본문이 빈 frontmatter-only SKILL.md는 원문을 그대로 미리보기에 보여준다.
+        (source / "SKILL.md").write_text("---\nname: only-fm\n---\n", encoding="utf-8")
+        fallback = "\n".join(packs.stage_summary(packs.Staged(source, [Path("SKILL.md")], {})))
+        self.assertIn("  | name: only-fm", fallback)
+
     def test_github_external_pack_appears_in_list(self):
         bare = self.make_bare()
         allowing = functools.partial(packs.resolve_github_pack, allow_file=True)

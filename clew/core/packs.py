@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from clew.core import adapters, lock, paths, profile_repo
+from clew.core import adapters, guard, lock, paths, profile_repo
 from clew.core.atomic import dedupe_paths, is_link
 from clew.core.paths import AGENTS
 
@@ -449,8 +449,94 @@ def _replace_folder(
             shutil.rmtree(new, ignore_errors=True)
 
 
-def install(pack: dict, warnings: list[str] | None = None) -> InstallResult:
-    """(설치한 폴더, 경고, 이미 최신이라 건너뛴 폴더). 실패는 PackError · OSError · lock.Busy."""
+class Staged(NamedTuple):
+    """임시 폴더에 내려받아 검증한 팩 본문."""
+    source: Path
+    files: list[Path]
+    hashes: dict[str, str]
+
+
+@contextlib.contextmanager
+def stage_pack(pack: dict, warnings: list[str]):
+    """`commit`을 임시 폴더로 내려받아 검증한 본문을 준다. 끝나면(거부 · 오류 포함) 임시 폴더를 지운다."""
+    temp = Path(tempfile.mkdtemp(prefix="clew-pack-"))
+    try:
+        if pack["source"] == "local":
+            repo = adapters.packs_root()
+            origin = repo / pack["name"]
+        else:
+            repo = _download(pack, temp)
+            origin = repo / pack.get("path", "")
+        source, files = _source_files(repo, origin)
+        yield Staged(source, files, {rel.as_posix(): _sha256(source / rel) for rel in files if rel != Path(MARK)})
+    finally:
+        try:
+            _remove_tree(temp)
+        except OSError as error:
+            warnings.append(f"{temp}: 임시 폴더를 지우지 못했다: {error}")
+
+
+PREVIEW_LINES = 20
+PREVIEW_CHARS = 1200
+PREVIEW_FILES = 20
+PREVIEW_FINDINGS = 5
+_EXEC_EXTS = frozenset({".py", ".sh", ".ps1", ".cmd", ".bat", ".js", ".ts", ".exe"})
+
+
+def _printable(text: str) -> str:
+    # 확인 창 · 터미널에 그대로 보인다. 제어 · 방향 제어 문자로 미리보기를 위장하지 못하게 한다.
+    return "".join(ch if ch.isprintable() else "?" for ch in text)
+
+
+def _strip_frontmatter(text: str) -> str:
+    """앞쪽 YAML frontmatter(`--- ... ---`)를 건너뛴 본문을 돌려준다. 본문이 비면 원문을 돌려준다."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return text
+    for index in range(1, len(lines)):
+        if lines[index].strip() in ("---", "..."):
+            body = "\n".join(lines[index + 1:]).lstrip("\n")
+            return body if body.strip() else text
+    return text
+
+
+def stage_summary(stage: Staged) -> list[str]:
+    """사람이 승인 전에 볼 요약: 파일 목록 · 실행 파일 수 · 스테이징 경로 · `SKILL.md` 본문 · `guard.scan` 경고."""
+    ordered = sorted(stage.files, key=lambda rel: rel.as_posix())
+    sizes = [(rel, (stage.source / rel).stat().st_size) for rel in ordered]
+    size = sum(item_size for _, item_size in sizes)
+    exec_count = sum(1 for rel, _ in sizes if rel.suffix.lower() in _EXEC_EXTS)
+    findings = []
+    for rel, _ in sizes:
+        text = (stage.source / rel).read_bytes().decode("utf-8", "replace")
+        findings += [f"{rel.as_posix()}:{f.line} {f.kind}" for f in guard.scan(text)]
+    file_lines = [
+        f"  - {_printable(rel.as_posix())} ({item_size} B)"
+        for rel, item_size in sizes[:PREVIEW_FILES]
+    ]
+    if len(sizes) > PREVIEW_FILES:
+        file_lines.append(f"  - 외 {len(sizes) - PREVIEW_FILES}개")
+    skill_raw = (stage.source / "SKILL.md").read_bytes().decode("utf-8", "replace")
+    skill_body = _strip_frontmatter(skill_raw)[:PREVIEW_CHARS]
+    preview = [f"  | {_printable(line)}" for line in skill_body.splitlines()[:PREVIEW_LINES]]
+    lines = [
+        f"파일: {len(sizes)}개 · {size} 바이트 (실행 파일 {exec_count}개)",
+        *file_lines,
+        f"스테이징 경로: {_printable(str(stage.source))}",
+        "SKILL.md 미리보기:",
+        *preview,
+        f"guard.scan 경고: {len(findings)}건",
+    ]
+    lines += [f"  - {_printable(item)}" for item in findings[:PREVIEW_FINDINGS]]
+    if len(findings) > PREVIEW_FINDINGS:
+        lines.append(f"  - 외 {len(findings) - PREVIEW_FINDINGS}건")
+    return lines
+
+
+def install(pack: dict, warnings: list[str] | None = None, stage: Staged | None = None) -> InstallResult:
+    """(설치한 폴더, 경고, 이미 최신이라 건너뛴 폴더). 실패는 PackError · OSError · lock.Busy.
+
+    `stage`를 주면 다시 내려받지 않고 사람이 본 그 본문을 설치한다."""
     installed: list[Path] = []
     up_to_date: list[Path] = []
     notes = warnings if warnings is not None else []
@@ -466,16 +552,8 @@ def install(pack: dict, warnings: list[str] | None = None) -> InstallResult:
             if not notes:
                 notes.append(f"{pack['name']}: 설치할 에이전트가 profile에 없다")
             return InstallResult(installed, notes, up_to_date)
-        temp = Path(tempfile.mkdtemp(prefix="clew-pack-"))
-        try:
-            if pack["source"] == "local":
-                repo = adapters.packs_root()
-                origin = repo / pack["name"]
-            else:
-                repo = _download(pack, temp)
-                origin = repo / pack.get("path", "")
-            source, files = _source_files(repo, origin)
-            new_hashes = {rel.as_posix(): _sha256(source / rel) for rel in files if rel != Path(MARK)}
+        with contextlib.nullcontext(stage) if stage is not None else stage_pack(pack, notes) as current:
+            source, files, new_hashes = current
             for target in usable:
                 mark = _read_mark(target) if _is_pack(target) else {}
                 if (_is_pristine(target) and mark.get("name") == pack["name"]
@@ -485,11 +563,6 @@ def install(pack: dict, warnings: list[str] | None = None) -> InstallResult:
                     continue
                 _replace_folder(pack, source, files, new_hashes, target, notes)
                 installed.append(target)
-        finally:
-            try:
-                _remove_tree(temp)
-            except OSError as error:
-                notes.append(f"{temp}: 임시 폴더를 지우지 못했다: {error}")
     return InstallResult(installed, notes, up_to_date)
 
 

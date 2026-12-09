@@ -209,7 +209,7 @@ class TestVaultSearch(unittest.TestCase):
         link_file = self.vault / "wiki" / "linked_file.md"
         try:
             os.symlink(outside / "secret.md", link_file)
-            self.assertEqual([], vault_search.search("외부비밀토큰"))
+            self.assertEqual([], vault_search.search("외부비밀토큰", sync_ttl_s=0))
         except OSError:
             fake_link = self.vault / "wiki" / "fake_link.md"
             fake_link.write_text("# 링크 파일\n\n링크전용문자열\n", encoding="utf-8")
@@ -219,7 +219,7 @@ class TestVaultSearch(unittest.TestCase):
                 "is_link",
                 side_effect=lambda p: p == fake_link or real_is_link(p),
             ):
-                self.assertEqual([], vault_search.search("링크전용문자열"))
+                self.assertEqual([], vault_search.search("링크전용문자열", sync_ttl_s=0))
 
     def test_cli_search_reindex_and_missing_vault_error(self) -> None:
         code, out, err = _run_cli(["search", "인증 토큰"])
@@ -277,6 +277,81 @@ class TestVaultSearch(unittest.TestCase):
             self.assertNotIn("\x1b", ansi_hits[0].snippet)
             self.assertNotIn("\x07", ansi_hits[0].snippet)
             self.assertNotIn("[31m", ansi_hits[0].snippet)
+
+    def test_short_ascii_query_uses_word_boundary(self) -> None:
+        (self.vault / "wiki" / "gate.md").write_text(
+            "# 관문\n\nfail-closed 방식으로 막는다. mail 서버, Kaiser 표기.\n",
+            encoding="utf-8",
+        )
+        (self.vault / "wiki" / "agent.md").write_text(
+            "# 에이전트\n\nfail-closed 관문 뒤에 AI agent를 붙인다.\n",
+            encoding="utf-8",
+        )
+
+        hits = vault_search.search("AI")
+        self.assertEqual(["wiki/agent.md"], [h.rel_path for h in hits])
+        self.assertIn("[AI]", hits[0].snippet)  # "fail" 속 부분 일치가 아닌 단어를 강조한다
+        self.assertEqual(["wiki/agent.md"], [h.rel_path for h in vault_search.search("ai")])
+
+        # 짧은 영문 토큰이 섞인 질의의 LIKE 보충 경로도 같은 경계를 쓴다
+        mixed = vault_search.search("AI 관문")
+        self.assertEqual(["wiki/agent.md"], [h.rel_path for h in mixed])
+
+    def test_sync_ttl_and_no_sync_skip_vault_scan(self) -> None:
+        with mock.patch.object(vault_search, "_scan_vault", wraps=vault_search._scan_vault) as scan:
+            self.assertTrue(vault_search.search("훅"))
+            self.assertEqual(1, scan.call_count)
+
+            # TTL 안 + 기존 결과 적중: 볼트 스캔을 건너뛴다
+            self.assertTrue(vault_search.search("훅"))
+            self.assertEqual(1, scan.call_count)
+
+            # sync=False(--no-sync): 0건이어도 재동기화하지 않는다
+            (self.vault / "wiki" / "new.md").write_text("# 새 문서\n\n새글표식\n", encoding="utf-8")
+            self.assertEqual([], vault_search.search("새글표식", sync=False, sync_ttl_s=0))
+            code, out, err = _run_cli(["search", "새글표식", "--no-sync"])
+            self.assertEqual((0, ""), (code, err))
+            self.assertIn("검색 결과 없음", out)
+            self.assertEqual(1, scan.call_count)
+
+            # TTL 안 + sync=True + 0건: 1회 재동기화해 신규 문서를 바로 찾는다
+            hits = vault_search.search("새글표식")
+            self.assertEqual(["wiki/new.md"], [h.rel_path for h in hits])
+            self.assertEqual(2, scan.call_count)
+
+            # TTL 0: 항상 즉시 동기화
+            self.assertTrue(vault_search.search("새글표식", sync_ttl_s=0))
+            self.assertEqual(3, scan.call_count)
+
+            # TTL 만료: 마지막 동기화보다 1시간 뒤면 다시 스캔한다
+            later = vault_search.time.time_ns() + 3600 * 1_000_000_000
+            with mock.patch.object(vault_search.time, "time_ns", return_value=later):
+                vault_search.search("훅")
+            self.assertEqual(4, scan.call_count)
+
+            # reindex는 TTL과 관계없이 항상 스캔한다
+            vault_search.reindex()
+            self.assertEqual(5, scan.call_count)
+
+    def test_no_sync_builds_index_once_when_db_missing(self) -> None:
+        self.assertFalse(vault_search.index_db_path().exists())
+        code, out, err = _run_cli(["search", "훅", "--no-sync"])
+        self.assertEqual(0, code, err)
+        self.assertIn("wiki/auth.md", out)
+
+    def test_no_sync_resyncs_when_vault_changes(self) -> None:
+        # 첫 볼트 색인 생성
+        self.assertEqual(["wiki/auth.md"], [h.rel_path for h in vault_search.search("훅")])
+
+        # 다른 볼트로 전환한 뒤 --no-sync 호출 시 이전 볼트 결과가 누출되지 않아야 한다
+        other_vault = Path(self._tmp.name) / "vault_other"
+        (other_vault / "wiki").mkdir(parents=True)
+        (other_vault / "wiki" / "other.md").write_text("# 다른 볼트\n\n전환볼트고유어\n", encoding="utf-8")
+        _write_profile(other_vault)
+
+        self.assertEqual([], vault_search.search("훅", sync=False))
+        hits = vault_search.search("전환볼트고유어", sync=False)
+        self.assertEqual(["wiki/other.md"], [h.rel_path for h in hits])
 
 
 if __name__ == "__main__":

@@ -63,24 +63,17 @@ def _install(name: str, assume_yes: bool, subpath: str | None = None) -> int:
     target_lines = [f"  {display_path(folder)} ({packs.state(pack, folder)})" for folder in packs.targets(pack)]
     for line in target_lines:
         print(line)
-    if external:
-        body = "\n".join([
-            "매니페스트 밖 외부 저장소 — 출처와 SHA를 직접 확인한다",
-            f"name: {pack['name']}",
-            f"source: {pack['source']}",
-            f"commit: {pack['commit']}",
-            *([f"path: {pack['path']}"] if "path" in pack else []),
-            *target_lines,
-        ])
-        ok = confirm_human("clew 외부 스킬 설치", body)
-    else:
-        ok = confirm(assume_yes)
-    if not ok:
-        print("취소했다. 바꾼 것이 없다.")
-        return 1
     warnings: list[str] = []
     try:
-        result = packs.install(pack, warnings)
+        if external:
+            result = _install_external(pack, target_lines, warnings)
+            if result is None:
+                return 1
+        else:
+            if not confirm(assume_yes):
+                print("취소했다. 바꾼 것이 없다.")
+                return 1
+            result = packs.install(pack, warnings)
         for folder in result.installed:
             print(f"설치: {folder}")
     finally:
@@ -89,6 +82,27 @@ def _install(name: str, assume_yes: bool, subpath: str | None = None) -> int:
     if not result.installed and not result.up_to_date:
         return 1
     return 0
+
+
+def _install_external(pack: dict, target_lines: list[str], warnings: list[str]) -> packs.InstallResult | None:
+    """외부 팩은 임시 폴더에 먼저 받아 본문 요약을 보인 뒤, 사람이 승인한 그 본문만 설치한다. 거부하면 None."""
+    with packs.stage_pack(pack, warnings) as stage:
+        summary = packs.stage_summary(stage)
+        for line in summary:
+            print(line)
+        body = "\n".join([
+            "매니페스트 밖 외부 저장소 — 출처 · SHA · 본문을 직접 확인한다",
+            f"name: {pack['name']}",
+            f"source: {pack['source']}",
+            f"commit: {pack['commit']}",
+            *([f"path: {pack['path']}"] if "path" in pack else []),
+            *summary,
+            *target_lines,
+        ])
+        if not confirm_human("clew 외부 스킬 설치", body):
+            print("취소했다. 바꾼 것이 없다.")
+            return None
+        return packs.install(pack, warnings, stage)
 
 
 def _remove(name: str, assume_yes: bool) -> int:

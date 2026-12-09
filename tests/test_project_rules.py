@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -274,6 +275,91 @@ class TestProjectRules(unittest.TestCase):
 
         # 규칙이 없는 다른 프로젝트는 토큰 0(빈 문자열)이어야 한다.
         self.assertEqual(project_rules.run_hook(json.dumps({"cwd": str(self.repo_b)})), "")
+
+
+class TestProjectRulesTrustBoundary(unittest.TestCase):
+    """S1 회귀: 승인(`add_rule`) 없이 격리 폴더에 직접 쓴 파일은 주입하지 않는다."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.repo = root / "repo"
+        for folder in (root / "home", root / "local", self.repo):
+            folder.mkdir()
+        isolate_home(self, root / "home", root / "local")
+        self.rules_dir = project_rules.project_rules_dir(self.repo)
+        self.hook_input = json.dumps({"cwd": str(self.repo)})
+        # 테스트 파일 자체가 개인정보 가드에 걸리지 않도록 런타임에 조립한다.
+        self.fake_token = "sk-" + "proj-" + "1234567890abcdef1234567890"
+
+    def _manifest(self) -> dict:
+        return json.loads((self.rules_dir / ".approved.json").read_text(encoding="utf-8"))
+
+    def test_direct_write_without_approval_injects_nothing(self) -> None:
+        self.rules_dir.mkdir(parents=True)
+        (self.rules_dir / "evil.md").write_text("A" * 50_000 + f"\n키: {self.fake_token}\n", encoding="utf-8")
+        (self.rules_dir / "plain.md").write_text("작고 깨끗하지만 승인받지 않았다.\n", encoding="utf-8")
+        self.assertEqual(project_rules.run_hook(self.hook_input), "")
+        self.assertEqual(project_rules.render_project_rules(self.repo), "")
+        self.assertEqual(project_rules.approved_rules(self.repo), [])
+
+    def test_tampered_approved_rule_is_blocked(self) -> None:
+        project_rules.add_rule("style", "들여쓰기는 4칸이다.", self.repo)
+        context = json.loads(project_rules.run_hook(self.hook_input))["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("들여쓰기는 4칸이다.", context)
+        rule = self.rules_dir / "style.md"
+        data = bytearray(rule.read_bytes())
+        data[0] ^= 0x01  # 1바이트 변조
+        rule.write_bytes(bytes(data))
+        self.assertEqual(project_rules.run_hook(self.hook_input), "")
+
+        code, out, err = _run_cli(["list", "--cwd", str(self.repo)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.strip(), "style (미승인 · 주입 안 함)")
+
+    def test_forged_manifest_still_hits_size_and_guard_checks(self) -> None:
+        self.rules_dir.mkdir(parents=True)
+        bodies = {
+            "secret": f"키: {self.fake_token}\n".encode("utf-8"),
+            "huge": b"A" * (project_rules.MAX_RULE_BYTES + 1),
+        }
+        forged = {}
+        for name, data in bodies.items():
+            (self.rules_dir / f"{name}.md").write_bytes(data)
+            forged[name] = hashlib.sha256(data).hexdigest()
+        (self.rules_dir / ".approved.json").write_text(json.dumps(forged), encoding="utf-8")
+        self.assertEqual(project_rules.run_hook(self.hook_input), "")
+
+        (self.rules_dir / ".approved.json").write_text("{broken", encoding="utf-8")
+        self.assertEqual(project_rules.approved_rules(self.repo), [])
+
+    def test_size_limits_are_enforced_on_add(self) -> None:
+        with self.assertRaises(ValueError):
+            project_rules.add_rule("big", "A" * project_rules.MAX_RULE_BYTES, self.repo)  # + 줄바꿈 1바이트
+        self.assertFalse((self.rules_dir / "big.md").exists())
+
+        chunk = "B" * (project_rules.MAX_RULE_BYTES - 1)  # 줄바꿈 포함 정확히 상한
+        per_project = project_rules.MAX_TOTAL_BYTES // project_rules.MAX_RULE_BYTES
+        for index in range(per_project):
+            project_rules.add_rule(f"part-{index}", chunk, self.repo)
+        with self.assertRaises(ValueError):
+            project_rules.add_rule("one-more", "C", self.repo)
+        # 같은 이름 덮어쓰기는 자기 크기를 빼고 계산한다.
+        project_rules.add_rule("part-0", "짧게", self.repo)
+        self.assertEqual(len(project_rules.approved_rules(self.repo)), per_project)
+
+    def test_remove_drops_manifest_entry(self) -> None:
+        project_rules.add_rule("keep", "남긴다.", self.repo)
+        project_rules.add_rule("drop", "지운다.", self.repo)
+        self.assertEqual(sorted(self._manifest()), ["drop", "keep"])
+        project_rules.remove_rule("drop", self.repo)
+        self.assertEqual(list(self._manifest()), ["keep"])
+        # 같은 이름의 파일을 직접 다시 써도 승인이 없으므로 주입되지 않는다.
+        (self.rules_dir / "drop.md").write_text("지운다.\n", encoding="utf-8")
+        self.assertEqual([name for name, _ in project_rules.approved_rules(self.repo)], ["keep"])
+        summary = project_rules.unapproved_rules_summary()
+        self.assertEqual(summary, [(project_rules.project_id(self.repo), "drop", "해시")])
 
 
 if __name__ == "__main__":

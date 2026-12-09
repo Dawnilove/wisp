@@ -1,7 +1,9 @@
-"""Claude Stop 훅의 결정론적 구문 검증 로직 (`verify-gate`).
+"""Claude Stop 훅의 수정한 Python 파일 구문 사전 점검 (`verify-gate`, `py_compile`).
 
-`cwd`가 git 저장소이고 수정·추가된 `.py` 파일이 있으면(최대 20개) `py_compile.compile(..., doraise=True)`로
-구문 오류를 검사한다. git 미설치·비-git 폴더·예기치 않은 오류는 모두 조용히 통과한다(fail-open).
+`cwd`가 git 저장소이고 수정·추가된 `.py` 파일이 있으면 앞 `MAX_FILES`(20)개를
+`py_compile.compile(..., doraise=True)`로 검사해 구문 오류(`SyntaxError` · `IndentationError`)만 막는다.
+시험 실행 · 검증 증거 확인 · import · 타입 오류 · 비-Python 파일 검사는 하지 않는다.
+20개를 넘으면 stdout JSON의 `systemMessage`로 경고를 알린다. git 미설치 · 비-git 폴더 · 예기치 않은 오류는 통과한다(fail-open).
 """
 
 from __future__ import annotations
@@ -57,8 +59,8 @@ def _parse_porcelain_z(output: str) -> list[str]:
     return paths
 
 
-def find_changed_py_files(cwd: str | Path, limit: int = MAX_FILES) -> list[tuple[str, Path]]:
-    """git 저장소에서 수정·추가된 `.py` 파일 `(상대경로, 절대경로)`를 최대 `limit`개까지 찾는다."""
+def find_changed_py_files(cwd: str | Path) -> list[tuple[str, Path]]:
+    """git 저장소에서 수정·추가된 `.py` 파일 `(상대경로, 절대경로)`를 모두 찾는다 (검사 상한은 `decide`가 적용)."""
     work_dir = Path(cwd)
     if not work_dir.is_dir():
         return []
@@ -87,8 +89,6 @@ def find_changed_py_files(cwd: str | Path, limit: int = MAX_FILES) -> list[tuple
             continue
         seen.add(rel)
         result.append((rel, full))
-        if len(result) >= limit:
-            break
     return result
 
 
@@ -113,39 +113,59 @@ def check_python_files(files: list[tuple[str, Path]]) -> list[str]:
     return errors
 
 
-def decide(payload: dict, *, cwd: str | Path | None = None, enabled: bool = True) -> dict | None:
-    """구문 오류가 있으면 Claude Stop 훅 차단 응답(dict), 아니면 None을 돌려준다."""
-    if not enabled:
-        return None
-    if payload.get("stop_hook_active"):
-        return None
+def decide(
+    payload: dict, *, cwd: str | Path | None = None, enabled: bool = True
+) -> tuple[dict | None, str | None]:
+    """(구문 오류 시 Claude Stop 훅 차단 응답 또는 None, 검사 상한 초과 경고 1줄 또는 None)을 돌려준다."""
+    if not enabled or payload.get("stop_hook_active"):
+        return None, None
     work_dir = payload.get("cwd") or cwd
     if not work_dir:
-        return None
+        return None, None
     changed = find_changed_py_files(work_dir)
-    if not changed:
-        return None
+    warning = None
+    if len(changed) > MAX_FILES:
+        warning = f"clew verify-gate: 변경 .py 파일 {len(changed)}개 중 앞 {MAX_FILES}개만 구문 검사했다"
+        changed = changed[:MAX_FILES]
     errors = check_python_files(changed)
     if not errors:
-        return None
+        return None, warning
     joined = ", ".join(errors)
     return {
         "decision": "block",
         "reason": f"수정한 Python 파일에 구문 오류가 있다: {joined}. 수정하고 다시 확인한다.",
-    }
+    }, warning
 
 
-def main(raw: str, out: TextIO, *, enabled: bool = True, cwd: str | Path | None = None) -> None:
-    """stdin 문자열을 받아 막아야 할 때만 JSON 1개를 `out`에 쓴다. 모든 예외는 통과(fail-open)다."""
+def main(
+    raw: str,
+    out: TextIO,
+    *,
+    enabled: bool = True,
+    cwd: str | Path | None = None,
+    err: TextIO | None = None,
+) -> None:
+    """stdin 문자열을 받아 차단 응답이나 상한 초과 경고(`systemMessage`)를 JSON 1개로 `out`에 쓴다.
+
+    모든 예외는 통과(fail-open)다.
+    """
+    del err  # 하위 호환용으로만 남긴다. 경고는 stdout JSON `systemMessage`로 보낸다.
     if not enabled:
         return
     try:
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
             return
-        result = decide(payload, cwd=cwd, enabled=enabled)
+        result, warning = decide(payload, cwd=cwd, enabled=enabled)
     except (ValueError, OSError, TypeError, subprocess.SubprocessError):
         return
-    if result:
-        out.write(json.dumps(result, ensure_ascii=False))
-        out.flush()
+    if result and warning:
+        payload_out = {**result, "systemMessage": warning}
+    elif result:
+        payload_out = result
+    elif warning:
+        payload_out = {"systemMessage": warning}
+    else:
+        return
+    out.write(json.dumps(payload_out, ensure_ascii=False))
+    out.flush()
