@@ -2,12 +2,24 @@ English | [한국어](README.md)
 
 # wisp
 
-Manage the settings (harness) of Claude Code, Codex and Antigravity in one place.
+An **evolving harness** manager for Claude Code, Codex, and Antigravity from one place.
 
-- wisp writes a **WISP managed block** into each agent's global instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`). It does not change text outside the block.
-- `/evolve` proposes new rules. Only the ones you approve are applied, and you can roll them back.
-- Your profile (`~/.wisp/profile`) is a local git repository.
+- **Evolving harness (`/evolve` → human approval → `rollback`)**: Your agent proposes new rules via `/evolve`; only proposals you explicitly approve in a terminal (`y`) or confirmation window (`confirm_window`, piped input blocked) are committed to your local git profile (`~/.wisp/profile`), and you can undo them anytime with `wisp rollback`.
+- **Non-invasive managed block (`<!-- BEGIN WISP -->` ~ `<!-- END WISP -->`)**: Syncs only the marked region inside each agent's global instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) without touching any text outside it.
+- **Per-turn fixed token cost (`wisp cost`)**: Measures bytes and approximate tokens for both the managed block and the full instruction file per agent so prompt bloat stays visible.
 - Command output and the bundled rules are in Korean.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Local signal collection (with consent)"] --> B["/evolve rule proposal (pending/)"]
+    B --> C["Human approval gate (terminal y / confirm window, pipe blocked)"]
+    C --> D["~/.wisp/profile/ local git commit"]
+    D --> E["wisp sync (non-invasive block sync)"]
+    D --> F["wisp rollback (undo latest approval)"]
+    E --> G["wisp cost (fixed per-turn token cost)"]
+```
 
 ## Requirements
 
@@ -18,6 +30,22 @@ Manage the settings (harness) of Claude Code, Codex and Antigravity in one place
 
 ## Install
 
+### Option 1: One-line install (`uv` or `pipx`, recommended)
+
+No cloned repository folder to keep around (no restriction on moving or deleting a clone folder).
+
+```powershell
+# uv
+uv tool install git+https://github.com/DotoriLab/wisp
+wisp init
+
+# or pipx
+pipx install git+https://github.com/DotoriLab/wisp
+wisp init
+```
+
+### Option 2: Clone and install
+
 ```powershell
 git clone https://github.com/DotoriLab/wisp wisp
 cd wisp
@@ -25,12 +53,12 @@ cd wisp
 ```
 
 - It lists the files it will change and writes only after you answer `y`.
-- It creates `~/.wisp`, registers hooks and the `evolve` skill, and adds the `wisp` command to your user PATH.
+- It creates `~/.wisp`, registers hooks and the `evolve` skill, and adds `~/.wisp/bin` to your user PATH (if `uv`/`pipx` already placed `wisp` on PATH, you may see a warning about another `wisp` ahead of it).
 - At the end it asks for consent to collect signals. Without consent nothing is collected.
-- **Do not move or delete the cloned folder.** The hooks and the `wisp` command run the code in it.
+- **With the clone install, do not move or delete the cloned folder.** The hooks and the `wisp` command run the code in it.
 - Installation is refused if the path contains `% $ " ` !` or curly double quotes.
 
-Toggle optional features with `--with` / `--without`, e.g. `.\install.cmd --with reply-guard,agents`
+Toggle optional features with `--with` / `--without`, e.g. `wisp init --with reply-guard,agents` (or `.\install.cmd --with reply-guard,agents`)
 
 | Name | What it does | Default |
 |---|---|---|
@@ -53,15 +81,37 @@ Run the commands below in **PowerShell** (they do not work in Git Bash because G
 
 - Installing with `--yes` leaves signal collection off. To turn it on, the user runs `wisp privacy consent` (in a non-interactive terminal this opens a 90-second `wisp 수집 동의` confirmation window; to record refusal, run `wisp privacy consent --no`).
 
-## Check
+## Check and sample output
 
-In a new terminal:
+In a new terminal, check health, per-turn token cost, and pending proposals (CLI output is in Korean):
 
 ```powershell
-wisp doctor
+> wisp doctor
+경고: 동의 기록이 없어 수집하지 않는다
+  고치는 명령: wisp privacy consent
+문제 없음
+claude: 훅 설치됨 · 검증됨
+codex: 훅 설치됨 · 미검증
+  폴백: `wisp pending`으로 대기 제안을 확인한다. Codex는 `/hooks`로 훅 신뢰를 승인해야 돈다.
+antigravity: 훅 설치됨 · 검증됨
+선택 파일 agents 꺼짐 · codex-rules 설치됨
+claude: 알림 훅 알림 · 훅 알 수 없음 (수집 꺼짐)
+codex: 알림 폴백 · 훅 미검증
+antigravity: 알림 폴백 · 훅 알 수 없음 (수집 꺼짐)
+대기 제안 1건
+
+> wisp cost
+claude: 관리 구간 6607바이트 ≈ 2099토큰 · 파일 전체 6681바이트 ≈ 2118토큰
+codex: 관리 구간 6849바이트 ≈ 2171토큰 · 파일 전체 6887바이트 ≈ 2180토큰
+antigravity: 관리 구간 7100바이트 ≈ 2261토큰 · 파일 전체 7138바이트 ≈ 2271토큰
+합계 (관리 구간): 약 6531토큰/턴 (근사: ASCII 4자 = 1토큰, 그 밖 1자 = 1토큰)
+
+> wisp pending
+20261209T093000Z-0b7ab3  add_rule  all  2026-12-09T09:30:00Z  수정 전 관련 테스트 파일 먼저 확인
+대기 1건
 ```
 
-Each problem comes with the command that fixes it.
+Each problem or warning in `wisp doctor` comes with the command that fixes it.
 
 ## Use
 
@@ -84,8 +134,10 @@ Also: `wisp status` (one-line state), `wisp sync` (rewrite the managed blocks), 
 ## Packs
 
 ```powershell
-wisp packs                  # list and install state
-wisp packs install <name>
+wisp packs                                       # list and install state
+wisp packs install <name>                        # install a pack from the manifest
+wisp packs install <owner/repo>                  # install a skill from any GitHub repo
+wisp packs install <owner/repo> --path <subpath> # install a skill from a repo subfolder
 wisp packs remove <name>
 ```
 
@@ -104,7 +156,7 @@ wisp packs remove <name>
 | `data-iso` | this repo (partly from [anatomy](https://github.com/wheresryan22/anatomy), MIT) | Isometric SVG figures of measured data |
 | `humanizer-ko` | this repo (adapted from `blader/humanizer`, `IsaacEryn/humanizer-ko`, `rkttu/humanizer-ko`, MIT) | De-AI Korean prose (32 patterns + SNS guide) |
 
-External packs are downloaded at a pinned commit. A folder with the same name that wisp did not create is left alone. Unchanged reinstalls of the same version are skipped. If a pack folder has files you added or edited (or anything that cannot be verified), wisp moves the whole folder to `~/.wisp/backup/packs/` and prints the path.
+External packs are downloaded at a pinned commit. When you pass an arbitrary GitHub repo outside the manifest (`<owner/repo>`, or `--path <subpath>` for a subfolder), wisp first resolves the latest remote commit SHA, previews the source and SHA, and installs pinned to that SHA only after human confirmation (`--yes` is not allowed; requires terminal `y` or confirmation window). A folder with the same name that wisp did not create is left alone. Unchanged reinstalls of the same version are skipped. On reinstall or removal (`wisp packs remove <name>`), if a pack folder has files you added or edited (or anything that cannot be verified), wisp moves the whole folder to `~/.wisp/backup/packs/` and prints the path.
 
 Optional plugins that `wisp packs` does not install (install by hand, docs in Korean): [agent-guard](packs/agent-guard/README.md), [agent-band](packs/agent-band/README.md), [wisp-band](packs/claude-plugins/wisp-band/README.md).
 
@@ -131,11 +183,14 @@ Signals are stored **only if you consent**.
 ## Update and uninstall
 
 ```powershell
-wisp update       # shows incoming commits; on approval, fast-forwards and syncs
+wisp update       # clone install: shows incoming commits; on approval, fast-forwards and syncs
+# uv / pipx install: uv tool upgrade wisp or pipx upgrade wisp
 wisp uninstall
 ```
 
 - If `wisp update` says skills changed, run `wisp init` again.
+- Updating a `uv` / `pipx` install: run `uv tool upgrade wisp` (or `pipx upgrade wisp`), then `wisp sync` (or `wisp init`).
+- Uninstalling a `uv` / `pipx` install: always run `wisp uninstall` first to clean up agent hooks and managed blocks, then run `uv tool uninstall wisp` (or `pipx uninstall wisp`).
 - Update a pack with `wisp packs install <name>` (if you added or edited files, the old folder is moved whole to `~/.wisp/backup/packs/`). If the skills folder is a junction to another drive and the move fails, the folder goes to `wisp-pack-backup/` next to the real skills folder on that drive, and wisp prints the path.
 - If you edited the `evolve` skill, the Codex rules or an agent definition file, `wisp init` and `wisp uninstall` save a copy in `~/.wisp/backup/files/` before they overwrite or delete it, and print the path.
 - `wisp uninstall` removes the hooks, the `evolve` skill, the managed blocks, installed packs, the `wisp` command, the PATH entry and the `.wisp-bak` backups. If a step fails, the `wisp` command and the PATH entry stay. Fix the cause and run `wisp uninstall` again.

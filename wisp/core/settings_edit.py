@@ -17,8 +17,10 @@ from typing import NamedTuple
 from wisp.core.atomic import backup_path, write_atomic
 
 TOKEN = "wisp-hook"
-# 진입 파일 이름 전체만 wisp 것이다. 부분 문자열로 판정하면 `my-wisp-hooks/` 같은 사용자 훅을 지운다.
-_ENTRY = re.compile(r"""(?<![^\\/\s"'])wisp-hook\.py(?![\w.-])""")
+# 진입 파일 이름(`wisp-hook.py`) 또는 모듈 실행(`-m wisp.hook`) 전체만 wisp 것이다.
+# 부분 문자열로 판정하면 `my-wisp-hooks/` · `wisp.hook2` 같은 사용자 훅을 지운다.
+_ENTRY = re.compile(r"""(?<![^\\/\s"'])wisp-hook\.py(?![\w.-])|(?<=\s)-m\s+wisp\.hook(?![\w.-])""")
+_KIND = re.compile(r"""(?:(?<![^\\/\s"'])wisp-hook\.py"?|(?<=\s)-m\s+wisp\.hook)\s+\w+\s+(\w+)""")
 _CREATED = b"{}\n"  # wisp가 없던 설정 파일을 만들 때의 시작 모양
 _SCOPES = ("hooks", TOKEN)  # 이 최상위 키 밖은 읽지도 고치지도 않는다.
 _BOM = b"\xef\xbb\xbf"
@@ -119,7 +121,7 @@ def hook_entry(
 ) -> tuple[list[str], dict]:
     """에이전트별 (배열 경로, 배열에 넣을 원소). `matcher`는 Claude 형식에만 붙는다."""
     if not is_wisp(command):  # 나중에 지울 수 없는 엔트리는 넣지 않는다.
-        raise SettingsError(f"command에 {TOKEN}.py가 없다")
+        raise SettingsError(f"command에 {TOKEN}.py 또는 -m wisp.hook이 없다")
     hook = {"type": "command", "command": command, "timeout": timeout}
     if agent in ("antigravity", "codex"):  # Codex는 PowerShell -Command로 훅을 띄워, 따옴표 시작 command가 구문 오류가 된다.
         hook["command"] = f'cmd /c "{command}"'
@@ -241,8 +243,8 @@ def _wisp_command_count(text: str) -> int:
 
 
 def hook_kind(command: str) -> str | None:
-    """wisp command의 `kind` (`... wisp-hook.py" claude turn_end` → `turn_end`)."""
-    found = re.search(r"wisp-hook\.py\"?\s+\w+\s+(\w+)", command)
+    """wisp command의 `kind` (`... wisp-hook.py" claude turn_end` · `... -m wisp.hook claude turn_end` → `turn_end`)."""
+    found = _KIND.search(command)
     return found.group(1) if found else None
 
 

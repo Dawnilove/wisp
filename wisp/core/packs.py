@@ -23,6 +23,7 @@ MAX_BYTES = 5 * 1024 * 1024
 GIT_TIMEOUT = 120
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _SHA = re.compile(r"[0-9a-f]{40}")
+_GITHUB_SPEC = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 
 
 class PackError(ValueError):
@@ -36,7 +37,7 @@ class InstallResult(NamedTuple):
 
 
 def manifest_path() -> Path:
-    return adapters.repo_root() / "packs" / "manifest.json"
+    return adapters.packs_root() / "manifest.json"
 
 
 @contextlib.contextmanager
@@ -108,6 +109,80 @@ def load_manifest(path: Path | None = None, allow_file: bool = False) -> list[di
             raise PackError(f"{path}: {number}번째 팩의 {problem}이 틀렸다")
         names.add(pack["name"])
     return data["packs"]
+
+
+# --- 외부 GitHub 저장소 ------------------------------------------------------------
+
+
+def github_url(owner: str, repo: str) -> str:
+    """외부 GitHub 저장소 URL. 항상 `https://github.com/`으로 고정한다."""
+    return f"https://github.com/{owner}/{repo}.git"
+
+
+def parse_github_spec(spec: str, subpath: str | None = None) -> tuple[str, str, str]:
+    """`<owner/repo>` 형식 검증 후 `(owner, repo, name)`을 돌려준다."""
+    if not _line(spec, 200) or not _GITHUB_SPEC.fullmatch(spec):
+        raise PackError(f"GitHub 저장소 형식(<owner/repo>)이 아니다: {spec}")
+    owner, repo = spec.split("/", 1)
+    if (".." in owner or ".." in repo
+            or owner in (".", "..") or repo in (".", "..")
+            or owner.startswith("-") or repo.startswith("-")):
+        raise PackError(f"GitHub 저장소 이름이 규칙에 맞지 않는다: {spec}")
+    if subpath is not None:
+        if not _relative(subpath) or not subpath.strip("/"):
+            raise PackError(f"path가 규칙에 맞지 않는다: {subpath}")
+        raw_name = subpath.strip("/").split("/")[-1].lower()
+    else:
+        raw_name = repo.lower()
+    if not _NAME.fullmatch(raw_name) or raw_name == "evolve":
+        raise PackError(f"팩 이름이 규칙에 맞지 않는다: {raw_name}")
+    return owner, repo, raw_name
+
+
+def resolve_remote_head(url: str) -> str:
+    """원격 저장소 기본 브랜치(HEAD)의 40자리 commit SHA를 조회한다."""
+    try:
+        output = profile_repo.git_at(
+            Path(tempfile.gettempdir()), "ls-remote", "--", url, "HEAD", timeout=GIT_TIMEOUT,
+        )
+    except profile_repo.GitError as error:
+        raise PackError(f"{url}: 원격 HEAD를 조회하지 못했다. {error}") from None
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == "HEAD" and _SHA.fullmatch(parts[0]):
+            return parts[0]
+    raise PackError(f"{url}: 원격 HEAD 커밋 SHA를 찾지 못했다")
+
+
+def resolve_github_pack(spec: str, subpath: str | None = None, *, allow_file: bool = False) -> dict:
+    """매니페스트 밖 외부 GitHub 저장소의 HEAD SHA를 조회해 합성 pack dict를 만든다.
+
+    `allow_file`(`file://` 출처)은 시험만 쓴다."""
+    owner, repo, name = parse_github_spec(spec, subpath)
+    url = github_url(owner, repo)
+    schemes = ("https://", "file://") if allow_file else ("https://",)
+    if not _line(url, 500) or not url.startswith(schemes):
+        raise PackError(f"허용되지 않은 출처 URL이다: {url}")
+    agents = list(profile_repo.read_profile()["agents"])
+    commit = resolve_remote_head(url)
+    clean_path = subpath.strip("/") if subpath is not None else None
+    description = f"외부 GitHub 저장소 ({owner}/{repo}" + (f", path={clean_path})" if clean_path else ")")
+    pack: dict = {
+        "name": name,
+        "kind": "skill",
+        "description": description,
+        "source": url,
+        "commit": commit,
+        "license": "unknown (외부 GitHub)",
+        "agents": agents,
+    }
+    if clean_path is not None:
+        pack["path"] = clean_path
+    if agents:
+        problem = _problem(pack, schemes)
+        if problem:
+            raise PackError(f"외부 팩 {problem}이 규칙에 맞지 않는다")
+    return pack
 
 
 # --- 대상 폴더 --------------------------------------------------------------------
@@ -394,8 +469,8 @@ def install(pack: dict, warnings: list[str] | None = None) -> InstallResult:
         temp = Path(tempfile.mkdtemp(prefix="wisp-pack-"))
         try:
             if pack["source"] == "local":
-                repo = adapters.repo_root()
-                origin = repo / "packs" / pack["name"]
+                repo = adapters.packs_root()
+                origin = repo / pack["name"]
             else:
                 repo = _download(pack, temp)
                 origin = repo / pack.get("path", "")

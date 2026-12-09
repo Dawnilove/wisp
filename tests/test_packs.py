@@ -209,6 +209,25 @@ class InstallTest(PackHome):
             packs.install(local)
         self.assertEqual(packs.state(local, self.skills / "demo"), "설치됨")
 
+    def test_manifest_path_and_local_source_follow_packs_root(self):
+        # wheel 설치 시뮬레이션: repo_root()/packs가 없고 package_root()/_packs에 번들 팩이 있다
+        fake_site = self.tmp / "site-packages"
+        fake_pkg = fake_site / "wisp"
+        bundled = fake_pkg / "_packs"
+        (bundled / "demo").mkdir(parents=True)
+        (bundled / "demo" / "SKILL.md").write_text("wheel-local", encoding="utf-8")
+        local = {k: v for k, v in BASE.items() if k != "commit"} | {"source": "local"}
+        (bundled / "manifest.json").write_text(json.dumps({"v": 1, "packs": [local]}), encoding="utf-8")
+
+        with mock.patch.object(adapters, "repo_root", return_value=fake_site), \
+                mock.patch.object(adapters, "package_root", return_value=fake_pkg):
+            self.assertEqual(packs.manifest_path(), bundled / "manifest.json")
+            loaded = packs.load_manifest()
+            self.assertEqual(loaded, [local])
+            installed, warnings, _ = packs.install(loaded[0])
+        self.assertEqual((installed, warnings), ([self.skills / "demo"], []))
+        self.assertEqual((self.skills / "demo" / "SKILL.md").read_text(encoding="utf-8"), "wheel-local")
+
     def test_reinstall_and_remove_backup_modified_pack(self):
         packs.install(self.pack())
         target = self.skills / "demo"
@@ -593,6 +612,191 @@ class CrossVolumeTest(PackHome):
         self.assertTrue(any(str(backup_root) in w for w in notes), notes)
         memos = sorted((b / "memo.md").read_text(encoding="utf-8") for b in backup_root.iterdir())
         self.assertEqual(memos, ["갱신 전 메모", "제거 전 메모"])
+
+
+class GitHubPackTest(PackHome):
+    """Phase 1B: 매니페스트 밖 외부 GitHub 저장소(<owner/repo>) 설치 · 검증 · 제거."""
+
+    def make_bare(self, name: str = "remote.git") -> Path:
+        bare = self.tmp / name
+        if bare.exists():
+            shutil.rmtree(bare)
+        subprocess.run(
+            ["git", "clone", "--bare", "-q", str(self.source), str(bare)],
+            check=True, capture_output=True, encoding="utf-8",
+        )
+        return bare
+
+    def _human_input(self, answer: str):
+        stdin = mock.Mock(isatty=mock.Mock(return_value=True))
+        return mock.patch.multiple("sys", stdin=stdin), mock.patch("builtins.input", return_value=answer)
+
+    def test_parse_github_spec_accepts_and_rejects(self):
+        self.assertEqual(packs.parse_github_spec("Alice/My-Skill"), ("Alice", "My-Skill", "my-skill"))
+        self.assertEqual(packs.parse_github_spec("alice/monorepo", "skills/My-Skill/"), ("alice", "monorepo", "my-skill"))
+        self.assertEqual(packs.github_url("Alice", "My-Skill"), "https://github.com/Alice/My-Skill.git")
+
+        bad_specs = [
+            "", "onlyname", "a/b/c", "../demo", "alice/..", "alice/a..b", "a..b/demo",
+            "./demo", "alice/.", "-alice/demo", "alice/-demo", "alice/evolve", "alice/EVOLVE",
+            "alice/my skill", "alice/demo\n", "alice/demo\x00", "alice/bad_name", "alice/bad.name",
+            "alice/" + "a" * 41, "https://github.com/alice/demo", "file:///tmp/demo", "git@github.com:a/b",
+        ]
+        for spec in bad_specs:
+            with self.subTest(spec=spec), self.assertRaises(packs.PackError):
+                packs.parse_github_spec(spec)
+
+        for subpath in ("", "/", "../x", "a/../b", "/abs", "a\\b", "skills/evolve", "skills/bad_name"):
+            with self.subTest(subpath=subpath), self.assertRaises(packs.PackError):
+                packs.parse_github_spec("alice/monorepo", subpath)
+
+    def test_github_file_url_is_for_tests_only(self):
+        bare = self.make_bare()
+        with mock.patch.object(packs, "github_url", return_value=bare.as_uri()):
+            with self.assertRaisesRegex(packs.PackError, "출처 URL"):
+                packs.resolve_github_pack("alice/demo")
+            pack = packs.resolve_github_pack("alice/demo", allow_file=True)
+        self.assertEqual(pack["commit"], self.commit)
+        self.assertEqual(pack["name"], "demo")
+
+    def test_github_install_preview_human_confirm_and_remove(self):
+        bare = self.make_bare()
+        allowing = functools.partial(packs.resolve_github_pack, allow_file=True)
+        with mock.patch.object(packs, "github_url", return_value=bare.as_uri()), \
+                mock.patch.object(packs, "resolve_github_pack", allowing):
+            # 1) --yes는 외부 저장소에서 거부된다
+            code, output = self.call("packs", "install", "Alice/Demo", "--yes")
+            self.assertEqual(code, 1, output)
+            self.assertIn("--yes를 쓸 수 없다", output)
+            self.assertFalse((self.skills / "demo").exists())
+
+            # 2) 파이프(non-tty) 입력은 confirm_human이 막는다
+            non_tty = mock.Mock(isatty=mock.Mock(return_value=False))
+            with mock.patch("sys.stdin", non_tty), mock.patch("builtins.input", return_value="y"):
+                code, output = self.call("packs", "install", "Alice/Demo")
+            self.assertEqual(code, 1, output)
+            self.assertIn("매니페스트 밖 외부 저장소", output)
+            self.assertIn(self.commit, output)
+            self.assertFalse((self.skills / "demo").exists())
+
+            # 3) 대화형 터미널에서 사람이 n으로 취소하면 아무것도 바꾸지 않는다
+            p_stdin_n, p_input_n = self._human_input("n")
+            with p_stdin_n, p_input_n:
+                code, output = self.call("packs", "install", "Alice/Demo")
+            self.assertEqual(code, 1, output)
+            self.assertIn("취소했다", output)
+            self.assertFalse((self.skills / "demo").exists())
+
+            # 4) 대화형 터미널에서 사람이 y로 승인하면 SHA 고정 설치된다
+            p_stdin, p_input = self._human_input("y")
+            with p_stdin, p_input:
+                code, output = self.call("packs", "install", "Alice/Demo")
+            self.assertEqual(code, 0, output)
+            self.assertIn("매니페스트 밖 외부 저장소", output)
+            self.assertIn(f"source: {bare.as_uri()}", output)
+            self.assertIn(f"commit: {self.commit}", output)
+            self.assertIn("name: demo", output)
+            self.assertIn(f"설치: {self.skills / 'demo'}", output)
+
+        target = self.skills / "demo"
+        self.assertTrue((target / "SKILL.md").is_file())
+        mark = json.loads((target / packs.MARK).read_text(encoding="utf-8"))
+        self.assertEqual(mark["name"], "demo")
+        self.assertEqual(mark["commit"], self.commit)
+        self.assertEqual(len(mark["commit"]), 40)
+        self.assertEqual(mark["license"], "unknown (외부 GitHub)")
+
+        # 4) wisp packs remove <repo>로 정상 제거된다
+        code, output = self.call("packs", "remove", "demo", "--yes")
+        self.assertEqual(code, 0, output)
+        self.assertIn("지움: ", output)
+        self.assertFalse(target.exists())
+
+    def test_github_missing_skill_md_is_refused_and_keeps_existing(self):
+        # 기존 설치본이 있는 상태에서 SKILL.md 없는 커밋으로 갱신 시도
+        packs.install(self.pack())
+        target = self.skills / "demo"
+        (target / "memo.md").write_text("기존 파일", encoding="utf-8")
+
+        no_skill = self.tmp / "no-skill"
+        no_skill.mkdir()
+        subprocess.run(
+            ["git", "-C", str(no_skill), "init", "-q"], check=True, capture_output=True,
+        )
+        (no_skill / "README.md").write_text("스킬 아님", encoding="utf-8")
+        subprocess.run(
+            ["git", "-C", str(no_skill), "-c", "user.name=t", "-c", "user.email=t@localhost",
+             "-c", "commit.gpgsign=false", "-c", "core.hooksPath=none", "add", "-A"],
+            check=True, capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(no_skill), "-c", "user.name=t", "-c", "user.email=t@localhost",
+             "-c", "commit.gpgsign=false", "-c", "core.hooksPath=none", "commit", "-q", "-m", "no skill"],
+            check=True, capture_output=True,
+        )
+        bare = self.tmp / "no-skill.git"
+        subprocess.run(["git", "clone", "--bare", "-q", str(no_skill), str(bare)], check=True, capture_output=True)
+
+        allowing = functools.partial(packs.resolve_github_pack, allow_file=True)
+        p_stdin, p_input = self._human_input("y")
+        with mock.patch.object(packs, "github_url", return_value=bare.as_uri()), \
+                mock.patch.object(packs, "resolve_github_pack", allowing), \
+                p_stdin, p_input:
+            code, output = self.call("packs", "install", "alice/demo")
+        self.assertEqual(code, 1, output)
+        self.assertIn("SKILL.md가 없다", output)
+        self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), "v1")
+        self.assertEqual((target / "memo.md").read_text(encoding="utf-8"), "기존 파일")
+
+    def test_github_reinstall_backs_up_modified_folder(self):
+        bare = self.make_bare()
+        allowing = functools.partial(packs.resolve_github_pack, allow_file=True)
+        p_stdin, p_input = self._human_input("y")
+        with mock.patch.object(packs, "github_url", return_value=bare.as_uri()), \
+                mock.patch.object(packs, "resolve_github_pack", allowing), \
+                p_stdin, p_input:
+            code, output = self.call("packs", "install", "alice/demo")
+        self.assertEqual(code, 0, output)
+
+        target = self.skills / "demo"
+        (target / "user-note.md").write_text("사용자 메모", encoding="utf-8")
+        (target / "SKILL.md").write_text("사용자 수정본", encoding="utf-8")
+
+        # 원격에 새 커밋 반영 후 재설치 → 기존 수정 폴더 통째 백업
+        self.commit = self.make_source({"SKILL.md": "v2", "sub/a.txt": "a"})
+        bare = self.make_bare("remote-v2.git")
+        p_stdin2, p_input2 = self._human_input("y")
+        with mock.patch.object(packs, "github_url", return_value=bare.as_uri()), \
+                mock.patch.object(packs, "resolve_github_pack", allowing), \
+                p_stdin2, p_input2:
+            code, output = self.call("packs", "install", "alice/demo")
+        self.assertEqual(code, 0, output)
+        self.assertIn("백업으로 옮겼다:", output)
+        self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), "v2")
+        backups = list((self.home / ".wisp" / "backup" / "packs").iterdir())
+        self.assertEqual(len(backups), 1)
+        self.assertEqual((backups[0] / "user-note.md").read_text(encoding="utf-8"), "사용자 메모")
+        self.assertEqual((backups[0] / "SKILL.md").read_text(encoding="utf-8"), "사용자 수정본")
+
+    def test_github_subpath_install_and_manifest_path_rejected(self):
+        self.commit = self.make_source({"skills/sub-skill/SKILL.md": "sub-v1"})
+        bare = self.make_bare("mono.git")
+        allowing = functools.partial(packs.resolve_github_pack, allow_file=True)
+        p_stdin, p_input = self._human_input("y")
+        with mock.patch.object(packs, "github_url", return_value=bare.as_uri()), \
+                mock.patch.object(packs, "resolve_github_pack", allowing), \
+                p_stdin, p_input:
+            code, output = self.call("packs", "install", "alice/monorepo", "--path", "skills/sub-skill")
+        self.assertEqual(code, 0, output)
+        self.assertIn("path: skills/sub-skill", output)
+        target = self.skills / "sub-skill"
+        self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), "sub-v1")
+        self.assertEqual(self.call("packs", "remove", "sub-skill", "--yes")[0], 0)
+
+        # 매니페스트 팩에 --path를 주면 거부한다
+        code, output = self.call("packs", "install", "humanizer", "--path", "skills/x", "--yes")
+        self.assertEqual(code, 1, output)
+        self.assertIn("--path는 외부 GitHub 저장소", output)
 
 
 if __name__ == "__main__":

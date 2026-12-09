@@ -3,7 +3,7 @@
 import argparse
 import sys
 
-from wisp.commands.init import confirm
+from wisp.commands.init import confirm, confirm_human
 from wisp.core import lock, packs
 from wisp.core.atomic import display_path
 from wisp.core.profile_repo import GitError
@@ -24,16 +24,43 @@ def _list() -> int:
     return 0
 
 
-def _install(name: str, assume_yes: bool) -> int:
+def _install(name: str, assume_yes: bool, subpath: str | None = None) -> int:
     pack = next((p for p in packs.load_manifest() if p["name"] == name), None)
+    external = False
     if pack is None:
-        print(f"없는 팩이다: {name}", file=sys.stderr)
+        if "/" not in name:
+            print(f"없는 팩이다: {name}", file=sys.stderr)
+            return 1
+        if assume_yes:
+            print("매니페스트 밖 외부 저장소는 --yes를 쓸 수 없다. 사람이 직접 확인한다.", file=sys.stderr)
+            return 1
+        pack = packs.resolve_github_pack(name, subpath=subpath)
+        external = True
+    elif subpath is not None:
+        print("--path는 외부 GitHub 저장소(<owner/repo>)에서만 쓸 수 있다.", file=sys.stderr)
         return 1
+    if external:
+        print("경고: 매니페스트 밖 외부 저장소 — 출처와 SHA를 직접 확인한다")
     for field in ("name", "description", "source", "commit", "license"):
         print(f"{field}: {pack.get(field, '(저장소 커밋)')}")
-    for folder in packs.targets(pack):
-        print(f"  {display_path(folder)} ({packs.state(pack, folder)})")
-    if not confirm(assume_yes):
+    if "path" in pack:
+        print(f"path: {pack['path']}")
+    target_lines = [f"  {display_path(folder)} ({packs.state(pack, folder)})" for folder in packs.targets(pack)]
+    for line in target_lines:
+        print(line)
+    if external:
+        body = "\n".join([
+            "매니페스트 밖 외부 저장소 — 출처와 SHA를 직접 확인한다",
+            f"name: {pack['name']}",
+            f"source: {pack['source']}",
+            f"commit: {pack['commit']}",
+            *([f"path: {pack['path']}"] if "path" in pack else []),
+            *target_lines,
+        ])
+        ok = confirm_human("wisp 외부 스킬 설치", body)
+    else:
+        ok = confirm(assume_yes)
+    if not ok:
         print("취소했다. 바꾼 것이 없다.")
         return 1
     warnings: list[str] = []
@@ -73,15 +100,20 @@ def _remove(name: str, assume_yes: bool) -> int:
 def run(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="wisp packs")
     actions = parser.add_subparsers(dest="action")
-    for action in ("install", "remove"):
-        sub = actions.add_parser(action)
-        sub.add_argument("name")
-        sub.add_argument("--yes", action="store_true", help="묻지 않고 진행한다")
+    install_sub = actions.add_parser("install")
+    install_sub.add_argument("name")
+    install_sub.add_argument("--path", dest="subpath", default=None, help="외부 GitHub 저장소 안의 스킬 하위 폴더")
+    install_sub.add_argument("--yes", action="store_true", help="묻지 않고 진행한다 (매니페스트 팩 전용)")
+    remove_sub = actions.add_parser("remove")
+    remove_sub.add_argument("name")
+    remove_sub.add_argument("--yes", action="store_true", help="묻지 않고 진행한다")
     args = parser.parse_args(argv)
     try:
         if args.action is None:
             return _list()
-        return (_install if args.action == "install" else _remove)(args.name, args.yes)
+        if args.action == "install":
+            return _install(args.name, args.yes, args.subpath)
+        return _remove(args.name, args.yes)
     except FileNotFoundError as error:
         print(f"packs 실패: {error} (profile이 없으면 `wisp init`을 먼저 실행한다)", file=sys.stderr)
     except lock.Busy as error:

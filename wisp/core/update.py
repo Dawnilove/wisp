@@ -26,7 +26,10 @@ def check() -> dict:
     root = repo_root()
     # `.git`이 없으면 git은 상위 폴더의 저장소를 잡는다.
     if not (root / ".git").exists():
-        raise UpdateError(f"git 저장소가 아니다: {root}")
+        raise UpdateError(
+            f"git 저장소가 아니다: {root} "
+            "(패키지로 설치했다면 `uv tool upgrade wisp` 또는 `pipx upgrade wisp`로 갱신한다)"
+        )
     _require("브랜치에 있지 않다 (detached HEAD)", root, "symbolic-ref", "-q", "HEAD")
     if _require("작업 폴더 상태를 읽지 못했다", root, "status", "--porcelain", "--untracked-files=no"):
         raise UpdateError(f"추적 파일에 커밋하지 않은 변경이 있다: {root}")

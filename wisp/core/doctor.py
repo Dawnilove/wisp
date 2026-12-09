@@ -27,7 +27,8 @@ _FALLBACK = "  폴백: `wisp pending`으로 대기 제안을 확인한다. Codex
 
 
 def repair_command() -> str:
-    return f'"{repo_root() / "install.cmd"}"'
+    installer = repo_root() / "install.cmd"
+    return f'"{installer}"' if installer.is_file() else "wisp init"
 
 
 def python_problem() -> str | None:

@@ -2,12 +2,24 @@
 
 # wisp
 
-Claude Code · Codex · Antigravity의 설정(하네스)을 한 곳에서 관리하는 도구다.
+Claude Code · Codex · Antigravity의 설정(하네스)을 한 곳에서 관리하는 **진화형 하네스** 도구다.
 
-- 각 에이전트의 전역 지시 파일(`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`)에 **WISP 관리 구간**을 쓴다. 구간 밖의 글은 바꾸지 않는다.
-- `/evolve`로 새 규칙을 제안받는다. 사용자가 승인한 것만 반영하고, 되돌릴 수 있다.
-- 프로필(`~/.wisp/profile`)은 로컬 git 저장소다.
+- **진화형 하네스 (`/evolve` → 사람 승인 → `rollback`)**: 에이전트가 `/evolve`로 새 규칙을 제안하면, 사람이 터미널 `y` 또는 확인 창(`confirm_window`, 파이프 입력 차단)으로 승인한 것만 로컬 git 프로필(`~/.wisp/profile`)에 커밋하고 언제든 `wisp rollback`으로 되돌린다.
+- **비침습 관리 구간 (`<!-- BEGIN WISP -->` ~ `<!-- END WISP -->`)**: 각 에이전트의 전역 지시 파일(`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) 안에서 마커 사이만 동기화하고, 구간 밖의 기존 글은 건드리지 않는다.
+- **매 턴 고정 토큰 비용 측정 (`wisp cost`)**: 에이전트별 관리 구간과 파일 전체의 바이트 · 근사 토큰 비용을 바로 확인해 지시 파일 비대화를 막는다.
 - 명령의 출력 문구는 한국어다.
+
+## 동작 흐름
+
+```mermaid
+flowchart LR
+    A["로컬 신호 수집 (동의 시)"] --> B["/evolve 규칙 제안 (pending/)"]
+    B --> C["사람 승인 게이트 (터미널 y / 확인 창, 파이프 차단)"]
+    C --> D["~/.wisp/profile/ 로컬 git 커밋"]
+    D --> E["wisp sync (비침습 구간 동기화)"]
+    D --> F["wisp rollback (최근 승인 되돌리기)"]
+    E --> G["wisp cost (매 턴 고정 토큰 비용)"]
+```
 
 ## 요구 사항
 
@@ -18,6 +30,22 @@ Claude Code · Codex · Antigravity의 설정(하네스)을 한 곳에서 관리
 
 ## 설치
 
+### 방법 1: 1줄 설치 (`uv` 또는 `pipx`, 권장)
+
+저장소 폴더를 따로 관리할 필요 없이 설치한다(clone 폴더 이동 · 삭제 제약 없음).
+
+```powershell
+# uv
+uv tool install git+https://github.com/DotoriLab/wisp
+wisp init
+
+# 또는 pipx
+pipx install git+https://github.com/DotoriLab/wisp
+wisp init
+```
+
+### 방법 2: 저장소 clone 후 설치
+
 ```powershell
 git clone https://github.com/DotoriLab/wisp wisp
 cd wisp
@@ -25,12 +53,12 @@ cd wisp
 ```
 
 - 바꿀 파일 목록을 먼저 보이고, 승인(`y`)한 뒤에만 쓴다.
-- `~/.wisp`를 만들고, 훅과 `evolve` 스킬을 등록하고, 사용자 PATH에 `wisp` 명령을 더한다.
+- `~/.wisp`를 만들고, 훅과 `evolve` 스킬을 등록하며 `~/.wisp/bin`을 사용자 PATH에 더한다. (`uv`/`pipx`가 이미 `wisp`를 PATH에 두었다면 앞쪽 명령 경고가 보일 수 있다.)
 - 마지막에 신호 수집 동의를 묻는다. 동의하지 않으면 수집하지 않는다.
-- **설치한 뒤 저장소 폴더를 옮기거나 지우지 않는다.** 훅과 `wisp` 명령이 이 폴더의 코드를 실행한다.
+- **clone 방식으로 설치한 뒤에는 저장소 폴더를 옮기거나 지우지 않는다.** 훅과 `wisp` 명령이 이 폴더의 코드를 실행한다.
 - 저장소 경로에 `% $ " ` !` 글자(와 둥근 큰따옴표)가 있으면 설치하지 않는다.
 
-선택 기능은 `--with` · `--without`으로 켜고 끈다. 예: `.\install.cmd --with reply-guard,agents`
+선택 기능은 `--with` · `--without`으로 켜고 끈다. 예: `wisp init --with reply-guard,agents` (또는 `.\install.cmd --with reply-guard,agents`)
 
 | 이름 | 하는 일 | 기본 |
 |---|---|---|
@@ -53,15 +81,37 @@ Orca를 쓰면 `--orca` 또는 `--orca-vault <경로>`를 더한다.
 
 - `--yes`로 설치하면 수집은 꺼진 채로 남는다. 켜려면 사용자가 직접 `wisp privacy consent`를 실행한다 (비대화형 터미널에서는 90초 `wisp 수집 동의` 확인 창이 뜨며, 거부는 `wisp privacy consent --no`로 기록한다).
 
-## 확인
+## 확인 · 실행 예시
 
-새 터미널에서 실행한다.
+새 터미널에서 상태, 매 턴 토큰 비용, 대기 제안을 확인한다.
 
 ```powershell
-wisp doctor
+> wisp doctor
+경고: 동의 기록이 없어 수집하지 않는다
+  고치는 명령: wisp privacy consent
+문제 없음
+claude: 훅 설치됨 · 검증됨
+codex: 훅 설치됨 · 미검증
+  폴백: `wisp pending`으로 대기 제안을 확인한다. Codex는 `/hooks`로 훅 신뢰를 승인해야 돈다.
+antigravity: 훅 설치됨 · 검증됨
+선택 파일 agents 꺼짐 · codex-rules 설치됨
+claude: 알림 훅 알림 · 훅 알 수 없음 (수집 꺼짐)
+codex: 알림 폴백 · 훅 미검증
+antigravity: 알림 폴백 · 훅 알 수 없음 (수집 꺼짐)
+대기 제안 1건
+
+> wisp cost
+claude: 관리 구간 6607바이트 ≈ 2099토큰 · 파일 전체 6681바이트 ≈ 2118토큰
+codex: 관리 구간 6849바이트 ≈ 2171토큰 · 파일 전체 6887바이트 ≈ 2180토큰
+antigravity: 관리 구간 7100바이트 ≈ 2261토큰 · 파일 전체 7138바이트 ≈ 2271토큰
+합계 (관리 구간): 약 6531토큰/턴 (근사: ASCII 4자 = 1토큰, 그 밖 1자 = 1토큰)
+
+> wisp pending
+20261209T093000Z-0b7ab3  add_rule  all  2026-12-09T09:30:00Z  수정 전 관련 테스트 파일 먼저 확인
+대기 1건
 ```
 
-문제마다 고치는 명령을 보인다.
+`wisp doctor`는 문제 · 경고마다 고치는 명령을 함께 보인다.
 
 ## 사용
 
@@ -84,8 +134,10 @@ wisp doctor
 ## 팩
 
 ```powershell
-wisp packs                  # 목록과 설치 상태
-wisp packs install <이름>
+wisp packs                                       # 목록과 설치 상태
+wisp packs install <이름>                        # 매니페스트에 등록된 팩 설치
+wisp packs install <owner/repo>                  # 임의 GitHub 저장소의 스킬 설치
+wisp packs install <owner/repo> --path <subpath> # 저장소 안 하위 폴더의 스킬 설치
 wisp packs remove <이름>
 ```
 
@@ -104,7 +156,7 @@ wisp packs remove <이름>
 | `data-iso` | 이 저장소 (일부는 [anatomy](https://github.com/wheresryan22/anatomy), MIT) | 측정 자료의 등각 SVG 그림 |
 | `humanizer-ko` | 이 저장소 (`blader/humanizer` · `IsaacEryn/humanizer-ko` · `rkttu/humanizer-ko` 참고, MIT) | AI 같은 한국어 글 다듬기 (32패턴 + SNS 기준) |
 
-외부 팩은 고정한 커밋을 내려받는다. 같은 이름의 폴더가 이미 있고 wisp가 만든 것이 아니면 건너뛴다. 같은 버전의 변경 없는 재설치는 생략하며, 재설치 · 제거 때 사용자가 추가하거나 고친 파일(또는 판정할 수 없는 파일)이 있으면 폴더를 통째 `~/.wisp/backup/packs/`로 옮기고 경로를 알린다.
+외부 팩은 고정한 커밋을 내려받는다. 매니페스트 밖의 임의 GitHub 저장소(`<owner/repo>`, 하위 폴더는 `--path <subpath>`)를 지정하면 원격 최신 커밋 SHA를 먼저 조회해 출처와 SHA를 미리 보이고, 사람이 직접 확인한 뒤(`--yes` 불가, 터미널 `y` 또는 확인 창) 해당 SHA로 고정 설치한다. 같은 이름의 폴더가 이미 있고 wisp가 만든 것이 아니면 건너뛴다. 같은 버전의 변경 없는 재설치는 생략하며, 재설치 · 제거(`wisp packs remove <이름>`) 때 사용자가 추가하거나 고친 파일(또는 판정할 수 없는 파일)이 있으면 폴더를 통째 `~/.wisp/backup/packs/`로 옮기고 경로를 알린다.
 
 `wisp packs`가 설치하지 않는 선택 플러그인(직접 설치): [agent-guard](packs/agent-guard/README.md), [agent-band](packs/agent-band/README.md), [wisp-band](packs/claude-plugins/wisp-band/README.md).
 
@@ -131,11 +183,14 @@ wisp packs remove <이름>
 ## 업데이트 · 제거
 
 ```powershell
-wisp update       # 받을 커밋을 보이고, 승인하면 fast-forward 뒤 sync
+wisp update       # clone 설치: 받을 커밋을 보이고, 승인하면 fast-forward 뒤 sync
+# uv / pipx 설치: uv tool upgrade wisp 또는 pipx upgrade wisp
 wisp uninstall
 ```
 
 - `wisp update`가 "스킬을 갱신한다"고 알리면 `wisp init`을 다시 실행한다.
+- `uv` · `pipx` 설치 갱신: `uv tool upgrade wisp` (또는 `pipx upgrade wisp`) 뒤 `wisp sync` (또는 `wisp init`)를 실행한다.
+- `uv` · `pipx` 설치 제거: 반드시 `wisp uninstall`을 먼저 실행해 에이전트 훅 · 관리 구간을 정리한 뒤 `uv tool uninstall wisp` (또는 `pipx uninstall wisp`)를 실행한다.
 - 팩은 `wisp packs install <이름>`으로 다시 설치해 갱신한다 (사용자가 추가 · 수정한 파일이 있으면 기존 폴더를 통째 `~/.wisp/backup/packs/`로 옮긴다). 스킬 폴더가 다른 드라이브로 가는 정션이라 옮길 수 없으면, 같은 드라이브의 실제 스킬 폴더 옆 `wisp-pack-backup/`으로 옮기고 경로를 알린다.
 - `evolve` 스킬, Codex 규칙, 에이전트 정의 파일을 고쳤으면 `wisp init` · `wisp uninstall`이 덮거나 지우기 전에 `~/.wisp/backup/files/`에 사본을 남기고 경로를 알린다.
 - `wisp uninstall`은 훅, `evolve` 스킬, 관리 구간, 설치한 팩, `wisp` 명령, PATH 항목, `.wisp-bak` 백업을 지운다. 중간에 실패하면 `wisp` 명령과 PATH 항목을 남긴다. 원인을 고친 뒤 `wisp uninstall`을 다시 실행한다.

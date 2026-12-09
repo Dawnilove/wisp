@@ -46,8 +46,29 @@ _SKILL_DIRS = {
 PROBE = "import sys,struct;sys.exit(not(sys.version_info>=(3,11) and struct.calcsize('P')==8))"
 
 
+def package_root() -> Path:
+    return Path(__file__).resolve().parents[1]
+
+
 def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
+
+
+def is_checkout() -> bool:
+    """git 체크아웃에서 실행 중인가 (저장소 루트에 `wisp-hook.py`가 있다)."""
+    return (repo_root() / "wisp-hook.py").is_file()
+
+
+def packs_root() -> Path:
+    """팩 루트. git 체크아웃이면 `repo_root()/packs`, wheel 설치면 패키지 내 `_packs`를 우선한다."""
+    checkout = repo_root() / "packs"
+    bundled = package_root() / "_packs"
+    primary, fallback = (checkout, bundled) if is_checkout() else (bundled, checkout)
+    if (primary / "manifest.json").is_file():
+        return primary
+    if (fallback / "manifest.json").is_file():
+        return fallback
+    return primary
 
 
 def runs(command: list[str]) -> bool:
@@ -69,12 +90,16 @@ def hook_command(agent: str, kind: str) -> str:
 
     설치할 때 1번 불러 설정 파일에 적는다.
     `sys.executable`은 같은 설치가 `runtime.json`에 쓰는 python이다. 파일의 옛 값(끊긴 경로)을 읽지 않는다.
+    git 체크아웃이면 `wisp-hook.py`를 쓰고, wheel 설치처럼 스크립트가 없으면 `-P -m wisp.hook`을 쓴다.
     """
-    return f'"{sys.executable}" -X utf8 "{repo_root() / "wisp-hook.py"}" {agent} {kind}'
+    if is_checkout():
+        script = repo_root() / "wisp-hook.py"
+        return f'"{sys.executable}" -X utf8 "{script}" {agent} {kind}'
+    return f'"{sys.executable}" -X utf8 -P -m wisp.hook {agent} {kind}'
 
 
 def skill_source(agent: str) -> Path:
-    return repo_root() / "wisp" / "adapters" / agent / "evolve"
+    return package_root() / "adapters" / agent / "evolve"
 
 
 def skill_target(agent: str) -> Path:
@@ -109,7 +134,7 @@ _RULES_MARK = b"# wisp-rules"
 
 
 def rules_source() -> Path:
-    return repo_root() / "wisp" / "adapters" / "codex" / "wisp.rules"
+    return package_root() / "adapters" / "codex" / "wisp.rules"
 
 
 def rules_target() -> Path:
