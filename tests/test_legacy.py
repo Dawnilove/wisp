@@ -136,7 +136,68 @@ class LegacyDetectionTest(_IsolatedHomeCase):
         legacy_rows = [(msg, fix) for msg, fix in problems if fix == legacy.DOCTOR_FIX]
         self.assertEqual(len(legacy_rows), 1)
         self.assertIn("CLAUDE.md", legacy_rows[0][0])
-        self.assertEqual(legacy_rows[0][1], "wisp uninstall (옛 판에서)")
+        self.assertEqual(legacy_rows[0][1], "wisp uninstall (옛 판에서), 안 되면 `clew init`의 안내를 따른다")
+
+    def test_init_message_has_two_paths_and_manual_checklist(self) -> None:
+        msg = legacy.INIT_MESSAGE
+        for token in (
+            "wisp uninstall",
+            "git checkout 5727566^",
+            "git checkout main",
+            "wisp-hook.py",
+            "<!-- BEGIN WISP -->",
+            "<!-- END WISP -->",
+            "wisp.rules",
+            "<!-- wisp-skill -->",
+            "wisp-agent",
+        ):
+            self.assertIn(token, msg)
+
+    def test_find_legacy_handles_nul_vault_without_raising(self) -> None:
+        self.assertEqual(legacy.find_legacy("C:/bad\x00vault"), [])
+
+    def test_find_legacy_skips_oversized_marker_and_rules(self) -> None:
+        claude_md = self.home / ".claude" / "CLAUDE.md"
+        claude_md.parent.mkdir(parents=True)
+        claude_md.write_text("<!-- BEGIN WISP -->\nhello\n<!-- END WISP -->\n", encoding="utf-8")
+        codex_rules = self.home / ".codex" / "rules" / "wisp.rules"
+        codex_rules.parent.mkdir(parents=True)
+        codex_rules.write_text("# wisp-rules\n", encoding="utf-8")
+
+        with mock.patch.object(legacy, "PROFILE_SETTINGS_MAX_BYTES", 5):
+            self.assertEqual(legacy.find_legacy(), [])
+
+    def test_legacy_skill_detected_and_blocks_init(self) -> None:
+        skill_md = self.home / ".claude" / "skills" / "evolve" / "SKILL.md"
+        skill_md.parent.mkdir(parents=True)
+        skill_md.write_text("# evolve\n<!-- wisp-skill -->\n", encoding="utf-8")
+
+        self.assertEqual(legacy.find_legacy(), [skill_md])
+        code, _, err = self._run_init("--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("SKILL.md", err)
+        self.assertFalse(paths.clew_dir().exists())
+
+    def test_legacy_agent_defs_md_and_toml_detected(self) -> None:
+        claude_def = self.home / ".claude" / "agents" / "summarizer.md"
+        claude_def.parent.mkdir(parents=True)
+        claude_def.write_text("---\nname: summarizer\n---\n\nbody\n<!-- wisp-agent -->\n", encoding="utf-8")
+        codex_def = self.home / ".codex" / "agents" / "summarizer.toml"
+        codex_def.parent.mkdir(parents=True)
+        codex_def.write_text('# wisp-agent\nname = "summarizer"\n', encoding="utf-8")
+
+        found = legacy.find_legacy()
+        self.assertEqual(found, [claude_def, codex_def])
+
+    def test_user_skill_and_agent_defs_are_ignored(self) -> None:
+        skill_md = self.home / ".claude" / "skills" / "evolve" / "SKILL.md"
+        skill_md.parent.mkdir(parents=True)
+        skill_md.write_text("# user custom skill\n", encoding="utf-8")
+        claude_def = self.home / ".claude" / "agents" / "summarizer.md"
+        claude_def.parent.mkdir(parents=True)
+        claude_def.write_text("---\nname: summarizer\n---\n\nuser body\n", encoding="utf-8")
+
+        self.assertEqual(legacy.find_legacy(), [])
 
     def test_legacy_hooks_are_not_treated_as_clew_owned(self) -> None:
         self.assertFalse(settings_edit.is_clew('"C:/Python/python.exe" -X utf8 "C:/repo/wisp-hook.py" claude turn_end'))

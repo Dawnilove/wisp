@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from clew.core import cost, guard, legacy, lifecycle, notice, rules, signal_store, state
-from clew.core.adapters import EXTRA_HOOKS, FILE_EXTRAS, HOOKS, PROBE, STATUS, repo_root, rules_status, rules_target, runs
+from clew.core.adapters import EXTRA_HOOKS, FILE_EXTRAS, HOOKS, PROBE, STATUS, UNVERIFIED_EXTRAS, repo_root, rules_status, rules_target, runs
 from clew.core.install import agent_def_conflicts, agent_def_missing, extra_skip_reason, profile_language, settings_file
 from clew.core.paths import (
     AGENTS, NOTICE_AGENTS, PROFILE_SETTINGS_MAX_BYTES, agent_global_file, extra_claude_settings, orca_profile_settings, profile_dir,
@@ -159,7 +159,9 @@ def hook_status() -> list[str]:
             lines.append(_FALLBACK)
     known, unknown = _extras()
     if unknown or any(name in EXTRA_HOOKS for name in known):
-        lines.append("claude: 선택 훅 " + " · ".join(f"{name} {state}" for name, state in extra_states()))
+        lines.append("claude: 선택 훅 " + " · ".join(
+            f"{name} {state}" + (" (미검증)" if name in UNVERIFIED_EXTRAS and state != "꺼짐" else "")  # 판정용 state 값은 그대로 둔다
+            for name, state in extra_states()))
     files = extra_file_states()
     if any(state != "꺼짐" for _, state in files):
         lines.append("선택 파일 " + " · ".join(f"{name} {state}" for name, state in files))

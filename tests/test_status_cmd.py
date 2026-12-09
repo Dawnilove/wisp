@@ -44,7 +44,7 @@ class StatusCommandTest(Case):
         self.assertEqual(out, "clew: 제안 0건 · 승인 규칙 0개 · 마지막 신호 없음\n")
 
     def test_registered(self):
-        self.assertEqual(COMMANDS[-1], "status")
+        self.assertIn("status", COMMANDS)
 
     def test_unknown_argument_exits_two(self):
         with self.assertRaises(SystemExit) as raised, redirect_stderr(io.StringIO()):

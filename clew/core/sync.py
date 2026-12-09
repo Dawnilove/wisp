@@ -8,6 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
+from clew.core import legacy
 from clew.core.atomic import backup_path, check_writable, dedupe_paths, dedupe_plans, write_atomic
 from clew.core.paths import AGENTS, agent_global_file, same_file, vault_file
 from clew.core.profile_repo import check_vault_dir, read_profile
@@ -153,6 +154,9 @@ def _release(path: Path) -> None:
 
 def sync_all() -> list[Path]:
     """profile의 에이전트와 볼트마다 관리 구간을 다시 쓴다. 바뀐 파일을 돌려준다."""
+    legacy_files = legacy.find_legacy()
+    if legacy_files:
+        raise legacy.LegacyInstallError(legacy_files)
     # 모든 파일을 계산 · 검사한 뒤에 쓴다. 하나라도 쓸 수 없으면 아무 파일도 쓰지 않는다.
     found = plan()
     for path, _ in found.plans:

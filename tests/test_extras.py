@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from tests.test_install import TempHome
@@ -185,6 +186,15 @@ class DoctorTest(ExtrasHome):
         self.assertEqual(code, 1, report)
         self.assertIn("문제: 선택 훅 reply-guard이 없다", report)
 
+    def test_unverified_extra_is_marked_in_doctor_line(self):  # reviewfix 3
+        self.init("--with", "token-gate-claude")
+        _, report = self.call(doctor_command)
+        self.assertNotIn("token-gate-antigravity 꺼짐 (미검증)", report)  # 꺼짐에는 표시하지 않는다
+        names = [n for n, _ in doctor.extra_states()]
+        self.assertIn("token-gate-antigravity", names)
+        with unittest.mock.patch.object(doctor, "extra_states", return_value=[("token-gate-antigravity", "설치됨")]):
+            self.assertIn("token-gate-antigravity 설치됨 (미검증)", "\n".join(doctor.hook_status()))
+
     def test_installed_checks_kind_not_only_event(self):
         rows = [settings_edit.Row("Stop", adapters.hook_command("claude", "reply_guard"))]
         self.settings.write_bytes(settings_edit.plan_install(self.settings, "claude", rows))
@@ -303,10 +313,24 @@ class HookProcessTest(ExtrasHome):
 class AdapterTableTest(unittest.TestCase):
     def test_turn_boundary_table_unchanged_and_extras_are_stop_or_session_start(self):
         self.assertEqual({e for rows in adapters.HOOKS.values() for e, _ in rows}, {"UserPromptSubmit", "Stop", "PreInvocation"})
-        self.assertTrue({hook.event for hook in adapters.EXTRA_HOOKS.values()} <= {"Stop", "SessionStart"})
-        self.assertNotIn("PreToolUse", {hook.event for hook in adapters.EXTRA_HOOKS.values()})
-        self.assertEqual({hook.agent for hook in adapters.EXTRA_HOOKS.values()}, {"claude"})
+        self.assertTrue({hook.event for hook in adapters.EXTRA_HOOKS.values()} <= {"Stop", "SessionStart", "PreToolUse", "UserPromptSubmit"})
+        # 도구 호출마다 도는 PreToolUse는 토큰 관문만 쓴다 (2026-12-09). 다른 선택 훅이 쓰면 이 시험이 막는다.
+        self.assertEqual({name for name, hook in adapters.EXTRA_HOOKS.items() if hook.event == "PreToolUse"},
+                         {"token-gate-claude", "token-gate-codex", "token-gate-antigravity"})
+        self.assertEqual({hook.agent for hook in adapters.EXTRA_HOOKS.values()}, {"claude", "codex", "antigravity"})
         self.assertTrue(set(adapters.EXTRA_HOOKS) <= set(adapters.EXTRA_NAMES))
+
+    def test_hook_agent_table_matches_adapters(self):  # reviewfix 5: hook.main의 허용 표와 adapters 표가 어긋나면 실패
+        from clew.core import hook
+
+        pairs = {(h.kind, h.agent) for h in adapters.EXTRA_HOOKS.values()}
+        self.assertEqual(pairs, {(kind, agent) for kind, agents in hook.EXTRA_AGENTS.items() for agent in agents})
+        self.assertEqual(set(hook.EXTRA_AGENTS), set(hook.EXTRA_KINDS))
+
+    def test_unverified_extra_and_cost_note_are_declared(self):  # reviewfix 3 · 6
+        self.assertEqual(adapters.UNVERIFIED_EXTRAS, ("token-gate-antigravity",))
+        self.assertTrue(set(adapters.UNVERIFIED_EXTRAS) <= set(adapters.EXTRA_HOOKS))
+        self.assertIn("모든 셸 호출 직전에 훅 1회 실행", adapters.EXTRA_COST_NOTES["token-gate-claude"])
 
     def test_install_rows_follow_enabled_extras(self):
         rows = install._extra_rows("claude", ["compact-handoff", "agents"])

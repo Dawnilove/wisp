@@ -52,8 +52,14 @@ def _collect(agent: str, kind: str, stdin: BinaryIO | None, now: datetime | None
     signal_store.append(agent, records)
 
 
-EXTRA_KINDS = {"reply_guard": "reply-guard", "compact_handoff": "compact-handoff"}  # kind → `extras` 이름
-EXTRA_STDIN_SECONDS = 5.0  # 선택 훅은 신호 예산(BUDGET)을 쓰지 않는다. 훅 timeout(10초)보다 짧게 기다린다
+EXTRA_KINDS = {"reply_guard": "reply-guard", "compact_handoff": "compact-handoff", "token_gate": "token-gate",
+               "session_length": "session-length"}  # kind → `extras` 이름
+EXTRA_AGENTS = {  # kind → 그 훅을 받는 에이전트. `adapters.EXTRA_HOOKS`와 같아야 한다 (시험이 대조한다)
+    "reply_guard": ("claude",), "compact_handoff": ("claude",),
+    "token_gate": ("claude", "codex", "antigravity"), "session_length": ("claude", "codex"),
+}
+PER_AGENT_KINDS = tuple(kind for kind, agents in EXTRA_AGENTS.items() if agents != ("claude",))  # Claude 밖에서도 도는 선택 훅
+EXTRA_STDIN_SECONDS = 5.0 # 선택 훅은 신호 예산(BUDGET)을 쓰지 않는다. 훅 timeout(10초)보다 짧게 기다린다
 
 
 def _profile_extras() -> tuple[list[str], str]:
@@ -67,15 +73,20 @@ def _profile_extras() -> tuple[list[str], str]:
         return [], "ko"
 
 
-def _run_extra(kind: str, stdin: BinaryIO | None, out: TextIO | None) -> None:
-    """선택 훅(Claude만). 꺼져 있으면 stdin도 읽지 않고 출력 없이 끝낸다. 예외는 올린다 (clew-hook.py가 삼킨다)."""
+def _extra_name(agent: str, kind: str) -> str:
+    """`extras` 이름. 토큰 관문 · 세션 길이만 에이전트마다 따로 켠다 (`token-gate-<agent>`)."""
+    return f"{EXTRA_KINDS[kind]}-{agent}" if kind in PER_AGENT_KINDS else EXTRA_KINDS[kind]
+
+
+def _run_extra(agent: str, kind: str, stdin: BinaryIO | None, out: TextIO | None) -> None:
+    """선택 훅. 꺼져 있으면 stdin도 읽지 않고 출력 없이 끝낸다. 예외는 올린다 (clew-hook.py가 삼킨다)."""
     extras, language = _profile_extras()
-    if EXTRA_KINDS[kind] not in extras:
+    if _extra_name(agent, kind) not in extras:
         return
     data = _read_within(stdin or sys.stdin.buffer, EXTRA_STDIN_SECONDS)
     if data is None or len(data) > MAX_STDIN:
         return
-    raw = data.decode("utf-8", "replace")
+    raw = data.decode("utf-8-sig", "replace")
     # 콘솔 코드 페이지와 무관하게 UTF-8로 쓴다. detach로 하위 스트림은 닫지 않는다.
     stream = out or io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", newline="")
     try:
@@ -83,6 +94,14 @@ def _run_extra(kind: str, stdin: BinaryIO | None, out: TextIO | None) -> None:
             from clew.core import reply_guard
 
             reply_guard.main(raw, stream, enabled=True, language=language)
+        elif kind == "token_gate":
+            from clew.core import token_gate
+
+            token_gate.main(agent, raw, stream)
+        elif kind == "session_length":
+            from clew.core import session_length
+
+            session_length.main(raw, stream)
         else:
             from clew.core import compact_handoff
 
@@ -102,8 +121,8 @@ def main(
 ) -> None:
     """argv = [agent, kind]. 예외는 그대로 올린다 (잡는 것은 clew-hook.py)."""
     deadline = clock() + BUDGET
-    if len(argv) == 2 and argv[0] == "claude" and argv[1] in EXTRA_KINDS:
-        return _run_extra(argv[1], stdin, out)
+    if len(argv) == 2 and argv[0] in EXTRA_AGENTS.get(argv[1], ()):
+        return _run_extra(argv[0], argv[1], stdin, out)
     if len(argv) != 2 or argv[0] not in paths.AGENTS or argv[1] not in signal.KINDS:
         return
     agent, kind = argv

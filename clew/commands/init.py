@@ -112,7 +112,8 @@ def _extra_target(name: str, agents: list[str]) -> str:
     """미리보기에 보일 쓰기 대상 (원칙 6)."""
     hook = adapters.EXTRA_HOOKS.get(name)
     if hook:
-        return f"{hook.agent} {hook.event} 훅"
+        note = adapters.EXTRA_COST_NOTES.get(name)
+        return f"{hook.agent} {hook.event} 훅" + (f". {note}" if note else "")
     if name == "codex-rules":
         return f"{adapters.rules_target()}. 확인만 더하는 규칙 4개"
     return ", ".join(f"{install.agent_def_folder(agent)}에 정의 {len(install.agent_def_names(agent))}개" for agent in agents)
@@ -238,9 +239,7 @@ def run(argv: list[str]) -> int:
         return 1
     legacy_files = legacy.find_legacy(args.orca_vault)
     if legacy_files:
-        for path in legacy_files:
-            print(f"발견: {display_path(path)}", file=sys.stderr)
-        print(legacy.INIT_MESSAGE, file=sys.stderr)
+        print(legacy.format_error(legacy_files), file=sys.stderr)
         return 1
     warnings: list[str] = []
     try:

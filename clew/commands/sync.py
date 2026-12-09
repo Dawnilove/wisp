@@ -8,6 +8,7 @@ from pathlib import Path
 from clew.commands.init import confirm
 from clew.core import notice
 from clew.core.atomic import display_path
+from clew.core.legacy import LegacyInstallError
 from clew.core.profile_repo import GitError
 from clew.core.sync import plan, sync_all
 
@@ -51,6 +52,9 @@ def _sync(argv: list[str]) -> int:
             return 1
         # 확인을 기다리는 동안의 사용자 편집을 덮지 않게 지금 파일에서 다시 계산한다.
         changed = sync_all()
+    except LegacyInstallError as error:
+        print(error, file=sys.stderr)
+        return 1
     except FileNotFoundError as error:
         print(f"sync 실패: 파일이 없다 ({error.filename}). `clew init`을 먼저 실행한다.", file=sys.stderr)
         return 1

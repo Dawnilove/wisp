@@ -25,16 +25,28 @@ class ExtraHook(NamedTuple):
     marker: str  # 같은 일을 하는 사용자 훅의 이름 조각 (중복 설치를 건너뛰는 판정)
 
 
-# `profile.json`의 `extras`에 쓸 수 있는 이름. 앞 둘은 훅, 뒤 둘은 파일(Codex 규칙 · 에이전트 정의)이다.
-EXTRA_NAMES = ("reply-guard", "compact-handoff", "agents", "codex-rules")
+# `profile.json`의 `extras`에 쓸 수 있는 이름. `reply-guard` · `compact-handoff` · `token-gate-*`는 훅, `agents` · `codex-rules`는 파일(에이전트 정의 · Codex 규칙)이다.
+EXTRA_NAMES = ("reply-guard", "compact-handoff", "token-gate-claude", "token-gate-codex", "token-gate-antigravity",
+               "session-length-claude", "session-length-codex", "agents", "codex-rules")
 FILE_EXTRAS = ("agents", "codex-rules")
 # `profile.json`에 `extras` 키가 없을 때의 기본값. 키가 있으면 (빈 목록이어도) 그 값만 쓴다. 끄면 `[]`가 남는다.
 DEFAULT_EXTRAS = ("codex-rules",)
 EXTRA_HOOKS = {
     "reply-guard": ExtraHook("claude", "Stop", None, "reply_guard", 10, "korean-reply-guard"),
     "compact-handoff": ExtraHook("claude", "SessionStart", "compact", "compact_handoff", 15, "read-handoff-after-compact"),
+    # 선택 훅 1개는 에이전트 1개에 묶여 있어서 토큰 관문은 에이전트마다 따로 둔다. matcher는 각 에이전트의 도구 이름이다.
+    "token-gate-claude": ExtraHook("claude", "PreToolUse", "Agent|Task|Bash|PowerShell", "token_gate", 10, "token-gate"),
+    "token-gate-codex": ExtraHook("codex", "PreToolUse", "Agent|spawn_agent|Bash", "token_gate", 10, "token-gate"),
+    "token-gate-antigravity": ExtraHook("antigravity", "PreToolUse", "run_command", "token_gate", 10, "token-gate"),
+    # 사용자 입력 직전 이벤트. Antigravity는 훅 출력 형식을 확인하지 못해 두지 않는다.
+    "session-length-claude": ExtraHook("claude", "UserPromptSubmit", None, "session_length", 10, "session-length"),
+    "session-length-codex": ExtraHook("codex", "UserPromptSubmit", None, "session_length", 10, "session-length"),
 }
 STATUS = {"claude": "검증됨", "codex": "미검증", "antigravity": "검증됨"}
+# 에이전트 훅은 검증됐어도 이 선택 훅의 이벤트 이름 · 입력 모양 · 거부 JSON은 실제 에이전트에서 확인하지 못했다 (삭제하지 않는다)
+UNVERIFIED_EXTRAS = ("token-gate-antigravity",)
+# 켤 때 보이는 설치 미리보기가 덧붙일 비용 안내 (`commands/init.py`의 `_extra_target`이 쓴다)
+EXTRA_COST_NOTES = {"token-gate-claude": "모든 셸 호출 직전에 훅 1회 실행 (파이썬 프로세스 1개)"}
 
 _SKILL_MARK = b"<!-- clew-skill -->"
 _SKILL_DIRS = {

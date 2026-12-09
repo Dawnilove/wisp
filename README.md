@@ -10,7 +10,7 @@ Claude Code · Codex · Antigravity의 설정(하네스)을 한 곳에서 관리
 
 - **진화형 하네스 (`/evolve` → 사람 승인 → `rollback`)**: 에이전트가 `/evolve`로 새 규칙을 제안하면, 사람이 터미널 `y` 또는 확인 창(`confirm_window`, 파이프 입력 차단)으로 승인한 것만 로컬 git 프로필(`~/.clew/profile`)에 커밋하고 언제든 `clew rollback`으로 되돌린다.
 - **비침습 관리 구간 (`<!-- BEGIN CLEW -->` ~ `<!-- END CLEW -->`)**: 각 에이전트의 전역 지시 파일(`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) 안에서 마커 사이만 동기화하고, 구간 밖의 기존 글은 건드리지 않는다.
-- **매 턴 고정 토큰 비용 측정 (`clew cost`)**: 에이전트별 관리 구간과 파일 전체의 바이트 · 근사 토큰 비용을 바로 확인해 지시 파일 비대화를 막는다.
+- **매 턴 고정 토큰 비용 측정 (`clew cost`)**: 에이전트별 관리 구간과 파일 전체는 물론 설치된 스킬 · 에이전트 `description`의 바이트 · 근사 토큰 비용까지 바로 확인(`--detail`로 개별 내역 출력)해 지시 파일 비대화를 막는다.
 - 명령의 출력 문구는 한국어다.
 
 ## 동작 흐름
@@ -69,9 +69,24 @@ cd clew
 | `codex-rules` | Codex에 확인만 더하는 규칙 4개 ([한계](docs/core/Codex_규칙_한계.md)) | 켬 |
 | `reply-guard` | Claude의 마지막 답이 영어 위주면 한국어로 다시 쓰게 한다 | 끔 |
 | `compact-handoff` | Claude 컴팩트 뒤에 `HANDOFF.compact.md` 또는 `HANDOFF.md`를 읽게 한다 | 끔 |
+| `token-gate-claude` | `sleep` 폴링 루프 · 금지된 워커 모델 호출을 사전 차단하는 토큰 관문 훅 (Claude) | 끔 |
+| `token-gate-codex` | `sleep` 폴링 루프 · 금지된 워커 모델 호출을 사전 차단하는 토큰 관문 훅 (Codex) | 끔 |
+| `token-gate-antigravity` | `sleep` 폴링 루프 · 금지된 워커 모델 호출을 사전 차단하는 토큰 관문 훅 (Antigravity, **미검증**) | 끔 |
+| `session-length-claude` | 대화 기록이 1.5MB를 넘으면 컴팩트 · 새 세션을 안내하는 세션 길이 알림 훅 (Claude) | 끔 |
+| `session-length-codex` | 대화 기록이 1.5MB를 넘으면 컴팩트 · 새 세션을 안내하는 세션 길이 알림 훅 (Codex) | 끔 |
 | `agents` | 하위 에이전트 정의 파일을 설치한다 | 끔 |
 
 Orca를 쓰면 `--orca` 또는 `--orca-vault <경로>`를 더한다.
+
+멀티 에이전트 초기 설정이 필요하면 `--main-agent`를 함께 쓴다:
+
+```powershell
+clew init --main-agent claude
+clew init --main-agent antigravity --role "화면 검증=Codex"
+```
+
+- `--main-agent <claude|antigravity|codex>`는 `--orca`를 포함하며, 지정한 메인 에이전트 중심으로 5개 역할 배정표(`orca.roles`)를 자동 작성해 미리 보여 준다.
+- 대화형 터미널에서는 미리보기 직후 역할을 세부 조정할 수 있고, `--role "역할=값"`(여러 번 지정 가능)으로 언제든 특정 역할만 덮어쓸 수 있다.
 
 ### 에이전트에게 설치를 맡길 때
 
@@ -133,7 +148,12 @@ antigravity: 관리 구간 7100바이트 ≈ 2261토큰 · 파일 전체 7138바
 
 `approve` · `edit` · `reject` · `rollback`은 사람의 확인(터미널의 `y` 또는 확인 창)이 필요하다. 파이프 입력은 받지 않는다.
 
-그 밖: `clew status` (한 줄 상태), `clew sync` (관리 구간 다시 쓰기), `clew cost` (매 턴 고정 비용), `clew report --weeks 4` (주간 승인 수 · 토큰).
+그 밖:
+- `clew status`: 한 줄 상태
+- `clew sync`: 관리 구간 다시 쓰기
+- `clew cost` / `clew cost --detail`: 관리 구간 · 파일 전체와 함께 설치된 스킬 · 에이전트 `description` 바이트 · 근사 토큰을 계측 (`--detail`은 개별 내역 표시)
+- `clew report --weeks 4`: 주간 승인 수 · 토큰
+- `clew mcp print <카탈로그> [--agent claude|codex|antigravity]`: 표준 `.mcp.json` 카탈로그에서 에이전트별 MCP 설정 조각을 **출력만** 한다(에이전트 설정 파일 읽기 · 쓰기 없음, 평문 토큰 · 개인키 · 비밀 대입 3종 차단). Obsidian 볼트 시맨틱 검색(`tobi/qmd`) 레시피는 [MCP 카탈로그 안내](docs/core/mcp_카탈로그_안내.md)를 참고한다.
 
 ## 팩
 
@@ -159,14 +179,19 @@ clew packs remove <이름>
 | `ship` | 이 저장소 | 커밋 · push 전 점검 |
 | `data-iso` | 이 저장소 (일부는 [anatomy](https://github.com/wheresryan22/anatomy), MIT) | 측정 자료의 등각 SVG 그림 |
 | `humanizer-ko` | 이 저장소 (`blader/humanizer` · `IsaacEryn/humanizer-ko` · `rkttu/humanizer-ko` 참고, MIT) | AI 같은 한국어 글 다듬기 (32패턴 + SNS 기준) |
+| `spec` | 이 저장소 | 코드 작성 전 명세 규율 (목표 · 비목표 · 범위 · 실패 한계 · 검증 명령) |
+| `tdd-debug` | 이 저장소 | Red-Green-Refactor TDD와 근본 원인 디버깅 (합리화 방지 표 포함) |
+| `recall` | 이 저장소 | 코딩 세션용 Obsidian 볼트 위키 3단계 읽기 전용 조회 |
+| `collab-lead` | 이 저장소 | 멀티 에이전트 총괄 조율 절차 (위임 · 지시서 · 동시성 · 멈춤 처리) |
+| `paper-report` | 이 저장소 | IEEE Transactions / Science 2단 학술지 양식의 기술 · 연구 보고서(PDF) 조판 |
 
-외부 팩은 고정한 커밋을 내려받는다. 매니페스트 밖의 임의 GitHub 저장소(`<owner/repo>`, 하위 폴더는 `--path <subpath>`)를 지정하면 원격 최신 커밋 SHA를 먼저 조회해 출처와 SHA를 미리 보이고, 사람이 직접 확인한 뒤(`--yes` 불가, 터미널 `y` 또는 확인 창) 해당 SHA로 고정 설치한다. 같은 이름의 폴더가 이미 있고 clew가 만든 것이 아니면 건너뛴다. 같은 버전의 변경 없는 재설치는 생략하며, 재설치 · 제거(`clew packs remove <이름>`) 때 사용자가 추가하거나 고친 파일(또는 판정할 수 없는 파일)이 있으면 폴더를 통째 `~/.clew/backup/packs/`로 옮기고 경로를 알린다.
+기본 매니페스트에는 외부 팩 4종과 로컬 스킬 팩 13종(총 17종)이 들어 있다. 외부 팩은 고정한 커밋을 내려받는다. 매니페스트 밖의 임의 GitHub 저장소(`<owner/repo>`, 하위 폴더는 `--path <subpath>`)를 지정하면 원격 최신 커밋 SHA를 먼저 조회해 출처와 SHA를 미리 보이고, 사람이 직접 확인한 뒤(`--yes` 불가, 터미널 `y` 또는 확인 창) 해당 SHA로 고정 설치한다. 같은 이름의 폴더가 이미 있고 clew가 만든 것이 아니면 건너뛴다. 같은 버전의 변경 없는 재설치는 생략하며, 재설치 · 제거(`clew packs remove <이름>`) 때 사용자가 추가하거나 고친 파일(또는 판정할 수 없는 파일)이 있으면 폴더를 통째 `~/.clew/backup/packs/`로 옮기고 경로를 알린다.
 
 `clew packs`가 설치하지 않는 선택 플러그인(직접 설치): [agent-guard](packs/agent-guard/README.md), [agent-band](packs/agent-band/README.md), [clew-band](packs/claude-plugins/clew-band/README.md).
 
 ## 훅과 수집하는 데이터
 
-설치하면 에이전트마다 턴 시작 · 끝 훅 2개를 등록한다. 대기 제안이 있으면 Claude의 턴 시작 때 1줄을 알린다. 선택 훅(`reply-guard`, `compact-handoff`)은 아무것도 저장하지 않는다.
+설치하면 에이전트마다 턴 시작 · 끝 훅 2개를 등록한다. 대기 제안이 있으면 Claude의 턴 시작 때 1줄을 알린다. 선택 훅(`reply-guard`, `compact-handoff`, `token-gate-*`)은 아무것도 저장하지 않으며, `session-length-*`는 중복 알림 방지용 구간 번호만 임시 폴더에 기록한다(대화 내용은 읽지 않는다).
 
 신호는 **동의한 경우에만** 저장한다.
 
@@ -202,11 +227,14 @@ clew uninstall
 
 ## 기존 wisp에서 옮기기
 
-1. **먼저** 옛 판에서 `wisp uninstall`을 실행한다. **코드를 갱신하기 전에 한다.** 이 순서를 어기고 옛 훅이 남은 채 코드를 갱신하면 훅 파일이 사라져 에이전트 턴이 막힐 수 있다. 막혔으면 에이전트 설정 파일에서 `wisp-hook.py` 항목을 직접 지운다.
+1. **먼저** 옛 설치를 정리한다. **코드를 갱신하기 전에 한다.**
+   - A. 옛 판을 아직 실행할 수 있으면 `wisp uninstall`을 실행한다.
+   - B. 코드가 이미 `clew`로 바뀌었으면 `git checkout 5727566^`로 옛 판을 되살려 `wisp uninstall`을 실행한 뒤 `git checkout main`으로 돌아온다. 또는 아래 항목을 직접 지운다: 에이전트 설정의 `wisp-hook.py` 훅 항목, `CLAUDE.md` · `AGENTS.md` · `GEMINI.md`의 `<!-- BEGIN WISP -->`~`<!-- END WISP -->`, `~/.codex/rules/wisp.rules`, `<!-- wisp-skill -->`가 든 `evolve` 스킬 폴더, `wisp-agent` 표시가 든 에이전트 정의 파일.
 2. `~/.wisp`를 `~/.clew`로 복사한다. `bin\`, `runtime.json`, `wisp.lock`은 복사하지 않는다 (승인한 규칙이 든 `profile\`과 대기 제안 `pending\`이 핵심이다).
 3. `%LOCALAPPDATA%\wisp`를 `%LOCALAPPDATA%\clew`로 복사한다 (수집 동의와 신호).
 4. uv 또는 pipx로 설치했다면 `uv tool uninstall wisp` 또는 `pipx uninstall wisp`를 실행한다.
 5. `clew`를 설치하고 `clew init`, `clew doctor`를 실행한다.
+6. `clew privacy resume`을 실행한다 (옛 `wisp uninstall`이 수집을 일시정지로 남기고, 3단계에서 `state.json`이 함께 복사된다).
 
 - 옛 설치가 남아 있으면 `clew init`은 아무것도 쓰지 않고 멈추고, `clew doctor`가 문제로 알린다.
 - 옛 승인은 `clew rollback`으로 계속 되돌릴 수 있다.

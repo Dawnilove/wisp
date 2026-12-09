@@ -10,7 +10,7 @@ An **evolving harness** manager for Claude Code, Codex, and Antigravity from one
 
 - **Evolving harness (`/evolve` → human approval → `rollback`)**: Your agent proposes new rules via `/evolve`; only proposals you explicitly approve in a terminal (`y`) or confirmation window (`confirm_window`, piped input blocked) are committed to your local git profile (`~/.clew/profile`), and you can undo them anytime with `clew rollback`.
 - **Non-invasive managed block (`<!-- BEGIN CLEW -->` ~ `<!-- END CLEW -->`)**: Syncs only the marked region inside each agent's global instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) without touching any text outside it.
-- **Per-turn fixed token cost (`clew cost`)**: Measures bytes and approximate tokens for both the managed block and the full instruction file per agent so prompt bloat stays visible.
+- **Per-turn fixed token cost (`clew cost`)**: Measures bytes and approximate tokens for each agent's managed block, full instruction file, and installed skill/agent `description` metadata (`--detail` for per-item breakdown) so prompt bloat stays visible.
 - Command output and the bundled rules are in Korean.
 
 ## How it works
@@ -69,9 +69,24 @@ Toggle optional features with `--with` / `--without`, e.g. `clew init --with rep
 | `codex-rules` | Adds 4 confirm-only rules to Codex ([limits, Korean](docs/core/Codex_규칙_한계.md)) | on |
 | `reply-guard` | Makes Claude rewrite a mostly-English final reply in Korean | off |
 | `compact-handoff` | After a Claude compact, feeds it `HANDOFF.compact.md` or `HANDOFF.md` | off |
+| `token-gate-claude` | Token-gate hook that blocks `sleep` polling loops and disallowed worker model calls (Claude) | off |
+| `token-gate-codex` | Token-gate hook that blocks `sleep` polling loops and disallowed worker model calls (Codex) | off |
+| `token-gate-antigravity` | Token-gate hook that blocks `sleep` polling loops and disallowed worker model calls (Antigravity, **unverified**) | off |
+| `session-length-claude` | Session-length notice hook that suggests `/compact` or a new session once transcript size exceeds 1.5 MB (Claude) | off |
+| `session-length-codex` | Session-length notice hook that suggests `/compact` or a new session once transcript size exceeds 1.5 MB (Codex) | off |
 | `agents` | Installs subagent definition files | off |
 
 For Orca, add `--orca` or `--orca-vault <path>`.
+
+For multi-agent initial setup, pass `--main-agent`:
+
+```powershell
+clew init --main-agent claude
+clew init --main-agent antigravity --role "화면 검증=Codex"
+```
+
+- `--main-agent <claude|antigravity|codex>` implies `--orca` and automatically generates and previews a 5-role assignment table (`orca.roles`) centered on your chosen main agent.
+- In an interactive terminal you can fine-tune the table right after the preview, or override specific roles anytime with `--role "<role>=<value>"` (repeatable).
 
 ### Installing through an agent
 
@@ -133,7 +148,12 @@ Each problem or warning in `clew doctor` comes with the command that fixes it.
 
 `approve`, `edit`, `reject` and `rollback` need a human confirmation (`y` in a terminal, or a confirmation window). Piped input is not accepted.
 
-Also: `clew status` (one-line state), `clew sync` (rewrite the managed blocks), `clew cost` (fixed per-turn cost), `clew report --weeks 4` (weekly approvals and tokens).
+Also:
+- `clew status`: one-line state
+- `clew sync`: rewrite the managed blocks
+- `clew cost` / `clew cost --detail`: measure managed block, full file, and installed skill/agent `description` bytes and approximate tokens (`--detail` lists individual items)
+- `clew report --weeks 4`: weekly approvals and tokens
+- `clew mcp print <catalog> [--agent claude|codex|antigravity]`: **print-only** MCP config snippets from a standard `.mcp.json` catalog (zero reads/writes to agent config files; blocks 3 plaintext secret classes: tokens, private keys, secret assignments). For an Obsidian vault semantic search recipe (`tobi/qmd`), see the [MCP catalog guide (Korean)](docs/core/mcp_카탈로그_안내.md).
 
 ## Packs
 
@@ -159,14 +179,19 @@ clew packs remove <name>
 | `ship` | this repo | Pre-commit / pre-push checklist |
 | `data-iso` | this repo (partly from [anatomy](https://github.com/wheresryan22/anatomy), MIT) | Isometric SVG figures of measured data |
 | `humanizer-ko` | this repo (adapted from `blader/humanizer`, `IsaacEryn/humanizer-ko`, `rkttu/humanizer-ko`, MIT) | De-AI Korean prose (32 patterns + SNS guide) |
+| `spec` | this repo | Pre-code spec discipline (goal, non-goals, scope, failure bounds, verification command) |
+| `tdd-debug` | this repo | Red-Green-Refactor TDD and root-cause debugging (with anti-rationalization table) |
+| `recall` | this repo | Read-only 3-layer Obsidian vault wiki lookup for coding sessions |
+| `collab-lead` | this repo | On-demand multi-agent lead coordination procedures (delegation, briefs, concurrency, stall handling) |
+| `paper-report` | this repo | IEEE Transactions / Science two-column academic journal format for technical/research reports (PDF) |
 
-External packs are downloaded at a pinned commit. When you pass an arbitrary GitHub repo outside the manifest (`<owner/repo>`, or `--path <subpath>` for a subfolder), clew first resolves the latest remote commit SHA, previews the source and SHA, and installs pinned to that SHA only after human confirmation (`--yes` is not allowed; requires terminal `y` or confirmation window). A folder with the same name that clew did not create is left alone. Unchanged reinstalls of the same version are skipped. On reinstall or removal (`clew packs remove <name>`), if a pack folder has files you added or edited (or anything that cannot be verified), clew moves the whole folder to `~/.clew/backup/packs/` and prints the path.
+The bundled manifest includes 17 packs (4 external + 13 local). External packs are downloaded at a pinned commit. When you pass an arbitrary GitHub repo outside the manifest (`<owner/repo>`, or `--path <subpath>` for a subfolder), clew first resolves the latest remote commit SHA, previews the source and SHA, and installs pinned to that SHA only after human confirmation (`--yes` is not allowed; requires terminal `y` or confirmation window). A folder with the same name that clew did not create is left alone. Unchanged reinstalls of the same version are skipped. On reinstall or removal (`clew packs remove <name>`), if a pack folder has files you added or edited (or anything that cannot be verified), clew moves the whole folder to `~/.clew/backup/packs/` and prints the path.
 
 Optional plugins that `clew packs` does not install (install by hand, docs in Korean): [agent-guard](packs/agent-guard/README.md), [agent-band](packs/agent-band/README.md), [clew-band](packs/claude-plugins/clew-band/README.md).
 
 ## Hooks and collected data
 
-Installation registers 2 hooks per agent (turn start and turn end). When proposals are waiting, Claude shows a one-line notice at turn start. The optional hooks (`reply-guard`, `compact-handoff`) store nothing.
+Installation registers 2 hooks per agent (turn start and turn end). When proposals are waiting, Claude shows a one-line notice at turn start. The optional hooks (`reply-guard`, `compact-handoff`, `token-gate-*`) store nothing; `session-length-*` writes only a zone number to the temp folder to avoid duplicate notices (it never reads conversation text).
 
 Signals are stored **only if you consent**.
 
@@ -202,11 +227,14 @@ clew uninstall
 
 ## Migrating from wisp
 
-1. **First**, run `wisp uninstall` from the old version **before updating the code**. If you update the code while old hooks are still registered, the hook file disappears and can block agent turns. If that happens, remove the `wisp-hook.py` entry directly from your agent config file.
+1. **First**, remove the old installation **before updating the code**.
+   - A. If you can still run the old version, run `wisp uninstall`.
+   - B. If the code has already been updated to `clew`, run `git checkout 5727566^`, run `wisp uninstall`, and then return with `git checkout main`. Otherwise, remove these items manually: `wisp-hook.py` hook entries in your agent config files, `<!-- BEGIN WISP -->` to `<!-- END WISP -->` in `CLAUDE.md` / `AGENTS.md` / `GEMINI.md`, `~/.codex/rules/wisp.rules`, any `evolve` skill folder containing `<!-- wisp-skill -->`, and any agent definition file marked with `wisp-agent`.
 2. Copy `~/.wisp` to `~/.clew`. Do not copy `bin\`, `runtime.json`, or `wisp.lock` (`profile\` with approved rules and `pending\` with queued proposals are what matter).
 3. Copy `%LOCALAPPDATA%\wisp` to `%LOCALAPPDATA%\clew` (collection consent and signals).
 4. If installed via `uv` or `pipx`, run `uv tool uninstall wisp` or `pipx uninstall wisp`.
 5. Install `clew`, then run `clew init` and `clew doctor`.
+6. Run `clew privacy resume` (the old `wisp uninstall` leaves collection paused, and step 3 copies `state.json` along with that paused state).
 
 - If an old installation remains, `clew init` stops without writing anything and `clew doctor` reports it as a problem.
 - Earlier approvals can still be undone with `clew rollback`.
