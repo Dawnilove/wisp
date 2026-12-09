@@ -12,6 +12,11 @@ from clew.core.region import has_marker
 
 _VAULT_MAX = 500
 _ROLE_MAX = 80
+_AGENT_LABELS = {
+    "claude": "Claude",
+    "codex": "Codex",
+    "antigravity": "Antigravity",
+}
 
 # 개인 값이 아닌 고정값. 이 저장소에만 로컬로 쓴다. 줄바꿈 변환과 서명 창은 끈다.
 # 사용자의 전역 git 설정이 커밋 · revert를 바꾸지 못하게 덮어쓴다.
@@ -226,6 +231,90 @@ def set_orca(vault: str | None) -> bool:
         _check_orca(orca)
         data["orca"] = orca
         return "clew init: orca 설정"
+
+    return _update_profile(change)
+
+
+def build_roles_for_main(main_agent: str, available_agents: list[str] | tuple[str, ...]) -> dict[str, str]:
+    """메인 에이전트와 설치된 에이전트 목록으로 `ORCA_ROLES` 5개 역할 배정표를 만든다."""
+    if main_agent not in AGENTS:
+        raise ValueError(f"알 수 없는 메인 에이전트: {main_agent} (가능: {', '.join(AGENTS)})")
+    unknown = set(available_agents) - set(AGENTS)
+    if unknown:
+        raise ValueError(f"알 수 없는 에이전트: {sorted(unknown)}")
+
+    present = set(available_agents) | {main_agent}
+    main_label = _AGENT_LABELS[main_agent]
+
+    def chain(order: tuple[str, ...]) -> str:
+        return " → ".join(_AGENT_LABELS[a] for a in order if a in present)
+
+    def first_in(order: tuple[str, ...]) -> str | None:
+        for agent in order:
+            if agent in present:
+                return _AGENT_LABELS[agent]
+        return None
+
+    if main_agent == "claude":
+        design_helper = first_in(("antigravity", "codex"))
+        design = f"{main_label} → {design_helper}" if design_helper else main_label
+        impl_helper = first_in(("codex", "antigravity"))
+        impl = f"{main_label} → {impl_helper}" if impl_helper else main_label
+        review_others = [_AGENT_LABELS[a] for a in ("antigravity", "codex") if a in present]
+        screen = first_in(("antigravity", "codex", "claude")) or main_label
+    elif main_agent == "antigravity":
+        design_helper = first_in(("claude", "codex"))
+        design = f"{main_label} → {design_helper}" if design_helper else main_label
+        impl = chain(("antigravity", "codex", "claude"))
+        review_others = [_AGENT_LABELS[a] for a in ("claude", "codex") if a in present]
+        screen = chain(("antigravity", "codex"))
+    else:  # codex
+        design_helper = first_in(("claude", "antigravity"))
+        design = f"{main_label} → {design_helper}" if design_helper else main_label
+        impl_helper = first_in(("claude", "antigravity"))
+        impl = f"{main_label} → {impl_helper}" if impl_helper else main_label
+        review_others = [_AGENT_LABELS[a] for a in ("claude", "antigravity") if a in present]
+        screen = chain(("antigravity", "codex"))
+
+    if len(review_others) >= 2:
+        review = f"{' 또는 '.join(review_others)} (구현자 외)"
+    elif len(review_others) == 1:
+        review = f"{review_others[0]} (구현자 외)"
+    else:
+        review = main_label
+
+    roles = {
+        "총괄": main_label,
+        "설계 · 조사": design,
+        "구현": impl,
+        "리뷰 · 통합 검증": review,
+        "화면 검증": screen,
+    }
+    _check_orca({"roles": roles})
+    return roles
+
+
+def check_orca_roles(roles: dict[str, str]) -> dict[str, str]:
+    """`orca.roles` 입구 검사. 키 · 값 형식이 틀리면 ValueError."""
+    _check_orca({"roles": roles})
+    return {role: roles[role] for role in ORCA_ROLES if role in roles}
+
+
+def set_orca_roles(roles: dict[str, str]) -> bool:
+    """`orca.roles`를 검증 · 갱신하고 로컬 git에 커밋한다 (`orca` 키가 없으면 만든다). 바뀌었으면 True."""
+    checked = check_orca_roles(roles)
+
+    def change(data: dict) -> str | None:
+        orca = dict(data.get("orca") or {})
+        if checked:
+            orca["roles"] = checked
+        else:
+            orca.pop("roles", None)
+        if "orca" in data and data["orca"] == orca:
+            return None
+        _check_orca(orca)
+        data["orca"] = orca
+        return "clew init: orca 역할 설정"
 
     return _update_profile(change)
 

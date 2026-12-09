@@ -6,9 +6,9 @@ from pathlib import Path
 
 from clew.commands.confirm_window import DEFAULT_TIMEOUT_S, ask_in_window
 from clew.commands.doctor import print_other_hooks
-from clew.core import adapters, datastore, doctor, install, legacy, profile_repo, state
+from clew.core import adapters, datastore, doctor, install, legacy, profile_repo, state, sync
 from clew.core.atomic import display_path
-from clew.core.paths import agent_global_file, profile_dir, runtime_file, state_file
+from clew.core.paths import AGENTS, ORCA_ROLES, agent_global_file, profile_dir, runtime_file, state_file
 from clew.core.status import collection_text
 
 
@@ -118,13 +118,83 @@ def _extra_target(name: str, agents: list[str]) -> str:
     return ", ".join(f"{install.agent_def_folder(agent)}에 정의 {len(install.agent_def_names(agent))}개" for agent in agents)
 
 
+def _parse_role_overrides(items: list[str]) -> dict[str, str]:
+    """`--role "역할=값"` 목록을 파싱하고 검증한다."""
+    parsed: dict[str, str] = {}
+    for item in items:
+        if "=" not in item:
+            raise ValueError(f"--role 형식은 '역할=값'이어야 한다: {item}")
+        role, value = item.split("=", 1)
+        parsed[role.strip()] = value.strip()
+    if parsed:
+        profile_repo.check_orca_roles(parsed)
+    return parsed
+
+
+def _plan_orca_roles(
+    main_agent: str | None, overrides: dict[str, str], agents: list[str],
+) -> dict[str, str] | None:
+    if main_agent is None and not overrides:
+        return None
+    if main_agent is not None:
+        roles = profile_repo.build_roles_for_main(main_agent, agents)
+    elif (profile_dir() / "profile.json").exists():
+        existing = (profile_repo.read_profile().get("orca") or {}).get("roles") or {}
+        roles = dict(existing)
+    else:
+        roles = {}
+    roles.update(overrides)
+    return profile_repo.check_orca_roles(roles)
+
+
+def _print_roles(roles: dict[str, str], header: str) -> None:
+    print(header)
+    for role in ORCA_ROLES:
+        if role in roles:
+            print(f"    - {role}: {roles[role]}")
+
+
+def _adjust_roles_interactively(roles: dict[str, str]) -> dict[str, str]:
+    """대화형 터미널에서 5개 역할 배정표를 선택적으로 세부 조정한다."""
+    try:
+        answer = input("배정표를 세부 조정할까? [y/N] ").strip().lower()
+    except EOFError:
+        return roles
+    if answer != "y":
+        return roles
+    updated = dict(roles)
+    print("각 역할의 새 값을 입력한다 (그대로 두려면 Enter).")
+    for role in ORCA_ROLES:
+        current = updated.get(role, "")
+        while True:
+            try:
+                raw = input(f"  {role} [{current}]: ")
+            except EOFError:
+                return updated
+            value = raw.strip()
+            if not value:
+                break
+            try:
+                profile_repo.check_orca_roles({role: value})
+            except ValueError as error:
+                print(f"  잘못된 값: {error}", file=sys.stderr)
+                continue
+            updated[role] = value
+            break
+    _print_roles(updated, "조정된 orca 역할 배정표:")
+    return updated
+
+
 def _print_preview(
     agents: list[str], added: list[str], orca: bool = False, vault: str | None = None,
     with_extras: list[str] = (), without_extras: list[str] = (),
+    orca_roles: dict[str, str] | None = None,
 ) -> None:
     print("clew가 아래를 만들거나 바꾼다.")
     if orca or vault:
         print("  * orca 설정 변경: profile.json의 orca 키" + (f" (vault = {vault})" if vault else ""))
+    if orca_roles:
+        _print_roles(orca_roles, "  * orca 역할 배정표 (profile.json의 orca.roles):")
     _print_extras(agents, list(with_extras), list(without_extras))
     print(f"  - {profile_dir()} (로컬 git)")
     print(f"  - {runtime_file()}")
@@ -152,6 +222,10 @@ def run(argv: list[str]) -> int:
     parser.add_argument("--yes", action="store_true", help="묻지 않고 진행한다")
     parser.add_argument("--orca", action="store_true", help="profile.json에 orca 키를 켠다 (전역 파일에 Orca 협업 조각)")
     parser.add_argument("--orca-vault", metavar="경로", help="Orca 볼트 폴더. `--orca`를 포함한다")
+    parser.add_argument("--main-agent", choices=AGENTS,
+                        help="멀티 에이전트 메인 에이전트. `--orca`를 포함하고 5개 역할 배정표를 자동 작성한다")
+    parser.add_argument("--role", dest="role_overrides", action="append", default=[], metavar="역할=값",
+                        help="orca.roles의 특정 역할을 덮어쓴다 (예: --role \"화면 검증=Codex\"). 여러 번 써도 된다")
     parser.add_argument("--with", dest="with_extras", type=_names, action="extend", default=[], metavar="이름,…",
                         help=f"선택 기능을 켠다 ({', '.join(adapters.EXTRA_NAMES)}). 여러 번 써도 된다")
     parser.add_argument("--without", dest="without_extras", type=_names, action="extend", default=[], metavar="이름,…",
@@ -172,17 +246,27 @@ def run(argv: list[str]) -> int:
     try:
         if args.orca_vault is not None:
             profile_repo.check_vault_dir(args.orca_vault)  # 미리보기 · 승인 전에 거부한다
+        role_overrides = _parse_role_overrides(args.role_overrides)
         profile_repo.check_extra_names(args.with_extras + args.without_extras)
         if set(args.with_extras) & set(args.without_extras):
             raise ValueError("--with와 --without에 같은 이름이 있다")
         agents, added = install.planned_agents()
-        _print_preview(agents, added, args.orca, args.orca_vault, args.with_extras, args.without_extras)
+        planned_roles = _plan_orca_roles(args.main_agent, role_overrides, agents)
+        orca_enabled = args.orca or args.main_agent is not None or bool(role_overrides)
+        _print_preview(agents, added, orca_enabled, args.orca_vault, args.with_extras, args.without_extras, planned_roles)
+        if args.main_agent is not None and not args.yes and sys.stdin.isatty() and planned_roles is not None:
+            planned_roles = _adjust_roles_interactively(planned_roles)
         if not confirm(args.yes):
             print("취소했다. 바꾼 것이 없다.")
             return 1
         changed, _ = install.install(
-            agents, args.orca, args.orca_vault, args.with_extras, args.without_extras, warnings=warnings
+            agents, orca_enabled, args.orca_vault, args.with_extras, args.without_extras, warnings=warnings
         )
+        if planned_roles is not None:
+            profile_repo.set_orca_roles(planned_roles)
+            for path in sync.sync_all():
+                if path not in changed:
+                    changed.append(path)
         for path in changed:
             print(f"썼다: {path}")
         for warning in warnings:
@@ -190,6 +274,8 @@ def run(argv: list[str]) -> int:
         if args.orca_vault is not None:
             print("안내: 볼트 안의 Claude도 이 양식을 받게 하려면 볼트 `CLAUDE.md`에 `@AGENTS.md` 한 줄을 직접 넣는다 (clew는 그 파일을 쓰지 않는다).")
             print("안내: 백업 `.AGENTS.md.clew-bak`이 볼트 안에 생긴다. 볼트가 git · 동기화 폴더면 `.*.clew-bak`을 무시 목록에 넣는다.")
+        if planned_roles is not None:
+            print("배정표는 ~/.clew/profile/profile.json의 orca.roles 또는 `clew init --main-agent ... --role ...`로 언제든 바꿀 수 있다.")
     except (OSError, ValueError, RuntimeError) as error:
         for warning in warnings:
             print(f"경고: {warning}")

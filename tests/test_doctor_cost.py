@@ -224,6 +224,178 @@ class CostTest(Installed):
         self.assertEqual(code, 1)
         self.assertIn("clew init", output)
 
+    def test_cost_summary_and_detail_with_skills_and_agents(self):
+        # claude에 스킬 1개(멀티라인 block scalar)와 에이전트 정의 1개 추가 (evolve는 init이 이미 설치)
+        skill_dir = self.home / ".claude/skills/my-skill"
+        skill_dir.mkdir(parents=True)
+        skill_desc = "테스트 스킬 설명\n둘째 줄"
+        (skill_dir / "SKILL.md").write_text(
+            "---\nname: my-skill\ndescription: |\n  테스트 스킬 설명\n  둘째 줄\n---\n본문\n",
+            encoding="utf-8",
+        )
+        agents_dir = self.home / ".claude/agents"
+        agents_dir.mkdir(parents=True)
+        agent_desc = "검토 전용 에이전트"
+        (agents_dir / "reviewer.md").write_text(
+            f"---\nname: reviewer\ndescription: {agent_desc}\n---\n본문\n",
+            encoding="utf-8",
+        )
+
+        claude_desc = cost.skill_description_cost("claude")
+        anti_desc = cost.skill_description_cost("antigravity")
+        self.assertEqual(claude_desc["skill_count"], 2)  # evolve + my-skill
+        self.assertEqual(claude_desc["agent_count"], 1)
+        my_skill = next(s for s in claude_desc["skills"] if s["name"] == "my-skill")
+        self.assertEqual(my_skill["bytes"], len(skill_desc.encode("utf-8")))
+        self.assertEqual(my_skill["tokens"], cost.estimate_tokens(skill_desc))
+        self.assertEqual(claude_desc["agent_bytes"], len(agent_desc.encode("utf-8")))
+        self.assertEqual(claude_desc["agent_tokens"], cost.estimate_tokens(agent_desc))
+
+        total_skills = claude_desc["skill_count"] + anti_desc["skill_count"]
+        total_agents = claude_desc["agent_count"] + anti_desc["agent_count"]
+        total_bytes = (
+            claude_desc["skill_bytes"] + claude_desc["agent_bytes"]
+            + anti_desc["skill_bytes"] + anti_desc["agent_bytes"]
+        )
+        total_tokens = (
+            claude_desc["skill_tokens"] + claude_desc["agent_tokens"]
+            + anti_desc["skill_tokens"] + anti_desc["agent_tokens"]
+        )
+
+        # 기본 `clew cost`: 요약만 출력하고 개별 [skill]/[agent] 줄은 숨긴다
+        code, output = self.call(cost_command)
+        self.assertEqual(code, 0, output)
+        self.assertIn(
+            f"스킬·에이전트 description: 스킬 {total_skills}개 · 에이전트 {total_agents}개"
+            f" · {total_bytes}바이트 ≈ {total_tokens}토큰",
+            output,
+        )
+        self.assertNotIn("[skill] my-skill:", output)
+        self.assertNotIn("[agent] reviewer:", output)
+
+        # `clew cost --detail`: 개별 스킬·에이전트 내역을 출력한다
+        code, detail_out = self.call(cost_command, "--detail")
+        self.assertEqual(code, 0, detail_out)
+        self.assertIn(f"[skill] my-skill: {my_skill['bytes']}바이트 ≈ {my_skill['tokens']}토큰", detail_out)
+        self.assertIn(
+            f"[agent] reviewer: {claude_desc['agent_bytes']}바이트 ≈ {claude_desc['agent_tokens']}토큰",
+            detail_out,
+        )
+
+    def test_cost_when_no_skills_or_agents(self):
+        for path in (
+            self.home / ".claude/skills/evolve/SKILL.md",
+            self.home / ".gemini/config/skills/evolve/SKILL.md",
+        ):
+            if path.exists():
+                path.unlink()
+        code, output = self.call(cost_command)
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("스킬·에이전트 description:", output)
+
+        code, detail_out = self.call(cost_command, "--detail")
+        self.assertEqual(code, 0, detail_out)
+        self.assertIn("스킬·에이전트 description: 없음 (스킬 0개 · 에이전트 0개)", detail_out)
+
+
+class DescriptionCostTest(TempHome):
+    def test_codex_toml_and_yaml_variants(self):
+        # Codex 스킬 (~/.agents/skills/<name>/SKILL.md) — 따옴표 + folded(>)
+        s1 = self.home / ".agents/skills/quoted"
+        s1.mkdir(parents=True)
+        (s1 / "SKILL.md").write_text('---\nname: quoted\ndescription: "hello world"\n---\n', encoding="utf-8")
+
+        s2 = self.home / ".agents/skills/folded"
+        s2.mkdir(parents=True)
+        (s2 / "SKILL.md").write_text("---\nname: folded\ndescription: >-\n  first\n  second\n---\n", encoding="utf-8")
+
+        # Codex 에이전트 (~/.codex/agents/*.toml)
+        a_dir = self.home / ".codex/agents"
+        a_dir.mkdir(parents=True)
+        (a_dir / "builder.toml").write_text(
+            '# clew-agent\nname = "builder"\ndescription = "구현 전담"\n',
+            encoding="utf-8",
+        )
+
+        result = cost.skill_description_cost("codex")
+        self.assertEqual(result["skill_count"], 2)
+        self.assertEqual(result["agent_count"], 1)
+        by_name = {s["name"]: s for s in result["skills"]}
+        self.assertEqual(by_name["quoted"]["bytes"], len(b"hello world"))
+        self.assertEqual(by_name["quoted"]["tokens"], cost.estimate_tokens("hello world"))
+        self.assertEqual(by_name["folded"]["bytes"], len(b"first second"))
+        self.assertEqual(by_name["folded"]["tokens"], cost.estimate_tokens("first second"))
+        self.assertEqual(result["agent_bytes"], len("구현 전담".encode("utf-8")))
+        self.assertEqual(result["agent_tokens"], cost.estimate_tokens("구현 전담"))
+
+    def test_skips_broken_yaml_toml_encoding_and_links(self):
+        skills = self.home / ".claude/skills"
+        agents = self.home / ".codex/agents"
+        skills.mkdir(parents=True)
+        agents.mkdir(parents=True)
+
+        # 정상 1개
+        good = skills / "good"
+        good.mkdir()
+        (good / "SKILL.md").write_text("---\nname: good\ndescription: valid desc\n---\n", encoding="utf-8")
+
+        # 깨진 YAML 4종: 닫힘 없음, 미닫힘 따옴표, 잘못된 키, 리스트 값
+        bad_cases = {
+            "unclosed-fm": "---\nname: x\ndescription: nope\n",
+            "unclosed-quote": '---\nname: x\ndescription: "nope\n---\n',
+            "bad-key": "---\ndescription: ok\n: [broken\n---\n",
+            "list-desc": "---\ndescription:\n  - a\n  - b\n---\n",
+            "no-desc": "---\nname: only-name\n---\n",
+        }
+        for name, content in bad_cases.items():
+            folder = skills / name
+            folder.mkdir()
+            (folder / "SKILL.md").write_text(content, encoding="utf-8")
+
+        # 인코딩 오류 (유효하지 않은 UTF-8)
+        bad_enc = skills / "bad-encoding"
+        bad_enc.mkdir()
+        (bad_enc / "SKILL.md").write_bytes(b"---\ndescription: \xff\xfe\x00\n---\n")
+
+        # 깨진 TOML + 문자열 아닌 TOML description
+        (agents / "broken.toml").write_text('description = [oops\n', encoding="utf-8")
+        (agents / "non_str.toml").write_text("description = 123\n", encoding="utf-8")
+
+        # 링크(심볼릭 링크/정션) 건너뛰기: 실제 정션 또는 is_link 모의로 검증
+        linked_target = self.tmp / "external-skill"
+        linked_target.mkdir()
+        (linked_target / "SKILL.md").write_text(
+            "---\nname: ext\ndescription: should be skipped\n---\n",
+            encoding="utf-8",
+        )
+        link_folder = skills / "linked"
+        created_link = False
+        try:
+            os.symlink(linked_target, link_folder, target_is_directory=True)
+            created_link = True
+        except OSError:
+            if os.name == "nt":
+                proc = subprocess.run(
+                    ["cmd", "/c", "mklink", "/J", str(link_folder), str(linked_target)],
+                    capture_output=True,
+                )
+                created_link = proc.returncode == 0
+
+        res_claude = cost.skill_description_cost("claude")
+        self.assertEqual(res_claude["skill_count"], 1)
+        self.assertEqual([s["name"] for s in res_claude["skills"]], ["good"])
+        if created_link:
+            self.assertNotIn("linked", [s["name"] for s in res_claude["skills"]])
+
+        # 파일 단위 링크도 건너뛰는지 검증
+        real_is_link = cost.is_link
+        good_file = good / "SKILL.md"
+        with mock.patch.object(cost, "is_link", side_effect=lambda p: p == good_file or real_is_link(p)):
+            self.assertEqual(cost.skill_description_cost("claude")["skill_count"], 0)
+
+        res_codex = cost.skill_description_cost("codex")
+        self.assertEqual(res_codex["agent_count"], 0)
+
 
 class RegionBodyTest(unittest.TestCase):
     def test_region_body(self):
