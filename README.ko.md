@@ -130,7 +130,7 @@ clew packs remove <이름>
 | `tdd-debug` | 이 저장소 | Red-Green-Refactor TDD와 근본 원인 디버깅 (합리화 방지 표 포함) |
 | `recall` | 이 저장소 | 코딩 세션용 Obsidian 볼트 위키 3단계 읽기 전용 조회 |
 | `collab-lead` | 이 저장소 | 멀티 에이전트 총괄 조율 절차 (위임 · 지시서 · 동시성 · 멈춤 처리) |
-| `paper-report` | 이 저장소 | IEEE Transactions / Science 2단 학술지 양식의 기술 · 연구 보고서(PDF) 조판 |
+| `paper-report` | 이 저장소 | Science / IEEE 흑백 학술 PDF 보고서 조판 (1단 전폭 초록 → 2단 본문, booktabs 표 · 벡터 도식) |
 
 - 기본 매니페스트에는 외부 팩 4종과 로컬 스킬 팩 13종(총 17종)이 들어 있다. 외부 팩은 고정한 커밋을 내려받는다.
 - 매니페스트 밖의 임의 GitHub 저장소(`<owner/repo>`, 하위 폴더는 `--path <subpath>`)는 원격 최신 커밋의 40자리 SHA를 먼저 조회해 출처와 SHA를 미리 보인다. 사람이 직접 확인한 뒤(`--yes` 불가, 터미널 `y` 또는 확인 창) 그 SHA로 고정 설치한다.

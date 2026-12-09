@@ -137,7 +137,7 @@
   {
     "name": "paper-report",
     "kind": "skill",
-    "description": "Typesets formal technical and research reports (especially PDFs) in IEEE Transactions / Science two-column academic journal format with booktabs tables and monochrome vector figures.",
+    "description": "Typesets formal technical/research PDF reports in Science/IEEE monochrome format (1-column full-width abstract, 2-column body, booktabs tables, vector figures).",
     "source": "local",
     "license": "MIT",
     "agents": ["claude", "codex", "antigravity"]

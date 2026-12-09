@@ -13,10 +13,10 @@ description: Typesets formal technical, research, and analysis reports (especial
 
 1. **2단 저널 그리드 (`column-count: 2`)**:
    - 용지는 `A4 portrait` (`margin: 13.8mm 13mm 14mm 13mm`), 본문 단 간격은 `column-gap: 6.4mm`(`column-fill: balance`)로 둔다.
-   - 1쪽 상단에만 전폭(`full-width`)으로 **저널 마스트헤드(Masthead) · 논문 제목(2줄 이내 균형 줄바꿈) · 이탤릭 영문 부제 · 저자 및 소속/작업공간 블록**을 두고, 그 바로 아래 **1쪽 상단부터 즉시 2단 본문**을 시작한다.
+   - 1쪽 상단에는 전폭(`full-width`) 1단으로 **저널 마스트헤드(Masthead) · 논문 제목(2줄 이내 균형 줄바꿈) · 이탤릭 영문 부제 · 저자 및 소속 · 초록(Abstract) · 색인어(Index Terms)**를 배치하고, 얇은 구분선(`0.6pt solid #111111`) 아래 **`I. 서론`부터 2단 본문(`.two-col`)**을 시작한다.
    - 2쪽부터는 `@page`의 `@top-left`·`@top-right`에 **1줄짜리 러닝 헤더**(줄바꿈 금지)와 `@bottom-center`에 쪽 번호를 출력하며, `@page :first`에서는 상단 러닝 헤더를 숨긴다.
 2. **학술 논문 필수 문단 구조**:
-   - 1단 맨 위는 `초록 (Abstract)—`과 `색인어 (Index Terms)—`로 시작한다.
+   - 제목 · 저자 · 초록(`초록 (Abstract)—`) · 색인어(`색인어 (Index Terms)—`)는 상단 1단(전폭, 좌우 여백 `3mm`, 하단 구분선 `0.6pt solid #111111`)으로 조판하고, 구분선 아래 2단 본문은 `I. 서론`부터 시작한다.
    - 대절은 로마 숫자 중앙 정렬(`I. 서 론 (INTRODUCTION)` ~ `VII. 결 론`), 소절은 이탤릭 좌측 정렬(`A.`, `B.`, `C.`)을 쓴다. `I. 서론` 첫 문단 첫 글자에는 2줄 Drop Cap(`.dropcap`)을 적용한다.
    - 본문 글꼴은 명조(`Noto Serif KR`, `Times New Roman`, `8.4~8.6pt`, `line-height: 1.47~1.50`, `text-align: justify`)를 쓰고, 코드 식별자(`<code>`)는 회색 배경 상자 없는 깔끔한 고정폭(`\texttt` 스타일, `JetBrains Mono`)으로 표기한다.
    - 핵심 아키텍처 불변식은 상하 실선 정리 블록(`설계 명제 1` / `Proposition 1`)으로 정식화하고, 문서 끝에는 2단 번호식 **참고문헌 (`[1]`~`[N]`, 내어쓰기 그리드)**을 둔다.

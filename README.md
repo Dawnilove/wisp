@@ -130,7 +130,7 @@ clew packs remove <name>
 | `tdd-debug` | this repo | Red-Green-Refactor TDD and root-cause debugging (with anti-rationalization table) |
 | `recall` | this repo | Read-only 3-layer Obsidian vault wiki lookup for coding sessions |
 | `collab-lead` | this repo | On-demand multi-agent lead coordination procedures (delegation, briefs, concurrency, stall handling) |
-| `paper-report` | this repo | IEEE Transactions / Science two-column academic journal format for technical/research reports (PDF) |
+| `paper-report` | this repo | Science / IEEE monochrome academic PDF reports (1-column abstract → 2-column body, booktabs, vector figures) |
 
 - The bundled manifest includes 17 packs (4 external + 13 local). External packs are downloaded at a pinned commit.
 - For an arbitrary GitHub repo outside the manifest (`<owner/repo>`, or `--path <subpath>` for a subfolder), clew first resolves the 40-character SHA of the latest remote commit and previews the source and SHA. It installs pinned to that SHA only after human confirmation (`--yes` is not allowed; requires terminal `y` or the confirmation window).

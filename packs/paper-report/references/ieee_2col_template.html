@@ -62,8 +62,8 @@
     font-size: 7pt; letter-spacing: 0.08em; text-transform: uppercase; color: #222222;
   }
   .title-block {
-    text-align: center; margin-bottom: 9pt; padding: 0 2mm 7pt 2mm;
-    border-bottom: 0.6pt solid #111111;
+    text-align: center; margin-bottom: 7pt; padding: 0 2mm 6pt 2mm;
+    border-bottom: 0.45pt solid #888888;
   }
   .paper-title {
     font-size: 13.2pt; font-weight: 700; line-height: 1.34;
@@ -76,14 +76,19 @@
   }
   .authors { font-size: 9.1pt; font-weight: 600; margin-bottom: 2pt; }
   .affiliations { font-size: 7.5pt; color: #333333; line-height: 1.4; }
-  .two-col { column-count: 2; column-gap: 6.4mm; column-fill: balance; }
-  .abstract-block { font-size: 8.1pt; line-height: 1.48; font-weight: 600; margin-bottom: 5pt; text-indent: 1em; }
+  .front-abstract {
+    padding: 0 3mm 7pt 3mm;
+    margin-bottom: 9pt;
+    border-bottom: 0.6pt solid #111111;
+  }
+  .abstract-block { font-size: 8.15pt; line-height: 1.5; font-weight: 600; margin-bottom: 4.5pt; text-indent: 0; }
   .abstract-lead { font-weight: 700; font-style: italic; }
   .keywords-block {
-    font-size: 8pt; line-height: 1.44; font-weight: 600;
-    margin-bottom: 9pt; padding-bottom: 6pt;
-    border-bottom: 0.4pt solid #999999; text-indent: 1em;
+    font-size: 7.95pt; line-height: 1.45; font-weight: 600;
+    margin-bottom: 0; text-indent: 0;
   }
+  .two-col { column-count: 2; column-gap: 6.4mm; column-fill: balance; }
+  .two-col > h2.sec:first-child { margin-top: 1pt; }
   p { margin: 0 0 4.2pt 0; text-indent: 1em; }
   p.no-indent { text-indent: 0; }
   .dropcap {
@@ -150,14 +155,16 @@
   <div class="affiliations"><sup>1</sup>소속 · 워크스페이스 · 기준 브랜치 및 날짜</div>
 </header>
 
-<main class="two-col">
+<section class="front-abstract">
   <div class="abstract-block">
     <span class="abstract-lead">초록 (Abstract)—</span>연구 배경, 문제 정의, 방법론, 실측·비교 결과, 정량적 결론을 한 문단으로 요약한다.
   </div>
   <div class="keywords-block">
     <span class="abstract-lead">색인어 (Index Terms)—</span>핵심어 1, 핵심어 2, 핵심어 3, 핵심어 4.
   </div>
+</section>
 
+<main class="two-col">
   <h2 class="sec">I. 서 론 (Introduction)</h2>
   <p class="no-indent"><span class="dropcap">본</span>문 첫 문단은 Drop Cap으로 시작하며 연구 동기와 기존 접근의 한계를 서술한다.</p>
 
