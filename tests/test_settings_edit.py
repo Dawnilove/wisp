@@ -61,6 +61,29 @@ class RoundTripTest(unittest.TestCase):
         data = json.loads(add("{}", "antigravity", "PreInvocation"))
         self.assertEqual(data["clew-hook"]["PreInvocation"][0]["command"], f'cmd /c "{CMD}"')
 
+    def test_antigravity_matcher_is_nested_and_removable(self):
+        added = se.add_hook("{}", "antigravity", "PreToolUse", CMD, "run_command")
+        (entry,) = json.loads(added)["clew-hook"]["PreToolUse"]
+        hook = {"type": "command", "command": f'cmd /c "{CMD}"', "timeout": 10}
+        self.assertEqual(entry, {"matcher": "run_command", "hooks": [hook]})
+        self.assertEqual(se.add_hook(added, "antigravity", "PreToolUse", CMD, "run_command"), added)
+        self.assertEqual(se.remove_hooks(added), ("{}", []))
+
+    def test_old_flat_antigravity_pretooluse_is_replaced(self):
+        flat = {"type": "command", "command": f'cmd /c "{CMD}"', "timeout": 10}
+        mine = {"matcher": "*", "hooks": [json.loads(USER)]}
+        row = se.Row("PreToolUse", CMD, "run_command")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "hooks.json"
+            path.write_text(json.dumps({"orca": {"PreToolUse": [mine]}, "clew-hook": {"PreToolUse": [flat]}}), encoding="utf-8")
+            path.write_bytes(se.plan_install(path, "antigravity", [row]))
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["clew-hook"]["PreToolUse"], [{"matcher": "run_command", "hooks": [flat]}])
+            self.assertEqual(data["orca"], {"PreToolUse": [mine]})
+            self.assertIsNone(se.plan_install(path, "antigravity", [row]))
+            self.assertEqual(se.event_commands(path, "antigravity", ("PreToolUse",)),
+                             [("PreToolUse", "korean-reply-guard"), ("PreToolUse", flat["command"])])
+
     def test_codex_shape_wraps_command_in_cmd_and_keeps_array_layout(self):
         data = json.loads(add("{}", "codex", "Stop"))
         (entry,) = data["hooks"]["Stop"]

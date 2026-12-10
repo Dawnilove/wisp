@@ -119,15 +119,15 @@ def is_clew(command: str) -> bool:
 def hook_entry(
     agent: str, event: str, command: str, matcher: str | None = None, timeout: int = 10
 ) -> tuple[list[str], dict]:
-    """에이전트별 (배열 경로, 배열에 넣을 원소). `matcher`는 Claude 형식에만 붙는다."""
+    """에이전트별 (배열 경로, 배열에 넣을 원소)."""
     if not is_clew(command):  # 나중에 지울 수 없는 엔트리는 넣지 않는다.
         raise SettingsError(f"command에 {TOKEN}.py 또는 -m clew.hook이 없다")
     hook = {"type": "command", "command": command, "timeout": timeout}
     if agent in ("antigravity", "codex"):  # Codex는 PowerShell -Command로 훅을 띄워, 따옴표 시작 command가 구문 오류가 된다.
         hook["command"] = f'cmd /c "{command}"'
-    if agent == "antigravity":
-        return [TOKEN, event], hook
     element = {"hooks": [hook]} if matcher is None else {"matcher": matcher, "hooks": [hook]}
+    if agent == "antigravity":  # matcher가 없는 이벤트는 평면, 있는 이벤트(PreToolUse)는 중첩이 아니면 무시된다.
+        return [TOKEN, event], hook if matcher is None else element
     return ["hooks", event], element
 
 

@@ -228,6 +228,25 @@ class DoctorTest(ExtrasHome):
         self.assertNotIn("선택 훅", report)
 
 
+class AntigravityShapeTest(ExtrasHome):
+    def test_init_upgrades_flat_pretooluse_to_nested(self):
+        path = self.home / ".gemini/config/hooks.json"
+        path.parent.mkdir(parents=True)
+        self.init("--with", "token-gate-antigravity")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        (nested,) = data["clew-hook"]["PreToolUse"]
+        self.assertEqual(nested["matcher"], "run_command")
+        self.assertNotIn("matcher", data["clew-hook"]["Stop"][0])
+
+        data["clew-hook"]["PreToolUse"] = nested["hooks"]  # 예전 설치가 남긴 평면 모양
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.init()
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["clew-hook"]["PreToolUse"], [nested])
+
+        self.init("--without", "token-gate-antigravity")
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["clew-hook"].get("PreToolUse", []), [])
+
+
 class UninstallPreviewTest(ExtrasHome):
     def test_preview_lists_optional_entries(self):
         self.init("--with", "reply-guard,compact-handoff")
