@@ -1,9 +1,9 @@
 ---
-name: paper-report
+name: folio
 description: Typesets formal technical, research, and policy PDF reports in 3 selectable mega-journal formats: IEEE/ACM (2-col), Nature/Science/Cell (discovery), or NEJM/Lancet/AER (1-col).
 ---
 
-# 논문형 보고서 작성 스킬 (`paper-report`)
+# 논문형 보고서 작성 스킬 (`folio`)
 
 정식 결과 보고서, 아키텍처·성능 분석서, 경영·정책 리서치, 종합 백서 및 PDF 산출물을 **세계 최상위 학술지(Mega-Journal) 조판 규격**으로 작성한다. 대시보드풍 배너, 둥근 카드 박스, 네온 그라데이션, 글머리표만 나열한 슬라이드식 상자를 금지한다.
 

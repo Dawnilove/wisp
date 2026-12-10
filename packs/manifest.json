@@ -2,7 +2,7 @@
   {
     "name": "humanizer",
     "kind": "skill",
-    "description": "Rewrites AI-sounding English prose so it reads like a person wrote it (26 patterns). Korean text: use humanizer-ko.",
+    "description": "Rewrites AI-sounding English prose so it reads like a person wrote it (26 patterns). Korean text: use tone.",
     "source": "https://github.com/blader/humanizer.git",
     "commit": "a32f24407364c74c812b43c15926d638bee1e072",
     "license": "MIT",
@@ -21,7 +21,7 @@
   {
     "name": "nothing-design",
     "kind": "skill",
-    "description": "Monochrome, typography-driven UI design system inspired by Nothing. Used only when asked for by name.",
+    "description": "Monochrome, typography-driven UI design system inspired by Nothing. Auto-selected for monochrome/industrial/robotics dashboards.",
     "source": "https://github.com/dominikmartn/nothing-design-skill.git",
     "commit": "6bec3c79022db860c739531e1c3bcecef3922d89",
     "path": "nothing-design",
@@ -47,7 +47,7 @@
     "agents": ["claude", "codex", "antigravity"]
   },
   {
-    "name": "design-clash",
+    "name": "clash",
     "kind": "skill",
     "description": "Builds three design drafts with three different design skills, compares them in one picker, then merges the best parts of the others.",
     "source": "local",
@@ -55,7 +55,7 @@
     "agents": ["claude", "codex", "antigravity"]
   },
   {
-    "name": "prompt-check",
+    "name": "comb",
     "kind": "skill",
     "description": "Finds wording in instruction files that stalls work or wastes tokens and proposes rewrites without editing.",
     "source": "local",
@@ -73,13 +73,13 @@
   {
     "name": "handoff",
     "kind": "skill",
-    "description": "Writes a HANDOFF.md so the next session can continue, recording as done only what has run evidence.",
+    "description": "Writes HANDOFF.md (or HANDOFF.compact.md on compact) so the next session can continue. Auto-triggers on milestone end or auto-compaction.",
     "source": "local",
     "license": "MIT",
     "agents": ["claude", "codex", "antigravity"]
   },
   {
-    "name": "data-iso",
+    "name": "draft",
     "kind": "skill",
     "description": "Draws measured data (robot paths, sensor logs, floor plans) as true-to-scale isometric SVG figures with an optional time slider.",
     "source": "local",
@@ -87,9 +87,9 @@
     "agents": ["claude", "codex", "antigravity"]
   },
   {
-    "name": "humanizer-ko",
+    "name": "tone",
     "kind": "skill",
-    "description": "Rewrites AI-sounding Korean prose so it reads like a person wrote it (32 Korean patterns + SNS guide). Adapted from blader/humanizer, IsaacEryn/humanizer-ko, and rkttu/humanizer-ko.",
+    "description": "Rewrites AI-sounding Korean prose so it reads like a person wrote it (32 Korean patterns + SNS guide). Adapted from blader/humanizer and humanizer-ko.",
     "source": "local",
     "license": "MIT",
     "agents": ["claude", "codex", "antigravity"]
@@ -97,7 +97,7 @@
   {
     "name": "ship",
     "kind": "skill",
-    "description": "Runs a pre-commit and pre-push checklist (remote, tests, docs, secrets) and shows a result table.",
+    "description": "Runs a pre-commit and pre-push checklist (remote, tests, BLUEPRINT oracles, docs, secrets). Auto-triggers on commit/push/release requests.",
     "source": "local",
     "license": "MIT",
     "agents": ["claude", "codex", "antigravity"]
@@ -111,7 +111,7 @@
     "agents": ["claude", "codex", "antigravity"]
   },
   {
-    "name": "tdd-debug",
+    "name": "anvil",
     "kind": "skill",
     "description": "Red-Green-Refactor TDD and root-cause debugging with anti-rationalization table. Skips 1-file trivial edits.",
     "source": "local",
@@ -127,7 +127,7 @@
     "agents": ["claude", "codex", "antigravity"]
   },
   {
-    "name": "collab-lead",
+    "name": "maestro",
     "kind": "skill",
     "description": "On-demand multi-agent lead coordination procedures (delegation, briefs, concurrency, stall handling).",
     "source": "local",
@@ -135,7 +135,7 @@
     "agents": ["claude", "codex", "antigravity"]
   },
   {
-    "name": "paper-report",
+    "name": "folio",
     "kind": "skill",
     "description": "Typesets formal technical, research, and policy PDF reports in 3 selectable mega-journal formats: IEEE/ACM (2-col), Nature/Science/Cell (discovery), or NEJM/Lancet/AER (1-col).",
     "source": "local",
@@ -145,7 +145,23 @@
   {
     "name": "blueprint",
     "kind": "skill",
-    "description": "Frames major architectures via 4 dominant forces, A/B counterfactual splits, and Slop Gate contracts (invariant, non-goal, oracle). On-demand; skips routine edits.",
+    "description": "Frames major architectures via 4 dominant forces, A/B counterfactual splits, and Slop Gate contracts (invariant, non-goal, oracle). Skips routine edits.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "wire",
+    "kind": "skill",
+    "description": "STM32 NUCLEO-F411RE + 63-row breadboard wiring design, pin/safety check, connector gender check, Fritzing SVG layout, and visual verification.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "graphify",
+    "kind": "skill",
+    "description": "Builds and queries a persistent knowledge graph (HTML, GraphRAG JSON, GRAPH_REPORT.md) for code/docs. Auto-triggers only when graphify-out/graph.json exists.",
     "source": "local",
     "license": "MIT",
     "agents": ["claude", "codex", "antigravity"]

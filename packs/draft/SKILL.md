@@ -1,9 +1,9 @@
 ---
-name: data-iso
+name: draft
 description: Draw measured data (robot paths, simulation episodes, sensor logs, floor plans with obstacles) as true-to-scale isometric technical illustrations in plain SVG + CSS, optionally with a time slider whose motion is computed from recorded state. Use whenever the user wants an isometric / axonometric / "technical drawing" style figure of real measurements, a replay of a robot run, a top-down map plus isometric view pair, or says "등각 그림", "경로 다시 보기", "시간 자", "기술 도면 스타일". Do NOT use for marketing illustrations, photoreal 3D, charts and plots (use dataviz), or ordinary page/app layout design (use frontend-design).
 ---
 
-# data-iso — 자료를 크기 그대로 그리는 등각 그림
+# draft — 자료를 크기 그대로 그리는 등각 그림
 
 측정 자료(로봇 경로, 시뮬레이션 기록, 센서 값)를 웹(SVG + CSS)에서 등각 기술 그림으로 보인다. 그림은 꾸밈이 아니라 자료의 다른 표현이다. 그래서 크기·방향·움직임이 모두 자료에서 나와야 한다.
 

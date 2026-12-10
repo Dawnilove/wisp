@@ -1,9 +1,9 @@
 ---
-name: prompt-check
-description: Finds wording in instruction files (CLAUDE.md, AGENTS.md, skills, docs) that stalls work or wastes tokens, and proposes rewrites without editing the files. Use only when the user types /prompt-check.
+name: comb
+description: Finds wording in instruction files (CLAUDE.md, AGENTS.md, skills, docs) that stalls work or wastes tokens, and proposes rewrites without editing the files. Use only when the user types /comb.
 ---
 
-# /prompt-check
+# /comb
 
 지시 파일을 점검한다. 고쳐 쓴 문장만 제안한다. 파일은 사용자가 승인한 항목만 고친다.
 

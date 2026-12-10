@@ -2,7 +2,6 @@
 name: blueprint
 description: 신규 프로젝트·대형 리팩토링·경계 누수 해체 전 4대 지배력을 진단하고, A/B 반사실 분해와 Slop Gate로 검증 가능한 아키텍처 계약(불변식·비목표·검증 오라클)을 수립한다. 일상 수정은 즉시 SKIP한다.
 argument-hint: "<대상 프로젝트/모듈 또는 구조 전환 목표>"
-disable-model-invocation: true
 ---
 
 # 아키텍처 청사진 계약 (`blueprint`)
@@ -72,8 +71,8 @@ disable-model-invocation: true
    - 확정 계약을 `<project>/docs/BLUEPRINT.md`(80줄 이하)에 고정한다. (`PLAN.md`만 쓰는 소규모 저장소는 사용자 합의 시 `PLAN.md` 상단 계약 절에 기록)
    - 하위 실행 단계로 인계한다:
      - 세부 작업 범위·파일 합의 → `spec`
-     - 검증 오라클을 Red-Green 테스트로 구현 → `tdd-debug`
-     - F4 병렬 소유권이 `High`인 대형 작업 → `collab-lead`(확정 경계 단위로 파일 소유권 분리)
+     - 검증 오라클을 Red-Green 테스트로 구현 → `anvil`
+     - F4 병렬 소유권이 `High`인 대형 작업 → `maestro`(확정 경계 단위로 파일 소유권 분리)
      - 커밋·배포 전 오라클 표류 점검 → `ship`
 
 ---

@@ -66,8 +66,9 @@ class PackHome(QueueHome):
 class ManifestTest(PackHome):
     def test_shipped_manifest_loads(self):
         items = {p["name"]: p for p in packs.load_manifest()}
-        self.assertLessEqual({"humanizer", "improve", "nothing-design", "stageshow", "harvest", "design-clash",
-                              "prompt-check", "refresh", "handoff", "ship", "data-iso", "humanizer-ko"}, items.keys())
+        self.assertLessEqual({"humanizer", "improve", "nothing-design", "stageshow", "harvest", "clash",
+                              "comb", "refresh", "handoff", "ship", "draft", "tone",
+                              "spec", "anvil", "recall", "maestro", "folio", "blueprint", "wire", "graphify"}, items.keys())
         repo = adapters.repo_root()
         for name in (n for n, p in items.items() if p["source"] == "local"):
             with self.subTest(name=name):

@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Runs a pre-commit and pre-push checklist: remote state, tests, decision log, docs, secrets, then shows a result table. Use only when the user types /ship.
+description: Runs a pre-commit and pre-push checklist (remote state, tests, BLUEPRINT.md oracles, decision log, docs, secrets) and shows a result table. Auto-triggers when the user asks to commit, push, release, or ship changes, or types /ship.
 ---
 
 # 출하 점검 (/ship)

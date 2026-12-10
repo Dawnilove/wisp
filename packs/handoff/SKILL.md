@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Writes a HANDOFF.md so the next session can continue without this chat. Use only when the user types /handoff. Records as done only what has run evidence.
+description: Writes HANDOFF.md (or HANDOFF.compact.md on compact) so the next session can continue without this chat, recording as done only what has run evidence. Auto-triggers when finishing a milestone, asked for a handoff, or right before automatic context compaction (/compact).
 ---
 
 # 인계 문서 만들기
