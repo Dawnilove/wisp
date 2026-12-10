@@ -137,7 +137,15 @@
   {
     "name": "paper-report",
     "kind": "skill",
-    "description": "Typesets formal technical/research PDF reports in Science/IEEE monochrome format (1-column full-width abstract, 2-column body, booktabs tables, vector figures).",
+    "description": "Typesets formal technical, research, and policy PDF reports in 3 selectable mega-journal formats: IEEE/ACM (2-col), Nature/Science/Cell (discovery), or NEJM/Lancet/AER (1-col).",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "blueprint",
+    "kind": "skill",
+    "description": "Frames major architectures via 4 dominant forces, A/B counterfactual splits, and Slop Gate contracts (invariant, non-goal, oracle). On-demand; skips routine edits.",
     "source": "local",
     "license": "MIT",
     "agents": ["claude", "codex", "antigravity"]
