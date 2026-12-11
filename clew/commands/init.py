@@ -116,6 +116,8 @@ def _extra_target(name: str, agents: list[str]) -> str:
         return f"{hook.agent} {hook.event} 훅" + (f". {note}" if note else "")
     if name == "codex-rules":
         return f"{adapters.rules_target()}. 확인만 더하는 규칙 4개"
+    if name == "clew-sh":
+        return "관리 구간(`<!-- BEGIN CLEW -->`)에 초압축 `clew-sh` MCP 규칙 5줄 추가"
     return ", ".join(f"{install.agent_def_folder(agent)}에 정의 {len(install.agent_def_names(agent))}개" for agent in agents)
 
 

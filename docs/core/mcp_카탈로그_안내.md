@@ -101,3 +101,32 @@ clew mcp print qmd-vault.mcp.json --agent codex
 ```
 
 출력된 조각을 검토한 뒤 사용하는 에이전트 설정에 직접 반영한다.
+
+---
+
+## 4. 예시 카탈로그: `clew-sh` Windows 고속 셸 MCP (`fastsh` 맞춤형 개조판)
+
+Windows 환경에서 매 도구 호출마다 PowerShell 프로세스를 새로 띄우는 지연(~100–150 ms)과 고아 파이프 멈춤(25–60 s)을 없애고, `clew`의 `secret-guard` · `token-gate`를 엔진 내부에 통합한 경량 Rust MCP 서버다.
+
+### 4.1 빌드 (1회)
+
+```powershell
+Set-Location tools\clew-sh
+cargo build --release --locked
+```
+
+생성된 `tools\clew-sh\target\release\clew-sh.exe` 경로를 `docs\core\clew-sh.mcp.json`의 `<CLEW_SH_EXE>`에 채운 로컬 사본을 만든다.
+
+### 4.2 전역 MCP 적용 및 초압축 규칙 활성화
+
+```powershell
+# 3개 에이전트(Claude · Codex · Antigravity) 설정 조각 출력
+clew mcp print clew-sh.local.mcp.json
+
+# 사람 승인 뒤 공식 CLI로 적용 (Claude · Codex)
+clew mcp apply clew-sh.local.mcp.json --agent claude
+clew mcp apply clew-sh.local.mcp.json --agent codex
+
+# 관리 구간에 초압축 clew-sh 사용 규칙 5줄 반영
+clew init --with clew-sh
+```

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "clew-sh": {
+      "command": "<CLEW_SH_EXE>",
+      "args": ["mcp"]
+    }
+  }
+}

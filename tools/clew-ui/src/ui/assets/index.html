@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>clew (실타래) · 하네스 제어판</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="mascot.jpg" width="38" height="38" alt="">
+      <div>
+        <h1>clew<span class="dot">.</span> <span class="version">v1.2</span></h1>
+        <p>실타래 · 하네스 제어판</p>
+      </div>
+    </div>
+    <div class="scale">
+      <div class="scale-head"><span id="total"></span><span id="states"></span></div>
+      <div class="bar" role="group" aria-label="출처 필터">
+        <button type="button" class="segment managed" data-origin="ClewManaged" aria-pressed="false"></button>
+        <button type="button" class="segment user" data-origin="UserAdded" aria-pressed="false"></button>
+      </div>
+    </div>
+    <button type="button" class="ghost" id="refresh">새로고침</button>
+    <div class="pills" role="group" aria-label="테마">
+      <button type="button" data-theme-choice="light">라이트</button>
+      <button type="button" data-theme-choice="dark">다크</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="분류"></nav>
+
+  <div class="controls">
+    <label class="search">
+      <input id="search" type="search" placeholder="이름, 에이전트 또는 경로 검색" autocomplete="off" spellcheck="false" aria-label="검색">
+      <kbd>Ctrl+K</kbd>
+    </label>
+    <div class="pills" id="agents" role="group" aria-label="에이전트"></div>
+    <label class="check"><input id="only-disabled" type="checkbox"> 꺼진 항목만</label>
+    <button type="button" class="ghost warn" id="warning-button" aria-expanded="false" aria-controls="warnings"></button>
+  </div>
+
+  <main>
+    <section class="sheet" aria-labelledby="list-title">
+      <div class="sheet-head"><h2 id="list-title">관리 항목</h2><span id="shown"></span></div>
+      <div class="warnings" id="warnings" hidden></div>
+      <ul id="list"></ul>
+    </section>
+    <aside class="rail" id="rail" aria-label="조작 패널"></aside>
+  </main>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">변경 확인</h2>
+    <p id="confirm-change"></p>
+    <h3>대상 경로</h3>
+    <code id="confirm-path"></code>
+    <h3>동작 미리보기</h3>
+    <code id="confirm-preview"></code>
+    <p class="note">영구 삭제 없이 가역 전환합니다</p>
+    <div class="actions">
+      <button type="button" class="ghost" id="confirm-cancel">취소</button>
+      <button type="button" class="primary" id="confirm-run">변경 실행</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden>
+    <span id="toast-text"></span>
+    <button type="button" id="toast-close">닫기</button>
+  </div>
+
+  <script src="panel.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

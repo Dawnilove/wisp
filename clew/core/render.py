@@ -6,6 +6,7 @@ from clew.core.paths import ORCA_ROLES, profile_dir
 from clew.core.rules import committed_rules, parse_rule
 
 CORE_FRAGMENTS = Path(__file__).parent / "fragments"
+EXTRA_FRAGMENTS = Path(__file__).parent / "fragments_extra"
 ADAPTERS = Path(__file__).parent.parent / "adapters"
 
 LANGUAGE_NAMES = {"ko": "한국어", "en": "영어"}
@@ -45,13 +46,23 @@ def render_vault() -> str:
     return "\n\n".join(_fragments(ADAPTERS / "orca" / "vault")) + "\n"
 
 
+def _clew_sh_section(profile: dict) -> list[str]:
+    """`extras`에 `clew-sh`가 켜져 있을 때만 고속 셸 MCP 규칙 조각을 덧붙인다."""
+    extras = profile.get("extras")
+    if not isinstance(extras, list) or "clew-sh" not in extras:
+        return []
+    path = EXTRA_FRAGMENTS / "clew_sh.md"
+    return [path.read_text(encoding="utf-8-sig").strip("\n")] if path.is_file() else []
+
+
 def render(
     agent: str, language: str = "ko", rules: list[tuple[str, str]] | None = None, profile: dict | None = None,
 ) -> str:
     """같은 입력이면 같은 문자열을 돌려준다. `rules`가 없으면 `committed_rules()`를 읽는다.
 
-    `profile`은 `orca` 키를 읽는 데만 쓴다. 호출처(sync · install · cost)가 같은 dict를 넘긴다."""
-    parts = _fragments(CORE_FRAGMENTS) + _fragments(ADAPTERS / agent) + _orca_section(profile or {})
+    `profile`은 `orca` · `extras` 키를 읽는 데만 쓴다. 호출처(sync · install · cost)가 같은 dict를 넘긴다."""
+    prof = profile or {}
+    parts = _fragments(CORE_FRAGMENTS) + _fragments(ADAPTERS / agent) + _clew_sh_section(prof) + _orca_section(prof)
     fixed = "\n\n".join(parts)
     fixed = fixed.replace("{language}", LANGUAGE_NAMES.get(language, language))
     bodies = _profile_rules(agent, committed_rules() if rules is None else rules)

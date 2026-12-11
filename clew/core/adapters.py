@@ -27,7 +27,8 @@ class ExtraHook(NamedTuple):
 
 # `profile.json`의 `extras`에 쓸 수 있는 이름. `reply-guard` · `compact-handoff` · `token-gate-*`는 훅, `agents` · `codex-rules`는 파일(에이전트 정의 · Codex 규칙)이다.
 EXTRA_NAMES = ("reply-guard", "compact-handoff", "token-gate-claude", "token-gate-codex", "token-gate-antigravity",
-               "session-length-claude", "session-length-codex", "verify-gate", "project-rules", "agents", "codex-rules")
+               "session-length-claude", "session-length-codex", "verify-gate", "project-rules", "agents", "codex-rules",
+               "clew-sh")
 FILE_EXTRAS = ("agents", "codex-rules")
 # `profile.json`에 `extras` 키가 없을 때의 기본값. 키가 있으면 (빈 목록이어도) 그 값만 쓴다. 끄면 `[]`가 남는다.
 DEFAULT_EXTRAS = ("codex-rules",)

@@ -1,0 +1,27 @@
+[package]
+name = "clew-ui"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+description = "Local manager for clew and agent assets (scan, reversible toggle)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# preserve_order · float_roundtrip: 토글이 사용자 설정의 키 순서와 숫자를 바꾸지 않게 한다.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+toml_edit = "0.22"
+# 화면: 시스템 내장 WebView2. 네트워크 크레이트는 넣지 않는다.
+tao = "0.32"
+wry = "0.50"
+# Rust → JS 응답을 base64로만 넘겨, 파일에서 온 문자열이 스크립트로 해석되지 않게 한다.
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
