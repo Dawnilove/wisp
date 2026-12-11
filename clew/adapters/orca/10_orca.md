@@ -1,3 +1,11 @@
+## Orca 자동 컴팩트
+- `[협업]` 표식 없이도 적용한다. 세션 길이 경고가 뜨면 `/compact`를 부탁하지 않고, 일 단위를 끝낸 뒤 직접 한다.
+  1. `/handoff compact`로 `HANDOFF.compact.md`를 갱신한다.
+  2. `orca agent list`로 자기 세션 ID를 확인한다.
+  3. 턴의 마지막에 `orca agent send orca_session_id:<자기 ID> "/compact"`를 실행한다.
+- Claude Code Orca 채팅에서 검증했다. 그 밖(Antigravity · Codex · 터미널 등)은 `HANDOFF.md`를 쓰고 새 세션을 안내한다.
+- 직전 턴에 압축했거나 이번 턴에 이미 보냈으면 다시 보내지 않는다.
+
 ## Orca 협업
 - 첫 입력이 "[협업]" 표식으로 시작한 세션에만 아래를 적용한다. 단어 "협업"만 입력했거나 대화 중간의 표식은 시작 신호가 아니다.
 - 그 세션이 총괄이다. 필요한 모델이 현재와 다르고 일이 크면 모델을 바꾸지 않고 작업자 세션을 제안한다.

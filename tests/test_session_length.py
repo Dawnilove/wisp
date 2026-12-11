@@ -19,6 +19,7 @@ from tests.test_extras import ExtrasHome
 SCRIPT = Path(__file__).resolve().parents[1] / "clew-hook.py"
 AGENTS = ("claude", "codex")
 WARN, STEP = session_length.WARN_BYTES, session_length.STEP_BYTES
+COOLDOWN = session_length.COOLDOWN_SECONDS
 
 
 class TempFiles(unittest.TestCase):
@@ -30,6 +31,9 @@ class TempFiles(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.transcript = self.root / "t.jsonl"
+        clock = mock.patch.object(session_length.time, "time", return_value=1_000_000.0)
+        self.clock = clock.start()
+        self.addCleanup(clock.stop)
 
     def grow(self, size: int) -> None:
         with self.transcript.open("wb") as f:
@@ -56,6 +60,8 @@ class Zones(unittest.TestCase):
         self.assertNotIn("\n", text)
         self.assertNotIn("Monitor", text)
         self.assertIn("HANDOFF.md", text)
+        self.assertIn("HANDOFF.compact.md", text)
+        self.assertIn("orca agent send", text)
 
 
 class Notice(TempFiles):
@@ -76,8 +82,27 @@ class Notice(TempFiles):
         self.grow(WARN)
         self.assertNotEqual(self.prompt(), "")
         self.grow(WARN + STEP)
+        self.clock.return_value += COOLDOWN
         self.assertNotEqual(self.prompt(), "")
         self.assertEqual(self.prompt(), "")
+
+    def test_higher_zone_is_silent_during_cooldown_then_notifies(self):
+        self.grow(WARN)
+        self.assertNotEqual(self.prompt(), "")
+        self.grow(WARN + STEP)
+        self.clock.return_value += COOLDOWN - 1
+        self.assertEqual(self.prompt(), "")
+        self.clock.return_value += 1
+        self.assertNotEqual(self.prompt(), "")
+
+    def test_old_single_number_state_file_is_still_read(self):
+        state = session_length._state_file("s1")
+        state.write_text("1", encoding="ascii")
+        self.grow(WARN)
+        self.assertEqual(self.prompt(), "")  # 같은 구간
+        self.grow(WARN + STEP)
+        self.assertNotEqual(self.prompt(), "")  # 시각이 없으면 쿨다운도 없다
+        self.assertEqual(state.read_text(encoding="ascii"), "2 1000000")
 
     def test_sessions_are_tracked_separately_and_id_falls_back_to_file_name(self):
         self.grow(WARN)

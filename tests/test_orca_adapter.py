@@ -46,11 +46,19 @@ class RenderTest(TempHome):
         text = render.render("codex", rules=[], profile={"orca": {"roles": roles}})
         self.assertIn("사용자 역할 값 (core 기본값보다 앞, 프로젝트 `ROLES.md`보다 뒤): 총괄 = Claude; 구현 = Codex", text)
         self.assertEqual(text.count("사용자 역할 값"), 1)
+        self.assertLess(text.index("## Orca 자동 컴팩트"), text.index(O1))
+        self.assertLess(text.index(O1), text.index("사용자 역할 값"))
         self.assertNotIn("사용자 역할 값", render.render("codex", rules=[], profile={"orca": {"roles": {}}}))
+
+    def test_auto_compact_section_is_orca_only(self):
+        text = render.render("claude", rules=[], profile={"orca": {}})
+        self.assertIn("## Orca 자동 컴팩트", text)
+        self.assertIn('orca agent send orca_session_id:<자기 ID> "/compact"', text)
+        self.assertNotIn("orca agent send orca_session_id", render.render("claude", rules=[]))
 
     def test_fragment_size_budget(self):  # R2: 매 턴 토큰
         grown = len(render.render("claude", rules=[], profile={"orca": {}}).encode()) - len(render.render("claude", rules=[]).encode())
-        self.assertLess(grown, 1100)
+        self.assertLess(grown, 2100)  # 협업 절 + 자동 컴팩트 절
 
     def test_vault_form_has_no_core_or_personal_text(self):
         body = render.render_vault()

@@ -22,6 +22,7 @@ description: Writes HANDOFF.md (or HANDOFF.compact.md on compact) so the next se
 - 요약에서 사라지기 쉬운 것을 빠짐없이 적는다: 사용자의 원문 지시와 결정, 정확한 파일 경로·명령·오류 문구, 진행 중인 단계.
 - 이번 세션에서 아직 기록하지 않은 함정이 있으면 `docs/함정_기록.md` 끝에 덧붙이고, 마지막 10줄 사본 색인은 `HANDOFF.compact.md`에 적는다.
 - 사용자에게 알리는 3줄도 같다.
+- 자동 컴팩트 흐름이면 사용자에게 `/compact` 입력을 요청하지 않는다. 턴의 마지막에 직접 `/compact`를 실행한다.
 
 ## 규칙
 - 인계 파일 하나(`HANDOFF.md`, 또는 `compact` 이면 `HANDOFF.compact.md`)를 쓴다. 이번 세션에 새 함정이 있을 때만 `docs/함정_기록.md` 끝에 1줄 덧붙인다. 그 밖의 파일은 고치지 않고 커밋하지 않는다.
