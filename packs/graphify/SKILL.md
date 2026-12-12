@@ -1,6 +1,6 @@
 ---
 name: graphify
-description: "Use when the user types /graphify or asks to build or query a graphify knowledge graph, and for questions about a codebase's architecture or file relationships ONLY when graphify-out/graph.json already exists in the project. Without that file, do not use it for ordinary code questions (2026-11-19 user decision: automatic only where a graph exists, no hooks). Turns any input (code, docs, papers, images, videos) into a persistent knowledge graph with god nodes, community detection, and query/path/explain tools."
+description: "Use on /graphify or to build/query a knowledge graph; auto-use for architecture questions ONLY when graphify-out/graph.json exists in the project (no hooks)."
 ---
 
 # /graphify
