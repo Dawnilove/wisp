@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clew (실타래) v1.2 — 세 에이전트의 규칙을 한 가닥으로</title>
+<meta name="description" content="Claude Code · Codex · Antigravity의 지시 파일과 훅을 한곳에서 관리하고, 사람이 승인한 규칙만 남기는 진화형 하네스.">
+<meta property="og:title" content="clew (실타래) v1.2 — 세 에이전트의 규칙을 한 가닥으로">
+<meta property="og:description" content="3D 털실 행성계 GUI, 비침습 규칙 진화, 고속 셸 MCP clew-sh, 비밀값 *** 마스킹을 한 실타래로.">
+<meta property="og:image" content="https://dotorilab.github.io/clew/assets/clew-full.png">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312305c'/%3E%3Ccircle cx='16' cy='16' r='9.5' fill='none' stroke='%23e8b54a' stroke-width='2'/%3E%3Cpath d='M8 12c5 3 11 3 16 0M8 20c5-3 11-3 16 0M12 8c3 5 3 11 0 16M20 8c-3 5-3 11 0 16' fill='none' stroke='%23e8b54a' stroke-width='1.3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..700,0..100,0..1;1,9..144,300..700,0..100,0..1&family=Gowun+Batang:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main"><span lang="ko">본문으로 건너뛰기</span><span lang="en">Skip to content</span></a>
+
+<header class="mast">
+  <a class="mark" href="#top" aria-label="clew">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10" fill="none" stroke="#e8b54a" stroke-width="2"/><path d="M7 12c6 3 12 3 18 0M7 20c6-3 12-3 18 0M12 7c3 6 3 12 0 18M20 7c-3 6-3 12 0 18" fill="none" stroke="#e8b54a" stroke-width="1.4"/><path d="M26 16c3 4 4 8 2 12" fill="none" stroke="#e8b54a" stroke-width="2" stroke-linecap="round"/></svg>
+    clew
+  </a>
+  <nav class="toc" aria-label="도판 목록">
+    <a href="#p1"><span lang="ko">행성계</span><span lang="en">Orrery</span></a>
+    <a href="#p2"><span lang="ko">규칙 진화</span><span lang="en">Evolution</span></a>
+    <a href="#p3">clew-sh</a>
+    <a href="#p4"><span lang="ko">5계층</span><span lang="en">Layers</span></a>
+    <a href="#p5"><span lang="ko">에이전트</span><span lang="en">Agents</span></a>
+    <a href="#p6"><span lang="ko">스킬 팩</span><span lang="en">Skill packs</span></a>
+    <a href="#p7"><span lang="ko">마스킹</span><span lang="en">Masking</span></a>
+  </nav>
+  <div class="mast-actions">
+    <button class="btn-ghost" id="lang" type="button" aria-label="Switch to English" title="단축키 L"><b>KR</b> / EN</button>
+    <a class="btn-ghost" href="https://github.com/DotoriLab/clew">GitHub</a>
+  </div>
+</header>
+
+<svg id="thread" aria-hidden="true"><path/></svg>
+
+<main id="main">
+  <section class="hero wrap" id="top">
+    <div class="hero-grid">
+      <div>
+        <p class="edition"><span lang="ko">제 1.2판, 2026년 겨울</span><span lang="en">Edition 1.2, winter 2026</span></p>
+        <h1 class="word">clew<span class="knot-anchor" data-knot></span></h1>
+        <p class="subtitle">실타래<span lang="en">the thread out of the maze</span><span lang="ko">미궁을 빠져나오는 실</span></p>
+        <p class="lead">
+          <span lang="ko">Claude Code, Codex, Antigravity의 지시 파일과 훅을 한곳에서 관리합니다. 에이전트가 제안하고 당신이 승인한 규칙만 남습니다.</span>
+          <span lang="en">One place for the instruction files and hooks of Claude Code, Codex and Antigravity. Your agent proposes rules; only the ones you approve stay.</span>
+        </p>
+        <div class="get">
+          <a class="dl" href="https://github.com/DotoriLab/clew/releases/latest/download/clew.exe">
+            <span><span lang="ko">clew.exe 내려받기</span><span lang="en">Download clew.exe</span></span>
+            <small>v1.2.0 · Windows</small>
+          </a>
+          <div class="cmd">
+            <code id="install-cmd">.\install.cmd --with-gui</code>
+            <button class="copy" type="button" data-copy="#install-cmd" title="단축키 C"><span lang="ko">복사</span><span lang="en">Copy</span></button>
+          </div>
+          <p class="get-note">
+            <span lang="ko">저장소를 받은 뒤 이 명령 한 줄이 CLI를 설치하고 행성계 GUI를 바탕화면에 내려받습니다.</span>
+            <span lang="en">After cloning, this one line installs the CLI and puts the orrery GUI on your desktop.</span>
+          </p>
+        </div>
+      </div>
+      <figure class="plate-fig frontis">
+        <img id="frontis-img" src="assets/clew-nolabel.png" width="1240" height="800" alt="clew-ui 행성계 화면. 가운데 황금 털실 항성 주위를 Claude, Codex, Antigravity 털실 행성이 돈다.">
+        <img class="mascot" src="assets/clew-mascot.jpg" width="1024" height="1024" alt="">
+        <figcaption><i><span lang="ko">권두 도판</span><span lang="en">Frontispiece</span></i>
+          <span><span lang="ko">공유 코어가 항성, 세 에이전트가 행성이다. 이름표를 끈 clew-ui 실제 화면.</span><span lang="en">The shared core is the star, the three agents are planets. Actual clew-ui, labels off.</span></span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- I · 행성계 (A의 4장 관측 도판 전환 + 자동 재생 통합) -->
+  <section class="plate wrap" id="p1" aria-labelledby="h1t">
+    <div class="plate-head">
+      <p class="numeral" data-knot>I<small><span lang="ko">도판 1</span><span lang="en">Plate 1</span></small></p>
+      <div>
+        <h2 id="h1t"><span lang="ko">설정 140개를 털실 행성계로 본다</span><span lang="en">See 140 settings as a yarn orrery</span></h2>
+        <p><span lang="ko">clew-ui는 흩어진 훅, MCP, 스킬을 궤도 위에 펼칩니다. 아래 도판에서 실제 화면 4장을 직접 넘겨 보며 전체 궤도, 행성 확대, 5계층 코어 패널, 이름표 숨김 모드를 확인하세요.</span><span lang="en">clew-ui lays scattered hooks, MCP servers and skills out on orbits. Step through all four actual captures below: full orrery, planet focus, five-layer core, and label-free mode.</span></p>
+      </div>
+    </div>
+    <div class="plate-body">
+      <figure class="plate-fig stage-plate">
+        <div class="stage-bar">
+          <div class="stage-tabs" id="stage-tabs" role="group" aria-label="clew-ui 화면 장면 선택">
+            <button type="button" aria-pressed="true" data-scene="0"><span class="mono-num">01</span> <span lang="ko">전체 궤도</span><span lang="en">Full view</span></button>
+            <button type="button" aria-pressed="false" data-scene="1"><span class="mono-num">02</span> <span lang="ko">Claude 확대</span><span lang="en">Claude focus</span></button>
+            <button type="button" aria-pressed="false" data-scene="2"><span class="mono-num">03</span> <span lang="ko">5계층 코어</span><span lang="en">Core layers</span></button>
+            <button type="button" aria-pressed="false" data-scene="3"><span class="mono-num">04</span> <span lang="ko">이름표 숨김</span><span lang="en">Labels off</span></button>
+          </div>
+          <button type="button" class="stage-play" id="scene-play" aria-pressed="false">
+            <span lang="ko">자동 넘김</span><span lang="en">Auto play</span>
+          </button>
+        </div>
+        <div class="stage-viewport">
+          <img id="stage-img" src="assets/clew-full.png" width="1240" height="800" alt="clew-ui 전체 화면. 행성계 4개, 항목 140개 중 137개 켜짐.">
+        </div>
+        <figcaption class="stage-cap">
+          <i id="stage-fig-code">Fig. 1-A</i>
+          <span id="stage-caption-ko" lang="ko">전체 보기 — 행성계 4, 표시 34 / 전체 140, 켜짐 137. 하단 독으로 에이전트·종류별 필터를 바로 겁니다.</span>
+          <span id="stage-caption-en" lang="en">Full view — 4 systems, 34 shown of 140, 137 enabled. Filter by agent or kind from the bottom dock.</span>
+        </figcaption>
+      </figure>
+
+      <div class="film-strip" id="film-strip" aria-label="도판 1 썸네일">
+        <button type="button" class="film-thumb" data-scene="0" aria-current="true">
+          <img src="assets/clew-full.png" width="310" height="200" loading="lazy" alt="">
+          <span><b>01</b> <span lang="ko">전체 행성계</span><span lang="en">Full orrery</span></span>
+        </button>
+        <button type="button" class="film-thumb" data-scene="1" aria-current="false">
+          <img src="assets/clew-focus-claude.png" width="310" height="200" loading="lazy" alt="">
+          <span><b>02</b> <span lang="ko">Claude 285%</span><span lang="en">Claude 285%</span></span>
+        </button>
+        <button type="button" class="film-thumb" data-scene="2" aria-current="false">
+          <img src="assets/clew-core-arch.png" width="310" height="200" loading="lazy" alt="">
+          <span><b>03</b> <span lang="ko">항성 5계층</span><span lang="en">5-layer core</span></span>
+        </button>
+        <button type="button" class="film-thumb" data-scene="3" aria-current="false">
+          <img src="assets/clew-nolabel.png" width="310" height="200" loading="lazy" alt="">
+          <span><b>04</b> <span lang="ko">이름표 숨김</span><span lang="en">Labels off</span></span>
+        </button>
+      </div>
+
+      <dl class="legend">
+        <div><dt><span lang="ko">항성</span><span lang="en">Star</span></dt><dd><span lang="ko">공유 코어. 규칙, 보안 계약, 동기화 엔진.</span><span lang="en">The shared core: rules, security contract, sync engine.</span></dd></div>
+        <div><dt><span lang="ko">행성</span><span lang="en">Planets</span></dt><dd><span lang="ko">Claude, Codex, Antigravity, 그리고 공유 묶음.</span><span lang="en">Claude, Codex, Antigravity and the shared set.</span></dd></div>
+        <div><dt><span lang="ko">위성</span><span lang="en">Moons</span></dt><dd><span lang="ko">훅, MCP, 스킬, 플러그인. 색 띠가 종류를 알린다.</span><span lang="en">Hooks, MCP, skills, plugins. The colour tab marks the kind.</span></dd></div>
+        <div><dt><span lang="ko">성운</span><span lang="en">Nebulae</span></dt><dd><span lang="ko">clew 밖에서 들어온 MCP와 플러그인.</span><span lang="en">MCP servers and plugins from outside clew.</span></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- II · 규칙 진화 (C의 등각/평면 시간 자 시험대 통합) -->
+  <section class="plate wrap" id="p2" aria-labelledby="h2t">
+    <div class="plate-head">
+      <p class="numeral" data-knot>II<small><span lang="ko">도판 2</span><span lang="en">Plate 2</span></small></p>
+      <div>
+        <h2 id="h2t"><span lang="ko">규칙은 자라고, 언제든 되감긴다</span><span lang="en">Rules grow, and always rewind</span></h2>
+        <p><span lang="ko">기존 CLAUDE.md와 AGENTS.md를 덮어쓰지 않습니다. 승인한 규칙만 로컬 git 프로필에 한 커밋씩 쌓이고, 관리 구간만 정밀 동기화됩니다.</span><span lang="en">Your existing CLAUDE.md and AGENTS.md are never overwritten. Approved rules land in a local git profile, one commit each, syncing only the managed region.</span></p>
+      </div>
+    </div>
+    <div class="plate-body">
+      <ol class="loop">
+        <li><code>/evolve</code>
+          <h3><span lang="ko">에이전트가 제안한다</span><span lang="en">The agent proposes</span></h3>
+          <p><span lang="ko">작업 중 쌓인 신호에서 규칙 후보를 뽑아 대기열에 넣습니다. 아직 아무 파일도 바뀌지 않습니다.</span><span lang="en">Signals from your sessions become rule candidates in a queue. No file changes yet.</span></p></li>
+        <li><code>clew approve &lt;ID&gt;</code>
+          <h3><span lang="ko">사람이 승인한다</span><span lang="en">You approve</span></h3>
+          <p><span lang="ko">터미널의 <kbd>y</kbd> 또는 확인 창으로만 승인합니다. 파이프 입력은 받지 않습니다.</span><span lang="en">Only a <kbd>y</kbd> in a terminal or the confirm window counts. Piped input is refused.</span></p></li>
+        <li><code>clew rollback</code>
+          <h3><span lang="ko">언제든 되돌린다</span><span lang="en">Undo any time</span></h3>
+          <p><span lang="ko">마지막 승인을 커밋째 되돌립니다. 이전 승인도 같은 방법으로 풉니다.</span><span lang="en">Reverts the latest approval as a commit. Earlier ones unwind the same way.</span></p></li>
+      </ol>
+
+      <p class="aside"><span lang="ko">승인 전에 <code>clew edit &lt;ID&gt;</code>로 문구를 고칠 수 있고, <code>clew cost</code>로 규칙이 턴마다 쓰는 토큰을 셉니다.</span><span lang="en">Use <code>clew edit &lt;ID&gt;</code> to reword before approving, and <code>clew cost</code> to count the tokens your rules spend per turn.</span></p>
+    </div>
+  </section>
+
+  <!-- III · clew-sh -->
+  <section class="plate wrap" id="p3" aria-labelledby="h3t">
+    <div class="plate-head">
+      <p class="numeral" data-knot>III<small><span lang="ko">도판 3</span><span lang="en">Plate 3</span></small></p>
+      <div>
+        <h2 id="h3t"><span lang="ko">셸 도구 세 개로 에이전트가 멈추지 않는다</span><span lang="en">Three shell tools keep agents from hanging</span></h2>
+        <p><span lang="ko">clew-sh는 POSIX 명령을 프로세스 안에서 돌리는 MCP 서버입니다. 멈춘 파이프 때문에 에이전트가 기다리는 일이 사라집니다.</span><span lang="en">clew-sh is an MCP server that runs POSIX commands in-process. No more agents stuck on orphaned pipes.</span></p>
+      </div>
+    </div>
+    <div class="plate-body">
+      <table class="tools">
+        <thead><tr><th scope="col"><span lang="ko">도구</span><span lang="en">Tool</span></th><th scope="col"><span lang="ko">하는 일</span><span lang="en">What it does</span></th><th scope="col"><span lang="ko">예</span><span lang="en">Example</span></th></tr></thead>
+        <tbody>
+          <tr><td>run</td><td><span lang="ko">명령 1개. rg, fd, jq, outline, fetch를 내장합니다.</span><span lang="en">One command, with rg, fd, jq, outline and fetch built in.</span></td><td>rg --counts "TODO" src</td></tr>
+          <tr><td>run_batch</td><td><span lang="ko">서로 무관한 명령을 한 번에 병렬로 돌립니다. 의존 순서(DAG)도 됩니다.</span><span lang="en">Runs independent commands in parallel in one call, or as a DAG.</span></td><td>cmds: ["git status", "ls packs"]</td></tr>
+          <tr><td>session</td><td><span lang="ko">개발 서버나 REPL을 뒤에서 띄우고 포트가 열릴 때까지 기다립니다.</span><span lang="en">Starts a dev server or REPL in the background and waits for its port.</span></td><td>start · wait_for "port:5173"</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- IV · 5계층 -->
+  <section class="plate wrap" id="p4" aria-labelledby="h4t">
+    <div class="plate-head">
+      <p class="numeral" data-knot>IV<small><span lang="ko">도판 4</span><span lang="en">Plate 4</span></small></p>
+      <div>
+        <h2 id="h4t"><span lang="ko">다섯 겹으로 감았다</span><span lang="en">Wound in five layers</span></h2>
+        <p><span lang="ko">각 계층은 따로 바꾸고 따로 검증합니다. 위 계층은 아래 계층만 봅니다.</span><span lang="en">Each layer is replaced and tested on its own. Upper layers only look down.</span></p>
+      </div>
+    </div>
+    <div class="plate-body">
+      <ol class="strata">
+        <li><b>L0</b><strong><span lang="ko">코어 규칙 · 보안 계약</span><span lang="en">Core rules and security contract</span></strong><span><span lang="ko">협업 · 안전 규칙과 비밀값 마스킹 불변식</span><span lang="en">Safety rules and the secret-masking invariant</span></span></li>
+        <li><b>L1</b><strong><span lang="ko">CLI · 동기화 · 선택 기능 엔진</span><span lang="en">CLI, sync and feature engine</span></strong><span><span lang="ko">도구별 설정 배포와 선택 기능 12종</span><span lang="en">Per-tool sync and 12 optional features</span></span></li>
+        <li><b>L2</b><strong><span lang="ko">훅 · 가드 모듈 5종</span><span lang="en">Five hook and guard modules</span></strong><span><span lang="ko">위험한 명령과 비밀 파일 접근을 막는다</span><span lang="en">Blocks risky commands and secret-file reads</span></span></li>
+        <li><b>L3</b><strong><span lang="ko">에이전트 행성계 · 성좌 자산</span><span lang="en">Agent systems and constellations</span></strong><span><span lang="ko">에이전트마다의 스킬 팩 22종, MCP, 플러그인</span><span lang="en">Each agent's 22 skill packs, MCP and plugins</span></span></li>
+        <li><b>L4</b><strong><span lang="ko">네이티브 GUI · WebGL2 시각화</span><span lang="en">Native GUI and WebGL2 view</span></strong><span><span lang="ko">clew-ui, 털실 행성계</span><span lang="en">clew-ui, the yarn orrery</span></span></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- V · 세 에이전트 -->
+  <section class="plate wrap" id="p5" aria-labelledby="h5t">
+    <div class="plate-head">
+      <p class="numeral" data-knot>V<small><span lang="ko">도판 5</span><span lang="en">Plate 5</span></small></p>
+      <div>
+        <h2 id="h5t"><span lang="ko">세 에이전트, 원본은 하나</span><span lang="en">Three agents, one source</span></h2>
+        <p><span lang="ko">규칙을 한 번 쓰면 clew가 각 도구의 형식으로 나눠 보냅니다.</span><span lang="en">Write a rule once; clew sends it to each tool in that tool's format.</span></p>
+      </div>
+    </div>
+    <div class="plate-body agents">
+      <div class="agent" style="--c: var(--claude)"><h3>Claude Code</h3><p><span lang="ko"><code>CLAUDE.md</code>, 훅, 스킬, 플러그인을 맞춥니다.</span><span lang="en">Keeps <code>CLAUDE.md</code>, hooks, skills and plugins in step.</span></p></div>
+      <div class="agent" style="--c: var(--codex)"><h3>Codex</h3><p><span lang="ko"><code>AGENTS.md</code>와 MCP 설정을 같은 원본에서 만듭니다.</span><span lang="en">Builds <code>AGENTS.md</code> and MCP config from the same source.</span></p></div>
+      <div class="agent" style="--c: var(--agy)"><h3>Antigravity</h3><p><span lang="ko">규칙과 스킬을 받아 같은 가드 아래에서 일합니다.</span><span lang="en">Gets the same rules and skills, and works under the same guards.</span></p></div>
+    </div>
+  </section>
+
+  <!-- VI · 스킬 팩 색인 -->
+  <section class="plate wrap" id="p6" aria-labelledby="h6t">
+    <div class="plate-head">
+      <p class="numeral" data-knot>VI<small><span lang="ko">도판 6</span><span lang="en">Plate 6</span></small></p>
+      <div>
+        <h2 id="h6t"><span lang="ko">스킬 팩 22개 색인</span><span lang="en">Index of 22 skill packs</span></h2>
+        <p><span lang="ko">로컬 18종과 고정 커밋 외부 4종 중 필요한 팩만 켭니다. 금색 이름은 v1.2 신규 팩입니다.</span><span lang="en">Turn on only what you need from 18 bundled and 4 pinned external packs. Gold names are new in v1.2.</span></p>
+      </div>
+    </div>
+    <div class="plate-body">
+      <ul class="index">
+        <li class="star"><code>assay</code><span class="lead-dots"></span><span><span lang="ko">논문 근거 · 철회 대조</span><span lang="en">Paper evidence, retraction checks</span></span></li>
+        <li class="star"><code>stem</code><span class="lead-dots"></span><span><span lang="ko">단위 · 차원 검증</span><span lang="en">Units and dimensions</span></span></li>
+        <li><code>blueprint</code><span class="lead-dots"></span><span><span lang="ko">아키텍처 계약</span><span lang="en">Architecture contracts</span></span></li>
+        <li><code>clash</code><span class="lead-dots"></span><span><span lang="ko">디자인 시안 3개 경쟁</span><span lang="en">Three competing designs</span></span></li>
+        <li><code>spec</code><span class="lead-dots"></span><span><span lang="ko">구현 전 짧은 스펙</span><span lang="en">Short spec before code</span></span></li>
+        <li><code>anvil</code><span class="lead-dots"></span><span><span lang="ko">실패하는 테스트 먼저</span><span lang="en">Failing test first</span></span></li>
+        <li><code>ship</code><span class="lead-dots"></span><span><span lang="ko">커밋 · 푸시 전 점검</span><span lang="en">Pre-push checklist</span></span></li>
+        <li><code>handoff</code><span class="lead-dots"></span><span><span lang="ko">다음 세션 인계</span><span lang="en">Session handoff</span></span></li>
+        <li><code>maestro</code><span class="lead-dots"></span><span><span lang="ko">멀티 에이전트 총괄</span><span lang="en">Multi-agent lead</span></span></li>
+        <li><code>refresh</code><span class="lead-dots"></span><span><span lang="ko">진행표 갱신 · 병렬 재개</span><span lang="en">Roadmap refresh, resume</span></span></li>
+        <li><code>recall</code><span class="lead-dots"></span><span><span lang="ko">지식 볼트 조회</span><span lang="en">Vault recall</span></span></li>
+        <li><code>harvest</code><span class="lead-dots"></span><span><span lang="ko">볼트에 지식 거두기</span><span lang="en">Harvest into the vault</span></span></li>
+        <li><code>graphify</code><span class="lead-dots"></span><span><span lang="ko">지식 그래프</span><span lang="en">Knowledge graph</span></span></li>
+        <li><code>comb</code><span class="lead-dots"></span><span><span lang="ko">지시 파일 문구 점검</span><span lang="en">Instruction-file lint</span></span></li>
+        <li><code>tone</code><span class="lead-dots"></span><span><span lang="ko">한국어 글투 다듬기</span><span lang="en">Korean prose polish</span></span></li>
+        <li><code>folio</code><span class="lead-dots"></span><span><span lang="ko">학술 양식 PDF</span><span lang="en">Journal-style PDF</span></span></li>
+        <li><code>draft</code><span class="lead-dots"></span><span><span lang="ko">등각 기술 도면</span><span lang="en">Isometric drawings</span></span></li>
+        <li><code>wire</code><span class="lead-dots"></span><span><span lang="ko">브레드보드 배선</span><span lang="en">Breadboard wiring</span></span></li>
+        <li><code>stageshow</code><span class="lead-dots"></span><span><span lang="ko">제품 UI 연출 (외부)</span><span lang="en">Product UI demos (ext)</span></span></li>
+        <li><code>humanizer</code><span class="lead-dots"></span><span><span lang="ko">영어 글투 다듬기 (외부)</span><span lang="en">English prose polish (ext)</span></span></li>
+        <li><code>improve</code><span class="lead-dots"></span><span><span lang="ko">코드베이스 감사 (외부)</span><span lang="en">Codebase audit (ext)</span></span></li>
+        <li><code>nothing-design</code><span class="lead-dots"></span><span><span lang="ko">Nothing 스타일 UI (외부)</span><span lang="en">Nothing-style UI (ext)</span></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- VII · 마스킹 -->
+  <section class="plate wrap" id="p7" aria-labelledby="h7t">
+    <div class="plate-head">
+      <p class="numeral" data-knot>VII<small><span lang="ko">도판 7</span><span lang="en">Plate 7</span></small></p>
+      <div>
+        <h2 id="h7t"><span lang="ko">비밀값은 실 밖으로 나가지 않는다</span><span lang="en">Secrets never leave the thread</span></h2>
+        <p><span lang="ko">보고, 기록, 화면에 쓰기 전에 토큰과 키를 <code>***</code>로 가립니다. 비밀 파일을 읽는 명령은 가드가 막습니다.</span><span lang="en">Tokens and keys become <code>***</code> before anything is reported, logged or shown. Guards block commands that read secret files.</span></p>
+      </div>
+    </div>
+    <div class="plate-body">
+      <figure class="mask">
+        <pre class="before">GITHUB_TOKEN: ghp_&lt;example-token&gt;
+OPENAI_API_KEY: sk-proj-&lt;example-key&gt;
+Authorization: Bearer &lt;example-jwt&gt;</pre>
+        <pre class="after">GITHUB_TOKEN: <mark>***</mark>
+OPENAI_API_KEY: <mark>***</mark>
+Authorization: Bearer <mark>***</mark></pre>
+        <figcaption><span><span lang="ko">에이전트가 본 원문 (예시 값)</span><span lang="en">What the agent saw (sample values)</span></span><span><span lang="ko">clew가 남긴 기록</span><span lang="en">What clew writes down</span></span></figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+
+<footer class="colophon">
+  <div class="wrap">
+    <div class="colophon-grid">
+      <div>
+        <h2><span lang="ko">실은 여기서 매듭짓는다</span><span lang="en">The thread is tied here</span></h2>
+        <div class="get">
+          <a class="dl" data-knot href="https://github.com/DotoriLab/clew/releases/latest/download/clew.exe"><span><span lang="ko">clew.exe 내려받기</span><span lang="en">Download clew.exe</span></span><small>v1.2.0</small></a>
+          <div class="cmd"><code id="install-cmd-2">.\install.cmd --with-gui</code><button class="copy" type="button" data-copy="#install-cmd-2"><span lang="ko">복사</span><span lang="en">Copy</span></button></div>
+        </div>
+      </div>
+      <div>
+        <p class="edition"><span lang="ko">키보드로 읽기</span><span lang="en">Read with the keyboard</span></p>
+        <dl class="keys">
+          <dt><kbd>L</kbd></dt><dd><span lang="ko">한국어 / English 전환</span><span lang="en">Switch Korean / English</span></dd>
+          <dt><kbd>C</kbd></dt><dd><span lang="ko">설치 명령 복사</span><span lang="en">Copy the install command</span></dd>
+          <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd><span lang="ko">다음 / 이전 도판</span><span lang="en">Next / previous plate</span></dd>
+          <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd><span lang="ko">도판 I 행성계 화면 전환</span><span lang="en">Switch Plate I orrery view</span></dd>
+        </dl>
+      </div>
+    </div>
+    <div class="fine">
+      <span>clew (실타래) v1.2 · DotoriLab · MIT</span>
+      <a href="https://github.com/DotoriLab/clew">github.com/DotoriLab/clew</a>
+    </div>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="thread.js"></script>
+</body>
+</html>
