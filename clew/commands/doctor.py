@@ -3,7 +3,7 @@
 import argparse
 import re
 
-from clew.core import doctor, signal_store, state
+from clew.core import doctor, signal_store, state, watch
 from clew.core.i18n import is_en
 
 _HOOK_STATUS_RE = re.compile(r"^(?P<agent>\S+): 훅 (?P<inst>설치됨|없음) · (?P<ver>검증됨|미검증)$")
@@ -165,7 +165,27 @@ def run(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="clew doctor")
     parser.add_argument("--fix", action="store_true", help="안전한 항목(sync · 만료 신호 · salt)을 미리보고 일괄 복구한다")
     parser.add_argument("--yes", action="store_true", help="--fix 확인을 묻지 않고 진행한다")
+    parser.add_argument("--watch", action="store_true", help="기준 스냅샷 이후 외부에서 바뀐 에이전트 설정 파일을 확인한다")
+    parser.add_argument("--snapshot", action="store_true", help="현재 에이전트 설정 해시를 기준 스냅샷으로 저장한다")
     args = parser.parse_args(argv)
+    if args.snapshot:
+        snap = watch.save_snapshot()
+        print(f"스냅샷 저장함: {len(snap)}개 파일 ({watch.snapshot_file()})")
+        return 0
+    if args.watch:
+        exists, changes = watch.diff_snapshot()
+        if not exists:
+            snap = watch.save_snapshot()
+            print(f"기준 스냅샷이 없어 새로 저장했다 ({len(snap)}개 파일). 다음 실행부터 외부 변경을 비교한다.")
+            return 0
+        if not changes:
+            print("외부 설정 변경 없음")
+            return 0
+        print(f"외부 설정 변경 {len(changes)}건 감지 (비밀값은 출력하지 않음):")
+        for kind, path in changes:
+            print(f"  - [{kind}] {path}")
+        print("기준 갱신: clew doctor --snapshot")
+        return 1
     en = is_en()
     problems, warnings = doctor.diagnose()
     if en:

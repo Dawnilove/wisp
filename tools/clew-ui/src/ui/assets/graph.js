@@ -80,6 +80,7 @@ const ClewGraph = (() => {
 
   let visibleItems = [];
   let tokenCosts = [];
+  let pendingCount = 0;
   let totalItemsCount = 0;
   let selectedId = null;
   let kbdFocusId = null;
@@ -494,7 +495,8 @@ const ClewGraph = (() => {
       const enabledCount = visibleItems.filter((i) => i.enabled).length;
       const totalTok = tokenCosts.reduce((acc, c) => acc + (c.total_tokens || 0), 0);
       const tokPart = totalTok > 0 ? ` · 약 ${totalTok.toLocaleString()} tok/턴` : "";
-      legendEl.textContent = `행성계 ${activePlanets.length} · 표시 ${shownItems} / 전체 ${visibleItems.length} · 켜짐 ${enabledCount}${tokPart}`;
+      const pendPart = pendingCount > 0 ? ` · 대기 제안 ${pendingCount}` : "";
+      legendEl.textContent = `행성계 ${activePlanets.length} · 표시 ${shownItems} / 전체 ${visibleItems.length} · 켜짐 ${enabledCount}${tokPart}${pendPart}`;
     }
     if (emptyEl) {
       const noNodes = topoNodes.length <= 1;
@@ -1751,9 +1753,10 @@ const ClewGraph = (() => {
     ensureRunning();
   }
 
-  function setData(nextVisible, totalCount, nextSelectedId, selectionOnly, nextTokenCosts) {
+  function setData(nextVisible, totalCount, nextSelectedId, selectionOnly, nextTokenCosts, nextPendingCount) {
     visibleItems = nextVisible || [];
     if (Array.isArray(nextTokenCosts)) tokenCosts = nextTokenCosts;
+    if (typeof nextPendingCount === "number") pendingCount = nextPendingCount;
     totalItemsCount = totalCount || 0;
     selectedId = nextSelectedId;
     if (selectionOnly) {

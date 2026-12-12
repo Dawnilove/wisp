@@ -46,7 +46,23 @@ pub fn scan_home(home: &Path, local_app_data: Option<&Path>) -> ScanReport {
     mcp::scan(&mut context);
     hooks::scan(&mut context);
     scan_token_costs(&mut context);
+    scan_pending_count(&mut context);
     context.report
+}
+
+fn scan_pending_count(context: &mut ScanContext) {
+    let dir = context.home.join(".clew").join("pending");
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return;
+    };
+    context.report.pending_count = entries
+        .flatten()
+        .filter(|e| {
+            e.path().is_file()
+                && e.path().extension().and_then(|s| s.to_str()) == Some("json")
+                && !e.file_name().to_string_lossy().starts_with('.')
+        })
+        .count();
 }
 
 fn scan_token_costs(context: &mut ScanContext) {
