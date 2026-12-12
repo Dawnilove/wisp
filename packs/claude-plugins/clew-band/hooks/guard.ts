@@ -3,6 +3,7 @@
 // 호스트가 소스에서 on(...) 을 읽으므로 literal 로 쓴다.
 
 import type { Register } from 'claude-code'
+import { clewShCommands } from './clew-sh'
 import { corruptReason } from './edit-rules'
 
 // 거부 문구는 packs/agent-guard/src/worker.ts 의 editDeny 와 같아야 한다 (같음 시험이 비교한다).
@@ -14,7 +15,16 @@ function guard(e: any, next: any, tool: 'Bash' | 'PowerShell') {
   return corrupt === null ? next(e) : { deny: editDeny(corrupt) }
 }
 
+// clew-sh 는 POSIX 셸 문법이라 Bash 규칙을 쓴다
+function guardClewSh(e: any, next: any) {
+  const corrupt = clewShCommands(e).map(command => corruptReason(command, 'Bash')).find(reason => reason !== null)
+  return corrupt === undefined ? next(e) : { deny: editDeny(corrupt as string) }
+}
+
 export const register: Register = on => {
   on('tool.call', { tool: 'Bash' }, ($, e, next) => guard(e, next, 'Bash'))
   on('tool.call', { tool: 'PowerShell' }, ($, e, next) => guard(e, next, 'PowerShell'))
+  on('tool.call', { tool: 'mcp__clew-sh__run' }, ($, e, next) => guardClewSh(e, next))
+  on('tool.call', { tool: 'mcp__clew-sh__run_batch' }, ($, e, next) => guardClewSh(e, next))
+  on('tool.call', { tool: 'mcp__clew-sh__session' }, ($, e, next) => guardClewSh(e, next))
 }

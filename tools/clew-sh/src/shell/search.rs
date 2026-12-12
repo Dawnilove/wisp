@@ -1196,6 +1196,33 @@ impl CaseMode {
     }
 }
 
+/// 비밀 파일을 조용히 빼면 "일치 없음"으로 읽히므로 건너뛴 이름을 알린다.
+fn secret_skip_note(cmd_name: &str, skipped: Mutex<Vec<String>>) -> String {
+    const SHOWN: usize = 5;
+    let mut names = skipped.into_inner().unwrap_or_default();
+    if names.is_empty() {
+        return String::new();
+    }
+    names.sort();
+    let more = if names.len() > SHOWN { " …" } else { "" };
+    format!(
+        "{cmd_name}: [clew-guard] 비밀 파일 {}개는 검색하지 않았습니다: {}{more}\n",
+        names.len(),
+        names[..names.len().min(SHOWN)].join(", ")
+    )
+}
+
+/// 폴더 검색에서 비밀 파일이면 이름을 모으고 `true` 를 돌려준다.
+fn skip_secret(path: &Path, display: &str, skipped: &Mutex<Vec<String>>) -> bool {
+    let is_secret = crate::clew_guard::check_secret_path(path).is_err();
+    if is_secret {
+        if let Ok(mut names) = skipped.lock() {
+            names.push(display.to_string());
+        }
+    }
+    is_secret
+}
+
 #[allow(clippy::too_many_arguments)]
 fn search_one_file(
     path: &Path,
@@ -1597,6 +1624,7 @@ pub(super) fn run_search_sync(
         fallback_walk_searcher: Option<grep_searcher::Searcher>,
     }
 
+    let skipped_secrets = Mutex::new(Vec::new());
     let visit_outcome = WorkspaceWalk::visit_entries_parallel(
         &walk_cfg,
         ctx,
@@ -1657,6 +1685,9 @@ pub(super) fn run_search_sync(
         },
         |ws, entry, preloaded| {
             if quiet && found_any.load(Ordering::Relaxed) {
+                return;
+            }
+            if skip_secret(entry.abs_path, &entry.rel_path, &skipped_secrets) {
                 return;
             }
             let is_explicit = explicit_files.contains(entry.abs_path);
@@ -1739,7 +1770,12 @@ pub(super) fn run_search_sync(
         is_rg && had_io_error,
     );
     if quiet {
-        let err_out = if is_rg { err_out } else { String::new() };
+        if !is_rg {
+            err_out.clear();
+        } else if !no_messages && !found_any.load(Ordering::Relaxed) {
+            // 못 찾은 이유가 건너뛴 파일일 수 있다
+            err_out.push_str(&secret_skip_note(cmd_name, skipped_secrets));
+        }
         return Ok((code, String::new(), err_out));
     }
 
@@ -1748,6 +1784,9 @@ pub(super) fn run_search_sync(
     let mut out = String::new();
     for (_, chunk) in collected {
         out.push_str(&chunk);
+    }
+    if !no_messages {
+        err_out.push_str(&secret_skip_note(cmd_name, skipped_secrets));
     }
 
     Ok((code, out, err_out))
@@ -2050,6 +2089,7 @@ fn run_rg_counts(
         let total_acc = Mutex::new(vec![0usize; patterns.len()]);
         let read_errors = Mutex::new(Vec::<String>::new());
         let n_pats = patterns.len();
+        let skipped_secrets = Mutex::new(Vec::new());
 
         struct CountsWorkerState {
             local: Vec<usize>,
@@ -2070,6 +2110,9 @@ fn run_rg_counts(
                 local_errs: Vec::new(),
             },
             |ws, entry, preloaded| {
+                if skip_secret(entry.abs_path, &entry.rel_path, &skipped_secrets) {
+                    return;
+                }
                 let bytes_res = if let Some(b) = preloaded {
                     Ok(SearchReadResult::Bytes(b))
                 } else if entry.watched {
@@ -2147,6 +2190,9 @@ fn run_rg_counts(
         let any = counts.iter().any(|&c| c > 0);
         for (pat, c) in patterns.iter().zip(counts.iter()) {
             out.push_str(&format!("{pat}\t{c}\n"));
+        }
+        if !no_messages {
+            err_out.push_str(&secret_skip_note("rg", skipped_secrets));
         }
         return Ok((search_exit_code(any, false, had_io_error), out, err_out));
     }

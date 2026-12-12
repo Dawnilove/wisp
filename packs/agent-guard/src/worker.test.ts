@@ -48,6 +48,7 @@ test('비밀 파일 경로와 읽기 명령을 알아본다', () => {
   assert.equal(secretInCommand('cat .env'), '.env')
   assert.equal(secretInCommand('Get-Content C:\\Users\\me\\.claude\\.credentials.json'), '.credentials.json')
   assert.equal(secretInCommand('cat .env.example'), null)
+  assert.equal(secretInCommand('slice .env:1-10'), '.env')
   assert.equal(secretInCommand('git status'), null)
 })
 
@@ -97,6 +98,22 @@ test('훅: 깨뜨리는 명령과 비밀 파일 읽기는 한국어 사유로 �
 
   // 로그에는 명령 내용이 없다
   assert.ok(worker.logs.every((line) => !line.includes('.env') && !line.includes('sed -i')))
+  await worker.deactivate()
+})
+
+test('훅: clew-sh MCP 의 명령도 같은 규칙으로 거부한다', async () => {
+  const worker = await mountWorker(main)
+  for (const [tool, input] of [
+    ['mcp__clew-sh__run', { cmd: 'cat .env' }],
+    ['mcp__clew-sh__run', { cmd: "sed -i 's/a/b/' x" }],
+    ['mcp__clew-sh__run_batch', { cmds: ['ls', 'cat .env'] }],
+    ['mcp__clew-sh__run_batch', { jobs: [{ id: 'a', cmd: 'cat .env' }] }],
+    ['mcp__clew-sh__session', { action: 'write', id: 's1', input: 'cat .env\n' }],
+  ] as const) {
+    assert.equal((await worker.hooks.fire('agent.tool.before', before(tool, input))).kind, 'deny')
+  }
+  assert.equal((await worker.hooks.fire('agent.tool.before', before('mcp__clew-sh__run', { cmd: 'ls' }))).kind, 'continue')
+  assert.equal((await worker.hooks.fire('agent.tool.before', before('mcp__clew-sh__run_batch', { jobs: [null] }))).kind, 'continue')
   await worker.deactivate()
 })
 

@@ -5,7 +5,7 @@
 const SECRET_NAME = /^(\.env(\..+)?|\.credentials\.json|id_(rsa|dsa|ecdsa|ed25519)|.+\.(pem|key|p12|pfx))$/i
 const SAFE_SUFFIX = /\.(example|sample|template|dist|pub)$/i
 // 파일 내용을 출력하는 명령. 이 명령이 있을 때만 셸 명령을 막는다
-const READ_VERB = /(^|[\s;|&(])(cat|type|gc|get-content|head|tail|less|more|bat|select-string|grep|rg|base64|xxd|od|strings)(\.exe)?(?=[\s]|$)/i
+const READ_VERB = /(^|[\s;|&(])(cat|type|gc|get-content|head|tail|less|more|bat|select-string|grep|rg|base64|xxd|od|strings|slice)(\.exe)?(?=[\s]|$)/i
 
 export function secretPath(path: string): string | null {
   const raw = path.split(/[\\/]/).pop() ?? ''

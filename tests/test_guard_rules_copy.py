@@ -15,7 +15,7 @@ from tests.home import isolate_home
 ROOT = Path(__file__).resolve().parent.parent
 CANON = ROOT / "packs" / "agent-guard" / "src"
 COPY = ROOT / "packs" / "claude-plugins" / "clew-band" / "hooks"
-RULE_FILES = ("edit-rules.ts", "secret-rules.ts")
+RULE_FILES = ("edit-rules.ts", "secret-rules.ts", "clew-sh.ts")
 
 # 거부 문구: 정본 쪽은 worker.ts, 복사본 쪽은 guard.ts(edit)와 secrets.ts(secret)에 있다.
 DENY_SITES = (

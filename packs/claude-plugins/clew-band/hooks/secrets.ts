@@ -2,6 +2,7 @@
 // 규칙은 secret-rules.ts 에 있다 (정본: packs/agent-guard/src/secret-rules.ts, 같음 시험: tests/test_guard_rules_copy.py).
 
 import type { Register } from 'claude-code'
+import { clewShCommands } from './clew-sh'
 import { secretInCommand, secretPath } from './secret-rules'
 
 // 거부 문구는 packs/agent-guard/src/worker.ts 의 secretDeny 와 같아야 한다 (같음 시험이 비교한다).
@@ -24,4 +25,11 @@ export const register: Register = on => {
   }
   on('tool.call', { tool: 'Bash' }, ($, e, next) => shell(e, next))
   on('tool.call', { tool: 'PowerShell' }, ($, e, next) => shell(e, next))
+  const clewSh = (e: any, next: any) => {
+    const hit = clewShCommands(e).map(secretInCommand).find(name => name !== null)
+    return hit === undefined ? next(e) : secretDeny(hit as string)
+  }
+  on('tool.call', { tool: 'mcp__clew-sh__run' }, ($, e, next) => clewSh(e, next))
+  on('tool.call', { tool: 'mcp__clew-sh__run_batch' }, ($, e, next) => clewSh(e, next))
+  on('tool.call', { tool: 'mcp__clew-sh__session' }, ($, e, next) => clewSh(e, next))
 }

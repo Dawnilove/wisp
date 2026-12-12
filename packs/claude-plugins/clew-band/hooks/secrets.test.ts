@@ -30,9 +30,24 @@ test('셸 명령에서 비밀 파일 읽기를 찾는다', () => {
   expect(secretInCommand('Get-Content C:\\home\\me\\.claude\\.credentials.json')).toBe('.credentials.json')
   expect(secretInCommand('type "secrets\\.env.production"')).toBe('.env.production')
   expect(secretInCommand('cat .env.example')).toBe(null)
+  expect(secretInCommand('slice .env:1-10')).toBe('.env')
   expect(secretInCommand('ls -la')).toBe(null)
   // 정규식 검색 패턴(\.env)은 경로가 아니다
   expect(secretInCommand('grep "\\.env" README.md')).toBe(null)
+})
+
+test('clew-sh MCP 의 명령도 Bash 처럼 비밀 파일 읽기를 거부한다', async ($, on) => {
+  on('tool.call', () => ({ result: {} }) as any)
+  for (const input of [
+    { tool: 'mcp__clew-sh__run', cmd: 'cat .env' },
+    { tool: 'mcp__clew-sh__run_batch', cmds: ['ls', 'cat .env'] },
+    { tool: 'mcp__clew-sh__run_batch', jobs: [{ id: 'a', cmd: 'cat .env' }] },
+    { tool: 'mcp__clew-sh__session', action: 'write', id: 's1', input: 'cat .env\n' },
+  ]) {
+    expect(JSON.stringify(await ($.tool as any).call(input))).toContain('secret-guard 막음')
+  }
+  const ok = await ($.tool as any).call({ tool: 'mcp__clew-sh__run', cmd: 'ls' })
+  expect(JSON.stringify(ok)).not.toContain('secret-guard')
 })
 
 test('Grep 으로 비밀 파일을 지정하면 거부되고 예시·폴더는 지나간다', async ($, on) => {

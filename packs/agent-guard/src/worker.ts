@@ -3,6 +3,7 @@
 // clew-band 의 edit-guard 와 secret-guard 와 같은 규칙이다 (거부 문구도 같다).
 // 가드마다 Settings 에서 끌 수 있다. 플러그인 전체를 끄려면 Orca 의 Settings > Plugins 에서 끈다.
 import type { OrcaWorkerApi } from 'orca/worker'
+import { clewShCommands } from './clew-sh'
 import { corruptReason } from './edit-rules'
 import { secretInCommand, secretPath } from './secret-rules'
 
@@ -10,6 +11,7 @@ export type Flags = { editGuard: boolean; secretGuard: boolean }
 const DEFAULT_FLAGS: Flags = { editGuard: true, secretGuard: true }
 
 const SHELLS = new Set(['Bash', 'PowerShell'])
+const CLEW_SH_TOOLS = new Set(['mcp__clew-sh__run', 'mcp__clew-sh__run_batch', 'mcp__clew-sh__session'])
 
 const field = (input: unknown, key: string): string => {
   const value = typeof input === 'object' && input !== null ? (input as Record<string, unknown>)[key] : undefined
@@ -29,10 +31,17 @@ export function denyReason(tool: string, input: unknown, flags: Flags = DEFAULT_
     const hit = secretPath(field(input, tool === 'Read' ? 'file_path' : 'path'))
     return hit === null ? null : secretDeny(hit)
   }
+  if (CLEW_SH_TOOLS.has(tool)) {
+    // clew-sh 는 POSIX 셸 문법이라 Bash 규칙을 쓴다
+    return clewShCommands(input).map(command => commandDeny(command, 'Bash', flags)).find(reason => reason !== null) ?? null
+  }
   if (!SHELLS.has(tool)) return null
-  const command = field(input, 'command')
+  return commandDeny(field(input, 'command'), tool as 'Bash' | 'PowerShell', flags)
+}
+
+function commandDeny(command: string, shell: 'Bash' | 'PowerShell', flags: Flags): string | null {
   if (flags.editGuard) {
-    const corrupt = corruptReason(command, tool as 'Bash' | 'PowerShell')
+    const corrupt = corruptReason(command, shell)
     if (corrupt !== null) return editDeny(corrupt)
   }
   if (!flags.secretGuard) return null

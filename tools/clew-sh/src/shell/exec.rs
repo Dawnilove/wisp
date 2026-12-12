@@ -2302,6 +2302,8 @@ async fn open_input_redirect_async(
         if let Some(ref r) = root {
             check_path_within_root_access(r, &resolved, PathAccess::Read)?;
         }
+        // 명령 문자열 검사는 `< "$F"`의 값을 모르므로 열기 직전에 다시 본다
+        crate::clew_guard::check_secret_path(&resolved)?;
         File::open(&resolved).map(ShellPipeReader::from_std).map_err(|err| {
             format!("error opening file for redirect ({}). {err:#}", resolved.display())
         })

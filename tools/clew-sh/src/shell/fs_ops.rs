@@ -2445,6 +2445,14 @@ pub(super) fn run_mv_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
             },
             None => target_cand,
         };
+        // 이름을 바꿔 읽는 길을 막는다. 비밀 이름끼리의 이동은 계속 보호되므로 허용한다
+        if crate::clew_guard::secret_filename(&target.to_string_lossy()).is_none() {
+            if let Err(msg) = crate::clew_guard::check_secret_path(&src) {
+                err.push_str(&format!("mv: {msg}\n"));
+                code = 1;
+                continue;
+            }
+        }
         if let Err(e) = validate_safe_write_path_components(&target, false) {
             err.push_str(&format!("mv: {src_raw}: {e}\n"));
             code = 1;

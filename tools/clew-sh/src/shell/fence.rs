@@ -41,6 +41,7 @@ impl ExecCtx {
                                 .iter()
                                 .any(|allowed| paths_equal_ci(allowed, &canon))
                             {
+                                crate::clew_guard::check_secret_path(&canon)?;
                                 return Ok(canon);
                             }
                         }

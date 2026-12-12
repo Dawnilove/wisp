@@ -30,7 +30,7 @@ clew 팩 설치(`clew packs`)와 `clew init`은 이 플러그인을 설치하지
 
 ## 가드 규칙 (정본과 복사본)
 
-규칙 정본은 `packs/agent-guard/src/edit-rules.ts` · `secret-rules.ts`다. 이 폴더의 `hooks/edit-rules.ts` · `hooks/secret-rules.ts`는 정본의 바이트 복사본이다 (플러그인은 폴더 단위로 설치되어 다른 폴더를 import하지 못한다). `.gitattributes`의 `* -text`가 줄바꿈 변환을 막는다.
+규칙 정본은 `packs/agent-guard/src/edit-rules.ts` · `secret-rules.ts` · `clew-sh.ts`다. 이 폴더의 `hooks/`에 있는 같은 이름의 파일은 정본의 바이트 복사본이다 (플러그인은 폴더 단위로 설치되어 다른 폴더를 import하지 못한다). `.gitattributes`의 `* -text`가 줄바꿈 변환을 막는다.
 
 - 규칙을 고치려면 정본을 고치고 복사본에 다시 복사한다. 복사본을 직접 고치지 않는다.
 - `py -3 -m unittest tests.test_guard_rules_copy`가 두 파일의 sha256과 거부 문구(`guard.ts` · `secrets.ts` ↔ 정본 `worker.ts`)가 같은지 본다.

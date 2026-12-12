@@ -4106,7 +4106,8 @@ mod tests {
         assert!(r_sub.reaped_helpers >= 1);
 
         // 7. Genuine foreground timeout still reports timed_out=true and exit_code=124
-        let r_to = run_command("sleep 30 & sleep 30", Some(&cwd), Some(300))
+        // 전면 sleep 30초 이상은 clew-guard가 실행 전에 막는다.
+        let r_to = run_command("sleep 30 & sleep 20", Some(&cwd), Some(300))
             .await
             .unwrap();
         assert_eq!(r_to.exit_code, 124);

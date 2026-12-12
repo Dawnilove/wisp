@@ -412,6 +412,7 @@ impl SessionManager {
         }
 
         self.ensure_capacity_before_spawn()?;
+        crate::clew_guard::check_secret_command(cmd)?;
 
         let env = runner_win::cached_process_env();
         let launch = resolve_session_command(cmd, &resolved_cwd, &env)?;
@@ -716,6 +717,7 @@ impl SessionManager {
         max_output_bytes: Option<usize>,
     ) -> Result<String, String> {
         let t0 = Instant::now();
+        crate::clew_guard::check_secret_input(input)?;
         let wait_spec = match wait_for {
             Some(pattern) => Some(parse_wait_for(pattern)?),
             None => None,

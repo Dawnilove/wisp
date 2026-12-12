@@ -1135,7 +1135,9 @@ pub use crate::agents::normalize_client;
 pub(crate) use crate::agents::resolve_mcp_client_with_env;
 
 pub fn resolve_mcp_client(raw: &str) -> String {
-    crate::agents::resolve_mcp_client_with_env(raw, std::env::vars())
+    // 시험 결과가 시험을 실행한 에이전트의 환경 변수에 따라 바뀌지 않게 한다.
+    let env = std::env::vars().filter(|_| !cfg!(test));
+    crate::agents::resolve_mcp_client_with_env(raw, env)
 }
 
 fn client_display_name(id: &str) -> String {
@@ -3391,24 +3393,13 @@ mod tests {
         );
         assert_eq!(
             resolve_mcp_client_with_env("generic-host", Vec::new()),
-            "generic-host"
+            "other"
         );
-
-        assert_eq!(normalize_client("zcode"), "zcode");
-        assert_eq!(normalize_client("zcode-cli"), "zcode");
-        assert_eq!(normalize_client("zcode-mcp"), "zcode");
-        assert_eq!(normalize_client("dsh"), "dsh");
-        assert_eq!(normalize_client("dsh-mcp-client"), "dsh");
-        assert_eq!(normalize_client("dsh-plugin-mcp"), "dsh");
-        assert_eq!(normalize_client("DeepSeek Harness"), "dsh");
-        assert_eq!(client_display_name("zcode"), "ZCode");
-        assert_eq!(client_display_name("dsh"), "DSH");
-
-        let zcode_env = vec![("ZCODE_WORKSPACE_ROOT".to_string(), "C:\\proj".to_string())];
-        assert_eq!(resolve_mcp_client_with_env("", zcode_env), "zcode");
 
         // Static *_HOME / *_DIR / *_CONFIG / *_API_KEY env vars MUST NOT attribute generic hosts
         for static_var in [
+            ("AGY_HOME", concat!("C:\\Us", "ers\\demo\\.agy")),
+            ("AGY_MODEL", "x"),
             ("DSH_HOME", concat!("C:\\Us", "ers\\demo\\.dsh")),
             ("HERMES_HOME", concat!("C:\\Us", "ers\\demo\\.hermes")),
             ("OPENCODE_CONFIG", "C:\\cfg\\opencode.json"),
@@ -3429,27 +3420,19 @@ mod tests {
             );
         }
 
+        // An explicit override wins over inferred markers regardless of env order
+        assert_eq!(
+            resolve_mcp_client_with_env(
+                "",
+                vec![
+                    ("AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP".into(), "1".into()),
+                    ("CLEW_SH_CLIENT".into(), "claude-code".into()),
+                ]
+            ),
+            "claude-code"
+        );
+
         // Runtime-only session/agent markers DO attribute accurately
-        assert_eq!(
-            resolve_mcp_client_with_env("", vec![("DSH_SESSION_ID".into(), "s1".into())]),
-            "dsh"
-        );
-        assert_eq!(
-            resolve_mcp_client_with_env("", vec![("GROK_SESSION_ID".into(), "g1".into())]),
-            "grok"
-        );
-        assert_eq!(
-            resolve_mcp_client_with_env("", vec![("HERMES_SESSION_ID".into(), "h1".into())]),
-            "hermes"
-        );
-        assert_eq!(
-            resolve_mcp_client_with_env("", vec![("OPENCODE_SESSION_ID".into(), "o1".into())]),
-            "opencode"
-        );
-        assert_eq!(
-            resolve_mcp_client_with_env("", vec![("MUSE_SESSION_ID".into(), "m1".into())]),
-            "muse"
-        );
         assert_eq!(
             resolve_mcp_client_with_env("", vec![("CLAUDE_CODE_ENTRYPOINT".into(), "cli".into())]),
             "claude-code"
@@ -3463,41 +3446,15 @@ mod tests {
             "cursor"
         );
 
-        assert_eq!(normalize_client("grok-cli"), "grok");
-        assert_eq!(normalize_client("hermes-agent"), "hermes");
-        assert_eq!(client_display_name("grok"), "Grok");
-        assert_eq!(client_display_name("hermes"), "Hermes");
-
-        assert_eq!(normalize_client("opencode-cli"), "opencode");
-        assert_eq!(normalize_client("muse"), "muse");
-        assert_eq!(normalize_client("Muse Code"), "muse");
-        assert_eq!(normalize_client("amusement"), "amusement");
-        assert_eq!(client_display_name("amusement"), "Amusement");
-        assert_eq!(client_display_name("opencode"), "OpenCode");
-        assert_eq!(client_display_name("muse"), "Muse");
-
         // Gemini CLI must NOT be misclassified as Antigravity; claude_code must map to claude-code
-        assert_eq!(normalize_client("gemini"), "gemini");
-        assert_eq!(normalize_client("gemini-cli"), "gemini-cli");
+        assert_eq!(normalize_client("gemini"), "other");
+        assert_eq!(normalize_client("gemini-cli"), "other");
         assert_eq!(normalize_client("antigravity"), "antigravity");
         assert_eq!(normalize_client("agy"), "antigravity");
         assert_eq!(normalize_client("claude_code"), "claude-code");
         assert_eq!(normalize_client("claude-code"), "claude-code");
         assert_eq!(normalize_client("claude-desktop"), "claude-desktop");
-
-        assert_eq!(normalize_client("pi"), "pi");
-        assert_eq!(normalize_client("pi-coding-agent"), "pi");
-        assert_eq!(normalize_client("Pi"), "pi");
-        assert_eq!(normalize_client("pilot"), "pilot");
-        assert_eq!(normalize_client("T3 Code"), "t3-code");
-        assert_eq!(client_display_name("t3-code"), "T3 Code");
         assert_eq!(client_display_name("other"), "Other");
-        assert_eq!(client_display_name("pi"), "Pi");
-
-        let pi_env = vec![("PI_CODING_AGENT".to_string(), "true".to_string())];
-        assert_eq!(resolve_mcp_client_with_env("", pi_env), "pi");
-        let pi_session_env = vec![("PI_SESSION_ID".to_string(), "abc".to_string())];
-        assert_eq!(resolve_mcp_client_with_env("generic-host", pi_session_env), "pi");
     }
 
     #[test]

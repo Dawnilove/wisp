@@ -127,12 +127,22 @@ const handlers = {
 window.clewReceive = (base64) => {
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   const message = JSON.parse(new TextDecoder().decode(bytes));
-  handlers[message.type](message);
+  handlers[message.type]?.(message);
 };
+
+function readTheme() {
+  try {
+    return localStorage.getItem("theme") === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
 
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  localStorage.setItem("theme", theme);
+  try {
+    localStorage.setItem("theme", theme);
+  } catch {}
   for (const button of document.querySelectorAll("[data-theme-choice]")) {
     button.setAttribute("aria-pressed", String(button.dataset.themeChoice === theme));
   }
@@ -173,5 +183,5 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-setTheme(localStorage.getItem("theme") === "dark" ? "dark" : "light");
+setTheme(readTheme());
 send("Scan");

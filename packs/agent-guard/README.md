@@ -9,7 +9,7 @@ Orca에서 도는 에이전트의 도구 호출을 실행 전에 보고 막는�
 - **한계:** Claude Code는 훅의 답을 기다려서 거부가 듣는다. 다른 에이전트(Codex 등)는 호출을 알리기만 해서 거부가 무시된다.
 - **한계:** `grep`의 검색어가 `id_rsa` 같은 비밀 파일 이름이면 읽기로 오판해 막는다 (안전 쪽 오판).
 - 문서에는 "Orca 터미널의 에이전트"라고 적혀 있다. chat UI에서 훅이 도는지는 설치한 뒤 `orca plugin logs local.agent-guard`로 확인한다 (미확인).
-- **규칙 정본:** `src/edit-rules.ts`, `src/secret-rules.ts`가 정본이다. `packs/claude-plugins/clew-band/hooks/`가 같은 이름의 바이트 복사본을 가진다. 규칙을 고치면 복사본도 고치고 `tests/test_guard_rules_copy.py`를 돌린다.
+- **규칙 정본:** `src/edit-rules.ts`, `src/secret-rules.ts`, `src/clew-sh.ts`(clew-sh MCP 인자에서 명령 꺼내기)가 정본이다. `packs/claude-plugins/clew-band/hooks/`가 같은 이름의 바이트 복사본을 가진다. 규칙을 고치면 복사본도 고치고 `tests/test_guard_rules_copy.py`를 돌린다.
 
 ## 설치 (수동)
 

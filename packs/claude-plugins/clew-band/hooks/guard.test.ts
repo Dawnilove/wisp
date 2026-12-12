@@ -18,6 +18,12 @@ test('새던 명령을 잡는다', () => {
   expect(corruptReason('bash -c "sed -i s/a/b/ x"', 'Bash')).toBe('sed -i')
 })
 
+test('clew-sh MCP 의 sed -i 도 거부된다', async ($, on) => {
+  on('tool.call', () => ({ result: {} }) as any)
+  const denied: any = await ($.tool as any).call({ tool: 'mcp__clew-sh__run', cmd: "sed -i 's/a/b/' x" })
+  expect(JSON.stringify(denied)).toContain('edit-guard 막음')
+})
+
 // 호스트 연결: 도구 호출이 실제로 거부되는지 본다.
 test('Bash 의 sed -i 는 거부되고 일반 명령은 지나간다', async ($, on) => {
   on('tool.call', () => ({ result: {} }) as any)

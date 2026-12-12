@@ -34,8 +34,8 @@ code {
 
 .top { display: flex; align-items: center; gap: 14px; padding: 20px 24px 14px; }
 .brand { display: flex; align-items: center; gap: 11px; margin-right: 14px; white-space: nowrap; }
-/* 원본 그림의 여백이 커서 38px에서는 실타래가 보이지 않는다. */
-.brand img { border-radius: 12px; object-fit: cover; object-view-box: inset(22% 22% 24% 22%); }
+/* 원본 그림의 여백이 커서 잘라 쓴다. 실 끝까지 담는 정사각형이다. */
+.brand img { border-radius: 20px; object-fit: cover; object-view-box: inset(19.5% 18% 16.5% 18%); }
 .brand h1 { font-size: 27px; line-height: 1; }
 .brand p { font-size: 11px; color: var(--muted); }
 .dot { color: var(--accent-strong); }
@@ -96,7 +96,7 @@ li.selected { background: var(--selected); }
 .switch[aria-checked="true"] { background: #6B9A3A; }
 .switch[aria-checked="true"]::after { transform: translateX(17px); }
 
-.rail { display: flex; flex-direction: column; min-height: 0; border-radius: 16px; padding: 18px; background: var(--panel); color: var(--panel-ink); }
+.rail { display: flex; flex-direction: column; min-height: 0; border-radius: 16px; padding: 18px; background: var(--panel); color: var(--panel-ink); color-scheme: dark; }
 .rail code { background: #0003; border: 1px solid var(--panel-rule); }
 .rail .muted { color: var(--panel-muted); }
 .rail h2 { font-size: 23px; margin: 4px 0; overflow-wrap: anywhere; }
