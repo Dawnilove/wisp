@@ -592,7 +592,15 @@ def installed_folders(name: str) -> list[Path]:
         folders.append(root / name)
         if root.is_dir():
             folders += [f for f in sorted(root.iterdir()) if f.name.startswith(prefix)]
-    return dedupe_paths([f for f in folders if _is_pack(f) and _read_mark(f).get("name") == name])
+    matched: list[Path] = []
+    for f in folders:
+        if not _is_pack(f):
+            continue
+        mark = _read_mark(f)
+        # 표식 JSON이 깨져 비어 있어도 폴더명이 일치하면 안전 백업 대상으로 포함한다.
+        if mark.get("name") == name or not mark:
+            matched.append(f)
+    return dedupe_paths(matched)
 
 
 def all_installed_folders() -> tuple[list[Path], list[str]]:

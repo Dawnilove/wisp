@@ -22,7 +22,7 @@ function dropHeredocBodies(cmd: string): string {
     // 따옴표 안의 << 는 표시가 아니다. 표시 끝 단어의 따옴표(<<'EOF')만 먼저 벗긴다.
     const plain = stripQuoted(line.replace(/<<-?\s*(['"])([A-Za-z_]\w*)\1/g, '<<$2'))
     const m = HEREDOC.exec(plain)
-    if (m && !INTERPRETER.test(plain)) end = m[2]
+    if (m && !INTERPRETER.test(plain)) end = m[2] ?? null
   }
   return out.join('\n')
 }
@@ -39,7 +39,7 @@ type Shell = 'Bash' | 'PowerShell'
 const WRAP_PREFIX = new Set(['command', 'exec', 'env', 'nohup', 'time', 'sudo'])
 function unwrap(seg: string): { script: string; tool: Shell } | null {
   const words = tokenize(seg.trim())
-  while (words.length > 0 && (WRAP_PREFIX.has(words[0]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]))) words.shift()
+  while (words.length > 0 && (WRAP_PREFIX.has(words[0] ?? '') || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0] ?? ''))) words.shift()
   const first = words[0] ?? ''
   if (/^(?:.*[\\/])?(?:bash|sh|zsh|dash)(?:\.exe)?$/i.test(first)) {
     const k = words.findIndex((w, i) => i > 0 && /^-[a-z]*c$/.test(w))
@@ -93,7 +93,7 @@ function tokenize(text: string): string[] {
   const words: string[] = []
   const re = /"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g
   let m: RegExpExecArray | null
-  while ((m = re.exec(text)) !== null) words.push(m[1] !== undefined ? m[1].replace(/\\(["\\$`])/g, '$1') : (m[2] ?? m[3]))
+  while ((m = re.exec(text)) !== null) words.push(m[1] !== undefined ? m[1].replace(/\\(["\\$`])/g, '$1') : (m[2] ?? m[3] ?? ''))
   return words
 }
 
@@ -106,7 +106,7 @@ function splitTop(command: string): string[] {
   let cur = ''
   let quote: string | null = null
   for (let i = 0; i < command.length; i += 1) {
-    const c = command[i]
+    const c = command[i] ?? ''
     if (quote !== null) {
       cur += c
       if (c === '\\' && quote === '"') cur += command[++i] ?? ''

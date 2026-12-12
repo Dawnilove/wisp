@@ -1,4 +1,4 @@
-name: Release clew.exe
+name: Release clew GUI
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to attach clew.exe (e.g. v1.2.0)"
+        description: "Release tag to attach clew GUI binaries (e.g. v1.2.0)"
         required: true
         type: string
 
@@ -16,34 +16,64 @@ permissions:
 
 jobs:
   build-and-release:
-    name: Build Windows clew.exe and attach to Release
-    runs-on: windows-latest
+    name: Build ${{ matrix.asset }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bin: tools/clew-ui/target/release/clew-ui.exe
+            asset: clew.exe
+          - os: macos-latest
+            bin: tools/clew-ui/target/release/clew-ui
+            asset: clew-macos-arm64
+          - os: ubuntu-latest
+            bin: tools/clew-ui/target/release/clew-ui
+            asset: clew-linux-x64
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Install Linux WebKitGTK dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Run Rust tests
         run: cargo test --manifest-path tools/clew-ui/Cargo.toml
       - name: Build release binary
         run: cargo build --manifest-path tools/clew-ui/Cargo.toml --release
-      - name: Package clew.exe and SHA-256 checksum
+      - name: Package asset and SHA-256 checksum (Windows)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Copy-Item "tools/clew-ui/target/release/clew-ui.exe" "clew.exe" -Force
-          $hash = (Get-FileHash "clew.exe" -Algorithm SHA256).Hash.ToLower()
-          "$hash  clew.exe" | Set-Content -Path "clew.exe.sha256" -Encoding ascii
+          Copy-Item "${{ matrix.bin }}" "${{ matrix.asset }}" -Force
+          $hash = (Get-FileHash "${{ matrix.asset }}" -Algorithm SHA256).Hash.ToLower()
+          "$hash  ${{ matrix.asset }}" | Set-Content -Path "${{ matrix.asset }}.sha256" -Encoding ascii
+      - name: Package asset and SHA-256 checksum (POSIX)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cp "${{ matrix.bin }}" "${{ matrix.asset }}"
+          chmod +x "${{ matrix.asset }}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
+          else
+            shasum -a 256 "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
+          fi
       - name: Upload to GitHub Release
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
+          ASSET: ${{ matrix.asset }}
         run: |
-          $tag = if ($env:INPUT_TAG) { $env:INPUT_TAG } else { $env:REF_NAME }
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag clew.exe clew.exe.sha256 --clobber
-          } else {
-            gh release create $tag clew.exe clew.exe.sha256 --generate-notes
-          }
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber
+          else
+            gh release create "$TAG" "$ASSET" "$ASSET.sha256" --generate-notes || gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber
+          fi
