@@ -121,7 +121,7 @@ def _auto_candidates_for_agent(
     if quick_retries >= _RETRY_THRESHOLD:
         items.append({
             "op": "append",
-            "summary": f"{agent}: 잦은 재시도({quick_retries}회) 감소를 위한 사전 범위 확인",
+            "summary": f"{agent}: 잦은 빠른 재시도 감소를 위한 사전 범위 확인",
             "text": f"최근 14일간 30초 내 빠른 재시도가 {quick_retries}회 관측됐다. 수정·실행 전에 목표와 변경 범위를 1줄로 확인하고 완료 전 결과를 직접 검증한다.",
         })
 
@@ -147,7 +147,11 @@ def auto_propose(agents: tuple[str, ...] | list[str] | None = None, now: datetim
         for e in queued
         if isinstance(e.get("payload"), dict) and e.get("kind") == "remove"
     }
-    existing_texts = [r["text"] for r in _current_rules()]
+    existing_texts = [r["text"] for r in _current_rules()] + [
+        str(e["payload"].get("text", ""))
+        for e in queued
+        if isinstance(e.get("payload"), dict) and e["payload"].get("text")
+    ]
     over_budget = set(_over_budget())
 
     created_lines: list[str] = []

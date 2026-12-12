@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from clew.commands.pending import prune_signals, start
-from clew.core import evolve, pending
+from clew.core import evolve, lock, pending
 from clew.core.paths import AGENTS
 from clew.core.profile_repo import GitError
 
@@ -24,14 +24,20 @@ def run(argv: list[str]) -> int:
         return 1
     prune_signals()
     try:
-        pending.cleanup()
         if args.auto:
-            agents = [args.agent] if args.agent else None
-            print("\n".join(evolve.auto_propose(agents=agents)))
-        elif args.prepare:
-            print(evolve.prepare(args.agent))
+            with lock.held():
+                pending.cleanup()
+                agents = [args.agent] if args.agent else None
+                print("\n".join(evolve.auto_propose(agents=agents)))
         else:
-            print("\n".join(evolve.submit(Path(args.submit), args.agent)))
+            pending.cleanup()
+            if args.prepare:
+                print(evolve.prepare(args.agent))
+            else:
+                print("\n".join(evolve.submit(Path(args.submit), args.agent)))
+    except lock.Busy as error:
+        print(error, file=sys.stderr)
+        return 1
     except (OSError, ValueError, GitError) as error:
         print(f"evolve 실패: {error}", file=sys.stderr)
         return 1

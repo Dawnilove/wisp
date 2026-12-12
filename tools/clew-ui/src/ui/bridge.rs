@@ -140,7 +140,7 @@ impl App {
                 return self.run_cli_action(
                     "제안 보류",
                     format!("later:{id}"),
-                    vec!["later", &id, &days_str],
+                    vec!["later", &id, "--days", &days_str],
                 );
             }
         }

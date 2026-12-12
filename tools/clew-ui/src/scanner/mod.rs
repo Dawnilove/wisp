@@ -55,7 +55,12 @@ pub fn scan_home(home: &Path, local_app_data: Option<&Path>) -> ScanReport {
 }
 
 fn scan_pending(context: &mut ScanContext) {
-    let dir = context.home.join(".clew").join("pending");
+    let clew_dir = context.home.join(".clew");
+    let dir = clew_dir.join("pending");
+    if fs_safe::is_link(&clew_dir) || fs_safe::is_link(&dir) {
+        context.warn(&dir, "링크 폴더라 건너뛴다");
+        return;
+    }
     let Ok(entries) = fs::read_dir(&dir) else {
         return;
     };

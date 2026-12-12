@@ -220,7 +220,7 @@ const handlers = {
   Report(message) {
     const first = counts === null;
     ({ report, counts } = message);
-    evolveBusy = false;
+    if (message.notice || first) evolveBusy = false;
     renderCounts();
     if (first) $("search").value = message.view.search;
     visible = null;
