@@ -244,9 +244,7 @@ pub(crate) fn is_raw_dir_target(raw: &str) -> bool {
 }
 
 fn is_raw_dir_path(dst: &Path) -> bool {
-    dst == Path::new(".")
-        || dst == Path::new("..")
-        || is_raw_dir_target(&dst.to_string_lossy())
+    dst == Path::new(".") || dst == Path::new("..") || is_raw_dir_target(&dst.to_string_lossy())
 }
 
 fn is_transient_win_lock(err: &io::Error) -> bool {
@@ -257,8 +255,7 @@ fn is_transient_win_lock(err: &io::Error) -> bool {
 fn is_readonly_file(path: &Path) -> bool {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_READONLY: u32 = 0x0001;
-    fs::symlink_metadata(path)
-        .is_ok_and(|m| (m.file_attributes() & FILE_ATTRIBUTE_READONLY) != 0)
+    fs::symlink_metadata(path).is_ok_and(|m| (m.file_attributes() & FILE_ATTRIBUTE_READONLY) != 0)
 }
 
 fn rename_with_backoff(tmp_path: &Path, dst_path: &Path) -> io::Result<()> {

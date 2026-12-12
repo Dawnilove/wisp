@@ -351,15 +351,14 @@ fn parse_checksum_line(line: &str, algo: HashAlgo) -> Option<(&str, String)> {
     }
     // Standard GNU has two spaces or space + '*', and tolerate single tab/space separators
     // followed by a non-empty filename.
-    let file_part = if bytes[expected_hex_len] == b' '
-        && matches!(bytes[expected_hex_len + 1], b' ' | b'*')
-    {
-        &rest[expected_hex_len + 2..]
-    } else if bytes[expected_hex_len] == b'\t' {
-        &rest[expected_hex_len + 1..]
-    } else {
-        return None;
-    };
+    let file_part =
+        if bytes[expected_hex_len] == b' ' && matches!(bytes[expected_hex_len + 1], b' ' | b'*') {
+            &rest[expected_hex_len + 2..]
+        } else if bytes[expected_hex_len] == b'\t' {
+            &rest[expected_hex_len + 1..]
+        } else {
+            return None;
+        };
     if file_part.is_empty() {
         return None;
     }
@@ -704,8 +703,14 @@ mod tests {
         };
 
         // Empty input vectors
-        assert_eq!(h(&alg_md5, HashAlgo::Md5, b""), "d41d8cd98f00b204e9800998ecf8427e");
-        assert_eq!(h(&alg_sha1, HashAlgo::Sha1, b""), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+        assert_eq!(
+            h(&alg_md5, HashAlgo::Md5, b""),
+            "d41d8cd98f00b204e9800998ecf8427e"
+        );
+        assert_eq!(
+            h(&alg_sha1, HashAlgo::Sha1, b""),
+            "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+        );
         assert_eq!(
             h(&alg_sha256, HashAlgo::Sha256, b""),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -720,8 +725,14 @@ mod tests {
         );
 
         // "abc" FIPS vectors + binary CRLF raw-byte preservation
-        assert_eq!(h(&alg_md5, HashAlgo::Md5, b"abc"), "900150983cd24fb0d6963f7d28e17f72");
-        assert_eq!(h(&alg_sha1, HashAlgo::Sha1, b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert_eq!(
+            h(&alg_md5, HashAlgo::Md5, b"abc"),
+            "900150983cd24fb0d6963f7d28e17f72"
+        );
+        assert_eq!(
+            h(&alg_sha1, HashAlgo::Sha1, b"abc"),
+            "a9993e364706816aba3e25717850c26c9cd0d89d"
+        );
         assert_eq!(
             sha256_bytes(b"abc").unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -736,7 +747,8 @@ mod tests {
     #[tokio::test]
     async fn hash_builtins_stdin_files_check_and_root_fence() {
         let dir = std::env::temp_dir().join(format!("fastsh_hash_ops_{}", std::process::id()));
-        let outside = std::env::temp_dir().join(format!("fastsh_hash_outside_{}.txt", std::process::id()));
+        let outside =
+            std::env::temp_dir().join(format!("fastsh_hash_outside_{}.txt", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("hello.bin"), b"abc\r\n\x00").unwrap();
@@ -757,16 +769,22 @@ mod tests {
 
         // File hashing + round-trip `-c` verification (GNU + BSD --tag)
         let expected_bin = sha256_bytes(b"abc\r\n\x00").unwrap();
-        let r_file = run_command_with_root("sha256sum hello.bin", Some(&cwd_s), Some(5_000), Some(&dir))
-            .await
-            .unwrap();
+        let r_file =
+            run_command_with_root("sha256sum hello.bin", Some(&cwd_s), Some(5_000), Some(&dir))
+                .await
+                .unwrap();
         assert_eq!(r_file.exit_code, 0);
         assert_eq!(r_file.stdout, format!("{expected_bin}  hello.bin\n"));
 
         std::fs::write(dir.join("SUMS.txt"), &r_file.stdout).unwrap();
-        let r_chk = run_command_with_root("sha256sum -c SUMS.txt", Some(&cwd_s), Some(5_000), Some(&dir))
-            .await
-            .unwrap();
+        let r_chk = run_command_with_root(
+            "sha256sum -c SUMS.txt",
+            Some(&cwd_s),
+            Some(5_000),
+            Some(&dir),
+        )
+        .await
+        .unwrap();
         assert_eq!(r_chk.exit_code, 0, "stderr={}", r_chk.stderr);
         assert_eq!(r_chk.stdout, "hello.bin: OK\n");
 
@@ -789,9 +807,14 @@ mod tests {
             format!("{expected_bin}  {outside_s}\n"),
         )
         .unwrap();
-        let r_esc = run_command_with_root("sha256sum -c ESCAPE.txt", Some(&cwd_s), Some(5_000), Some(&dir))
-            .await
-            .unwrap();
+        let r_esc = run_command_with_root(
+            "sha256sum -c ESCAPE.txt",
+            Some(&cwd_s),
+            Some(5_000),
+            Some(&dir),
+        )
+        .await
+        .unwrap();
         assert_ne!(r_esc.exit_code, 0);
         assert!(
             r_esc.stderr.contains("[blocked by --root"),
@@ -805,9 +828,14 @@ mod tests {
             "0000000000000000000000000000000000000000000000000000000000000000  hello.bin\n",
         )
         .unwrap();
-        let r_bad = run_command_with_root("sha256sum -c BAD.txt", Some(&cwd_s), Some(5_000), Some(&dir))
-            .await
-            .unwrap();
+        let r_bad = run_command_with_root(
+            "sha256sum -c BAD.txt",
+            Some(&cwd_s),
+            Some(5_000),
+            Some(&dir),
+        )
+        .await
+        .unwrap();
         assert_eq!(r_bad.exit_code, 1);
         assert!(r_bad.stdout.contains("hello.bin: FAILED"));
 

@@ -1,6 +1,6 @@
 mod common;
 
-use clew_ui::model::{Category, Origin};
+use clew_ui::model::{Agent, Category, Origin, DISABLED_MCP_KEY, DISABLED_SKILLS};
 use common::*;
 
 #[test]
@@ -79,7 +79,7 @@ fn origin_is_classified() {
     );
     assert_eq!(
         origin(Category::McpServer, "clew-sh"),
-        (ClewManaged, false, true)
+        (ClewManaged, true, true)
     );
     assert_eq!(origin(Category::McpServer, "mine"), (UserAdded, true, true));
     assert_eq!(
@@ -111,4 +111,41 @@ fn origin_is_classified() {
     assert!(find(home.path(), Category::Skill, "mine")
         .summary
         .starts_with("내 스킬 설명"));
+}
+
+#[test]
+fn duplicate_on_and_off_names_keep_distinct_ids() {
+    let home = fixture();
+    write(
+        home.path(),
+        &format!(".claude/skills/{DISABLED_SKILLS}/mine/SKILL.md"),
+        "---\ndescription: \"비활성 사본\"\n---\n",
+    );
+    write(
+        home.path(),
+        ".claude.json",
+        &format!(
+            r#"{{"mcpServers":{{"dup":{{"command":"a"}}}},"{DISABLED_MCP_KEY}":{{"dup":{{"command":"b"}}}}}}"#
+        ),
+    );
+    let report = scan(home.path());
+    let skill_ids: Vec<_> = report
+        .items
+        .iter()
+        .filter(|i| i.category == Category::Skill && i.agent == Agent::Claude && i.name == "mine")
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(skill_ids.len(), 2);
+    assert_ne!(skill_ids[0], skill_ids[1]);
+
+    let mcp_ids: Vec<_> = report
+        .items
+        .iter()
+        .filter(|i| {
+            i.category == Category::McpServer && i.agent == Agent::Claude && i.name == "dup"
+        })
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(mcp_ids.len(), 2);
+    assert_ne!(mcp_ids[0], mcp_ids[1]);
 }

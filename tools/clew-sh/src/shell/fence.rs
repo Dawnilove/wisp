@@ -209,9 +209,10 @@ pub(crate) fn path_components_eq_ci(a: Component<'_>, b: Component<'_>) -> bool 
     use std::path::Prefix;
     match (a, b) {
         (Component::Prefix(pa), Component::Prefix(pb)) => match (pa.kind(), pb.kind()) {
-            (Prefix::Disk(da) | Prefix::VerbatimDisk(da), Prefix::Disk(db) | Prefix::VerbatimDisk(db)) => {
-                da.eq_ignore_ascii_case(&db)
-            }
+            (
+                Prefix::Disk(da) | Prefix::VerbatimDisk(da),
+                Prefix::Disk(db) | Prefix::VerbatimDisk(db),
+            ) => da.eq_ignore_ascii_case(&db),
             (
                 Prefix::UNC(sa, sha) | Prefix::VerbatimUNC(sa, sha),
                 Prefix::UNC(sb, shb) | Prefix::VerbatimUNC(sb, shb),
@@ -290,7 +291,10 @@ pub(crate) fn raw_trailing_dot_or_space_component(raw: &str) -> Option<&'static 
     } else {
         trimmed
     };
-    let last = without_drive.rsplit(['/', '\\']).next().unwrap_or(without_drive);
+    let last = without_drive
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(without_drive);
     if last.is_empty() || !last.bytes().all(|b| matches!(b, b'.' | b' ')) {
         return None;
     }
@@ -419,7 +423,10 @@ pub(crate) fn check_path_within_clean_root(
 
     // If `..` appears anywhere in the path, walk step-by-step so an intermediate
     // junction/symlink escaping root cannot be lexically folded away by `..`.
-    if raw_abs.components().any(|c| matches!(c, Component::ParentDir)) {
+    if raw_abs
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
         return check_path_within_clean_root_stepwise(clean_root, &raw_abs, access);
     }
 

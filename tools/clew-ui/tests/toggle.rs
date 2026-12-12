@@ -257,7 +257,8 @@ fn clew_items_are_delegated_to_the_cli() {
         r#"{"pause": true, "consent": {"value": "yes"}}"#,
     );
     run(Category::Privacy, "수집").unwrap();
-    assert!(run(Category::McpServer, "clew-sh").is_err());
+    run(Category::McpServer, "clew-sh").unwrap();
+    assert!(run(Category::Skill, "packed").is_err());
     assert_eq!(
         *cli.0.borrow(),
         [

@@ -25,14 +25,20 @@ use clap::{Parser, Subcommand};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, ServerCapabilities, ServerConfig};
-use rmcp::{schemars, tool, tool_handler, tool_router, ErrorData as McpError, ServerHandler, ServiceExt};
+use rmcp::{
+    schemars, tool, tool_handler, tool_router, ErrorData as McpError, ServerHandler, ServiceExt,
+};
 use serde::Deserialize;
 
 use session::SessionManager;
 use shell::BatchJob;
 
 #[derive(Parser)]
-#[command(name = "clew-sh", version, about = "Lean native Windows command runner & MCP server for clew")]
+#[command(
+    name = "clew-sh",
+    version,
+    about = "Lean native Windows command runner & MCP server for clew"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Commands>,
@@ -203,10 +209,16 @@ impl FastshMcp {
 
     #[cfg(test)]
     fn with_metrics_path(root: Option<PathBuf>, metrics_path: PathBuf) -> Self {
-        Self::with_metrics_writer(root, Arc::new(metrics::MetricsWriter::with_path(metrics_path)))
+        Self::with_metrics_writer(
+            root,
+            Arc::new(metrics::MetricsWriter::with_path(metrics_path)),
+        )
     }
 
-    fn with_metrics_writer(root: Option<PathBuf>, metrics_writer: Arc<metrics::MetricsWriter>) -> Self {
+    fn with_metrics_writer(
+        root: Option<PathBuf>,
+        metrics_writer: Arc<metrics::MetricsWriter>,
+    ) -> Self {
         let mut tool_router = Self::tool_router();
         let mut always_load = rmcp::model::JsonObject::new();
         always_load.insert(
@@ -247,10 +259,7 @@ impl FastshMcp {
         &self,
         ctx: &rmcp::service::RequestContext<rmcp::RoleServer>,
     ) -> Option<String> {
-        let resolved = ctx
-            .client_info()
-            .as_ref()
-            .map(resolve_client_info)?;
+        let resolved = ctx.client_info().as_ref().map(resolve_client_info)?;
         let _ = self.client_name.set(resolved.clone());
         Some(resolved)
     }
@@ -308,7 +317,9 @@ impl Drop for CancelBridgeGuard {
     }
 }
 
-fn link_mcp_cancel(ctx: &rmcp::service::RequestContext<rmcp::RoleServer>) -> (shell::CancelHandle, CancelBridgeGuard) {
+fn link_mcp_cancel(
+    ctx: &rmcp::service::RequestContext<rmcp::RoleServer>,
+) -> (shell::CancelHandle, CancelBridgeGuard) {
     let cancel = shell::CancelHandle::new();
     if ctx.ct.is_cancelled() {
         cancel.cancel();
@@ -325,7 +336,9 @@ fn link_mcp_cancel(ctx: &rmcp::service::RequestContext<rmcp::RoleServer>) -> (sh
 
 #[tool_router]
 impl FastshMcp {
-    #[tool(description = "Run a POSIX command in-process (rg, fd, awk, jq, sed, diff, outline, slice, fetch, etc.) or isolated Windows .exe with zero orphan-pipe hangs.")]
+    #[tool(
+        description = "Run a POSIX command in-process (rg, fd, awk, jq, sed, diff, outline, slice, fetch, etc.) or isolated Windows .exe with zero orphan-pipe hangs."
+    )]
     async fn run(
         &self,
         ctx: rmcp::service::RequestContext<rmcp::RoleServer>,
@@ -360,9 +373,13 @@ impl FastshMcp {
                 );
                 self.metrics_writer.record(ev);
                 if out.exit_code != 0 {
-                    Ok(CallToolResult::error(vec![ContentBlock::text(measured.text)]))
+                    Ok(CallToolResult::error(vec![ContentBlock::text(
+                        measured.text,
+                    )]))
                 } else {
-                    Ok(CallToolResult::success(vec![ContentBlock::text(measured.text)]))
+                    Ok(CallToolResult::success(vec![ContentBlock::text(
+                        measured.text,
+                    )]))
                 }
             }
             Err(e) => {
@@ -406,7 +423,9 @@ impl FastshMcp {
         }
     }
 
-    #[tool(description = "Run commands in parallel (`cmds` + `cwd`) or DAG (`jobs` with `id`/`after`) under a compact byte budget.")]
+    #[tool(
+        description = "Run commands in parallel (`cmds` + `cwd`) or DAG (`jobs` with `id`/`after`) under a compact byte budget."
+    )]
     async fn run_batch(
         &self,
         ctx: rmcp::service::RequestContext<rmcp::RoleServer>,
@@ -466,13 +485,19 @@ impl FastshMcp {
                 Err(_) => true,
             });
         if all_failed {
-            Ok(CallToolResult::error(vec![ContentBlock::text(measured.text)]))
+            Ok(CallToolResult::error(vec![ContentBlock::text(
+                measured.text,
+            )]))
         } else {
-            Ok(CallToolResult::success(vec![ContentBlock::text(measured.text)]))
+            Ok(CallToolResult::success(vec![ContentBlock::text(
+                measured.text,
+            )]))
         }
     }
 
-    #[tool(description = "Manage background processes/REPLs (start|read|write|kill|list) with optional `wait_for` regex or `port:<N>`.")]
+    #[tool(
+        description = "Manage background processes/REPLs (start|read|write|kill|list) with optional `wait_for` regex or `port:<N>`."
+    )]
     async fn session(
         &self,
         ctx: rmcp::service::RequestContext<rmcp::RoleServer>,
@@ -927,7 +952,9 @@ async fn async_main(cli: Cli) -> anyhow::Result<()> {
                     );
                 }
             }
-            let batch_out = shell::run_batch_with_root(jobs.clone(), max_concurrency, resolved_root.as_deref()).await;
+            let batch_out =
+                shell::run_batch_with_root(jobs.clone(), max_concurrency, resolved_root.as_deref())
+                    .await;
             let formatted_text = batch_out.format_output(&jobs);
             let measured = output::FormattedOutput {
                 text: formatted_text.clone(),
@@ -936,11 +963,7 @@ async fn async_main(cli: Cli) -> anyhow::Result<()> {
                 spilled: false,
             };
             metrics::record_event(&metrics::build_batch_event(
-                "cli",
-                "batch",
-                &jobs,
-                &batch_out,
-                &measured,
+                "cli", "batch", &jobs, &batch_out, &measured,
             ));
             println!("{formatted_text}");
             let mut exit_code = 0i32;
@@ -1017,7 +1040,9 @@ mod tests {
         assert_eq!(output::cap_mcp_output(small.clone(), 32_768), small);
         assert_eq!(output::cap_mcp_output("x".repeat(50_000), 0).len(), 50_000);
 
-        let large: String = (0..1000).map(|i| format!("LINE_{i:04}_ABCDEFGHIJKLMNOPQRSTUVWXYZ\n")).collect();
+        let large: String = (0..1000)
+            .map(|i| format!("LINE_{i:04}_ABCDEFGHIJKLMNOPQRSTUVWXYZ\n"))
+            .collect();
         let total = large.len();
         assert!(total > 32_768);
         let capped = output::cap_mcp_output(large.clone(), 32_768);
@@ -1042,8 +1067,14 @@ mod tests {
         let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
         assert_eq!(names, vec!["run", "run_batch", "session"]);
         let raw = serde_json::to_string(&tools).unwrap();
-        assert!(!raw.contains("\"anyOf\""), "schema must not use anyOf for Gemini/Antigravity compatibility");
-        assert!(!raw.contains("\"oneOf\""), "schema must not use oneOf for Gemini/Antigravity compatibility");
+        assert!(
+            !raw.contains("\"anyOf\""),
+            "schema must not use anyOf for Gemini/Antigravity compatibility"
+        );
+        assert!(
+            !raw.contains("\"oneOf\""),
+            "schema must not use oneOf for Gemini/Antigravity compatibility"
+        );
         let parsed: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
         for tool in &parsed {
             assert_eq!(
@@ -1065,12 +1096,16 @@ mod tests {
     fn resolve_cli_root_fails_closed_on_not_unicode() {
         let res = resolve_cli_root_from_env(
             None,
-            Err(std::env::VarError::NotUnicode(std::ffi::OsString::from("bad_root"))),
+            Err(std::env::VarError::NotUnicode(std::ffi::OsString::from(
+                "bad_root",
+            ))),
         );
         assert!(res.is_err());
-        assert!(resolve_cli_root_from_env(None, Err(std::env::VarError::NotPresent))
-            .unwrap()
-            .is_none());
+        assert!(
+            resolve_cli_root_from_env(None, Err(std::env::VarError::NotPresent))
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -1131,7 +1166,10 @@ mod tests {
         let sess_resp = resps.iter().find(|v| v["id"] == 4).unwrap();
         assert_eq!(sess_resp["result"]["isError"], true);
         let sess_text = sess_resp["result"]["content"][0]["text"].as_str().unwrap();
-        assert!(sess_text.contains("ms · error]"), "unexpected footer: {sess_text}");
+        assert!(
+            sess_text.contains("ms · error]"),
+            "unexpected footer: {sess_text}"
+        );
 
         drop(w);
         drop(reader);
@@ -1139,7 +1177,11 @@ mod tests {
         writer.shutdown();
 
         let recorded = metrics::read_events_from_path(&metrics_file);
-        assert_eq!(recorded.len(), 2, "expected run + session error events in isolated temp ledger");
+        assert_eq!(
+            recorded.len(),
+            2,
+            "expected run + session error events in isolated temp ledger"
+        );
         assert!(recorded.iter().all(|e| e.failed == 1));
         let _ = std::fs::remove_file(&metrics_file);
         let _ = std::fs::remove_file(metrics_file.with_extension("jsonl.lock"));
@@ -1291,9 +1333,14 @@ mod tests {
             )
             .await
             .unwrap();
-            assert_eq!(out.exit_code, 1, "{cmd}: stdout={} stderr={}", out.stdout, out.stderr);
+            assert_eq!(
+                out.exit_code, 1,
+                "{cmd}: stdout={} stderr={}",
+                out.stdout, out.stderr
+            );
             assert!(
-                out.stderr.contains("[blocked by --root:") && out.stderr.contains("escapes allowed root"),
+                out.stderr.contains("[blocked by --root:")
+                    && out.stderr.contains("escapes allowed root"),
                 "{cmd}: stderr={}",
                 out.stderr
             );
@@ -1303,14 +1350,10 @@ mod tests {
 
         // 2. Caller's process cwd is `root/sub` (inside FASTSH_ROOT): stays in `root/sub`, does not jump up to `root`.
         let cwd_sub = resolve_cli_effective_cwd_from(None, Some(&canon_root), &sub);
-        let out_pwd = shell::run_cli_command_with_root(
-            "pwd",
-            cwd_sub.as_deref(),
-            None,
-            Some(&canon_root),
-        )
-        .await
-        .unwrap();
+        let out_pwd =
+            shell::run_cli_command_with_root("pwd", cwd_sub.as_deref(), None, Some(&canon_root))
+                .await
+                .unwrap();
         assert_eq!(out_pwd.exit_code, 0, "stderr={}", out_pwd.stderr);
         assert!(
             out_pwd
@@ -1357,8 +1400,11 @@ mod tests {
         .unwrap();
         assert_eq!(r3.exit_code, 1);
         assert!(
-            r3.stderr.contains("[blocked by --root: cannot delete root directory")
-                && r3.stderr.contains(&canon_root.to_string_lossy().to_string()),
+            r3.stderr
+                .contains("[blocked by --root: cannot delete root directory")
+                && r3
+                    .stderr
+                    .contains(&canon_root.to_string_lossy().to_string()),
             "stderr={}",
             r3.stderr
         );
@@ -1374,8 +1420,11 @@ mod tests {
         .unwrap();
         assert_eq!(r4.exit_code, 1);
         assert!(
-            r4.stderr.contains("[blocked by --root: '../outside' escapes allowed root")
-                && r4.stderr.contains(&canon_root.to_string_lossy().to_string()),
+            r4.stderr
+                .contains("[blocked by --root: '../outside' escapes allowed root")
+                && r4
+                    .stderr
+                    .contains(&canon_root.to_string_lossy().to_string()),
             "stderr={}",
             r4.stderr
         );
@@ -1392,7 +1441,9 @@ mod tests {
         .unwrap();
         assert_eq!(r_mv_root.exit_code, 1);
         assert!(
-            r_mv_root.stderr.contains("[blocked by --root: cannot move root directory"),
+            r_mv_root
+                .stderr
+                .contains("[blocked by --root: cannot move root directory"),
             "stderr={}",
             r_mv_root.stderr
         );
@@ -1428,8 +1479,15 @@ mod tests {
         assert_eq!(out_direct.exit_code, 0);
         assert_eq!(out_direct.raw_stdout_bytes.as_deref(), Some(bin.as_slice()));
         let (mut so_redir, mut se_redir) = (Vec::new(), Vec::new());
-        write_cli_run_output(&out_direct, false, false, false, &mut so_redir, &mut se_redir)
-            .unwrap();
+        write_cli_run_output(
+            &out_direct,
+            false,
+            false,
+            false,
+            &mut so_redir,
+            &mut se_redir,
+        )
+        .unwrap();
         assert_eq!(so_redir, bin);
         // Interactive TTY still writes UTF-8 text (lossy) rather than raw NUL/control bytes
         let (mut so_tty, mut se_tty) = (Vec::new(), Vec::new());
@@ -1474,10 +1532,8 @@ mod tests {
     async fn mcp_server_survives_issue50_deep_shell_and_jq_inputs() {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-        let metrics_file = std::env::temp_dir().join(format!(
-            "fastsh_mcp_issue50_{}.jsonl",
-            std::process::id()
-        ));
+        let metrics_file =
+            std::env::temp_dir().join(format!("fastsh_mcp_issue50_{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&metrics_file);
         let mcp = FastshMcp::with_metrics_path(None, metrics_file.clone());
         let writer = mcp.metrics_writer();
@@ -1521,7 +1577,10 @@ mod tests {
         }
 
         let r2 = resps.iter().find(|v| v["id"] == 2).unwrap();
-        assert!(r2["result"]["content"][0]["text"].as_str().unwrap().contains("alive"));
+        assert!(r2["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("alive"));
 
         for id in [3, 4] {
             let r_bad = resps.iter().find(|v| v["id"] == id).unwrap();
@@ -1536,7 +1595,10 @@ mod tests {
 
         let r6 = resps.iter().find(|v| v["id"] == 6).unwrap();
         assert_ne!(r6["result"]["isError"], true, "id=6: {r6}");
-        assert!(r6["result"]["content"][0]["text"].as_str().unwrap().contains("alive"));
+        assert!(r6["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("alive"));
 
         drop(w);
         drop(reader);
@@ -1604,8 +1666,7 @@ mod tests {
             r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"run","arguments":{"cmd":"echo switched"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"cursor-vscode","version":"1.0"}}}}"#,
         ];
 
-        let (resps, recorded) =
-            run_mcp_client_attribution_test("inline_2026_07_28", &msgs).await;
+        let (resps, recorded) = run_mcp_client_attribution_test("inline_2026_07_28", &msgs).await;
         for r in &resps {
             assert!(r["error"].is_null(), "unexpected JSON-RPC error: {r}");
             assert_ne!(r["result"]["isError"], true, "unexpected tool error: {r}");
@@ -1663,7 +1724,10 @@ mod tests {
             assert!(r["error"].is_null(), "unexpected JSON-RPC error: {r}");
         }
         let run_resp = resps.iter().find(|r| r["id"] == 2).unwrap();
-        assert_ne!(run_resp["result"]["isError"], true, "unexpected tool error: {run_resp}");
+        assert_ne!(
+            run_resp["result"]["isError"], true,
+            "unexpected tool error: {run_resp}"
+        );
 
         assert_eq!(recorded.len(), 1);
         assert_eq!(recorded[0].client, "codex");
@@ -1676,10 +1740,16 @@ mod tests {
         };
         let name_and_title =
             info(serde_json::json!({"name":"cursor-vscode","title":"Codex","version":"1"}));
-        assert_eq!(explicit_client_from_info(&name_and_title).as_deref(), Some("cursor"));
+        assert_eq!(
+            explicit_client_from_info(&name_and_title).as_deref(),
+            Some("cursor")
+        );
         let title_only =
             info(serde_json::json!({"name":"desktop-app","title":"Codex Desktop","version":"1"}));
-        assert_eq!(explicit_client_from_info(&title_only).as_deref(), Some("codex"));
+        assert_eq!(
+            explicit_client_from_info(&title_only).as_deref(),
+            Some("codex")
+        );
         let unknown = info(serde_json::json!({"name":"desktop-app","title":"App","version":"1"}));
         assert_eq!(explicit_client_from_info(&unknown), None);
         let no_title = info(serde_json::json!({"name":"mcp-client","version":"1"}));
@@ -1687,7 +1757,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn mcp_host_negotiated_mtu_caps_antigravity_and_unknown_at_8800_and_large_hosts_at_16384() {
+    async fn mcp_host_negotiated_mtu_caps_antigravity_and_unknown_at_8800_and_large_hosts_at_16384()
+    {
         let dir = std::env::temp_dir().join(format!(
             "fastsh_mcp_mtu_{}_{}",
             std::process::id(),
@@ -1766,7 +1837,8 @@ mod tests {
         let agy_refs: Vec<&str> = agy_msgs.iter().map(String::as_str).collect();
         let (agy_resps, _) = run_mcp_client_attribution_test("mtu_agy", &agy_refs).await;
 
-        let r2_text = agy_resps.iter().find(|r| r["id"] == 2).unwrap()["result"]["content"][0]["text"]
+        let r2_text = agy_resps.iter().find(|r| r["id"] == 2).unwrap()["result"]["content"][0]
+            ["text"]
             .as_str()
             .unwrap();
         cleanup_spill(r2_text);
@@ -1782,7 +1854,8 @@ mod tests {
             "missing multi-target cursor:\n{r2_text}"
         );
 
-        let r3_text = agy_resps.iter().find(|r| r["id"] == 3).unwrap()["result"]["content"][0]["text"]
+        let r3_text = agy_resps.iter().find(|r| r["id"] == 3).unwrap()["result"]["content"][0]
+            ["text"]
             .as_str()
             .unwrap();
         assert!(
@@ -1791,7 +1864,8 @@ mod tests {
             r3_text.len()
         );
 
-        let r4_text = agy_resps.iter().find(|r| r["id"] == 4).unwrap()["result"]["content"][0]["text"]
+        let r4_text = agy_resps.iter().find(|r| r["id"] == 4).unwrap()["result"]["content"][0]
+            ["text"]
             .as_str()
             .unwrap();
         cleanup_spill(r4_text);
@@ -1815,7 +1889,8 @@ mod tests {
         ];
         let unk_refs: Vec<&str> = unk_msgs.iter().map(String::as_str).collect();
         let (unk_resps, _) = run_mcp_client_attribution_test("mtu_unknown", &unk_refs).await;
-        let unk_text = unk_resps.iter().find(|r| r["id"] == 2).unwrap()["result"]["content"][0]["text"]
+        let unk_text = unk_resps.iter().find(|r| r["id"] == 2).unwrap()["result"]["content"][0]
+            ["text"]
             .as_str()
             .unwrap();
         cleanup_spill(unk_text);
@@ -1853,7 +1928,10 @@ mod tests {
                 "{client_name} expected 10..16KB intact slice, got {}B",
                 text.len()
             );
-            assert!(!text.contains("truncated at L"), "{client_name} unexpectedly truncated at 8.8KB");
+            assert!(
+                !text.contains("truncated at L"),
+                "{client_name} unexpectedly truncated at 8.8KB"
+            );
             assert!(text.contains("140: pub fn func_140"));
         }
 

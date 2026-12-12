@@ -24,8 +24,8 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, FILE_SHARE_DELETE, FILE_SHARE_READ,
     FILE_SHARE_WRITE, OPEN_EXISTING,
 };
-use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::System::Threading::{ResetEvent, WaitForMultipleObjects, INFINITE};
+use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 
 const MAX_CACHE_CONTENT_BYTES: usize = 64 * 1024 * 1024;
 pub(crate) const MAX_SINGLE_CACHED_FILE_BYTES: usize = 512 * 1024;
@@ -113,7 +113,8 @@ fn watched_root(path: PathBuf, watcher: Arc<DirWatcher>) -> WatchedRoot {
 }
 
 fn lkey_is_under(candidate_lkey: &str, root_clean: &str, root_slash: &str) -> bool {
-    !root_clean.is_empty() && (candidate_lkey == root_clean || candidate_lkey.starts_with(root_slash))
+    !root_clean.is_empty()
+        && (candidate_lkey == root_clean || candidate_lkey.starts_with(root_slash))
 }
 
 #[derive(Clone, Debug)]
@@ -653,9 +654,17 @@ fn lru_key_into(p: &Path, buf: &mut String) {
         buf.push('\\');
     }
 }
-fn lru_key(p: &Path) -> String { let mut buf = String::new(); lru_key_into(p, &mut buf); buf }
+fn lru_key(p: &Path) -> String {
+    let mut buf = String::new();
+    lru_key_into(p, &mut buf);
+    buf
+}
 fn with_lru_key<T>(p: &Path, f: impl FnOnce(&str) -> T) -> T {
-    LRU_KEY_SCRATCH.with(|c| { let mut b = c.borrow_mut(); lru_key_into(p, &mut b); f(&b) })
+    LRU_KEY_SCRATCH.with(|c| {
+        let mut b = c.borrow_mut();
+        lru_key_into(p, &mut b);
+        f(&b)
+    })
 }
 
 fn clean_win_path(p: &Path) -> PathBuf {
@@ -745,7 +754,10 @@ fn is_symlink_or_reparse(p: &Path) -> bool {
 }
 
 fn paths_ci_prefix(candidate: &Path, root: &Path) -> bool {
-    let c = candidate.to_string_lossy().replace('/', "\\").to_ascii_lowercase();
+    let c = candidate
+        .to_string_lossy()
+        .replace('/', "\\")
+        .to_ascii_lowercase();
     let r = root
         .to_string_lossy()
         .replace('/', "\\")
@@ -1272,14 +1284,21 @@ impl WorkspaceCache {
         with_lru_key(path, |key| {
             let dw = self.covering_watcher_for_lkey(key)?;
             let shard = self.content_shard(key);
-            let out = f(&shard.lru.read(), key, dw.id, dw.reset_epoch.load(Ordering::Acquire))?;
+            let out = f(
+                &shard.lru.read(),
+                key,
+                dw.id,
+                dw.reset_epoch.load(Ordering::Acquire),
+            )?;
             shard.hits.fetch_add(1, Ordering::Relaxed);
             Some(out)
         })
     }
 
     pub(crate) fn probe_raw_watched_bytes(&self, path: &Path) -> Option<Arc<Vec<u8>>> {
-        self.with_raw_watched(path, |lru, key, wid, ep| lru.get_checked_watched(key, wid, ep))
+        self.with_raw_watched(path, |lru, key, wid, ep| {
+            lru.get_checked_watched(key, wid, ep)
+        })
     }
 
     fn probe_raw_watched_search(&self, path: &Path, text_mode: bool) -> Option<SearchReadResult> {
@@ -1317,7 +1336,8 @@ impl WorkspaceCache {
             if let Some(dw) = dw_opt {
                 let cur_ep = dw.reset_epoch.load(Ordering::Acquire);
                 let guard = shard.lru.read();
-                let Some((watcher_id, content_epoch, size, mtime_ns, bytes)) = guard.peek_entry(key)
+                let Some((watcher_id, content_epoch, size, mtime_ns, bytes)) =
+                    guard.peek_entry(key)
                 else {
                     return Lookup::Miss;
                 };
@@ -1381,14 +1401,17 @@ impl WorkspaceCache {
             return Ok(hit);
         }
         let raw_meta = fs::symlink_metadata(path)?;
-        let raw_is_link = raw_meta.file_type().is_symlink()
-            || (raw_meta.file_attributes() & 0x0400) != 0;
+        let raw_is_link =
+            raw_meta.file_type().is_symlink() || (raw_meta.file_attributes() & 0x0400) != 0;
         if !raw_is_link && raw_meta.is_file() {
             let (raw_size, raw_mtime_ns) = metadata_sig(&raw_meta);
             if raw_size <= MAX_SINGLE_CACHED_FILE_BYTES as u64 {
                 if let Some(hit) = with_lru_key(path, |k| {
                     let shard = self.content_shard(k);
-                    let hit = shard.lru.read().get_if_matching(k, raw_size, raw_mtime_ns)?;
+                    let hit = shard
+                        .lru
+                        .read()
+                        .get_if_matching(k, raw_size, raw_mtime_ns)?;
                     shard.hits.fetch_add(1, Ordering::Relaxed);
                     Some(hit)
                 }) {
@@ -1404,9 +1427,7 @@ impl WorkspaceCache {
             raw_meta
         } else {
             let canon_meta = fs::symlink_metadata(&canon)?;
-            if canon_meta.file_type().is_symlink()
-                || (canon_meta.file_attributes() & 0x0400) != 0
-            {
+            if canon_meta.file_type().is_symlink() || (canon_meta.file_attributes() & 0x0400) != 0 {
                 return fs::read(&canon).map(Arc::new);
             }
             canon_meta
@@ -1817,7 +1838,10 @@ impl WorkspaceCache {
                 .collect();
             handles
                 .into_iter()
-                .map(|h| h.join().unwrap_or_else(|_| std::array::from_fn(|_| Vec::new())))
+                .map(|h| {
+                    h.join()
+                        .unwrap_or_else(|_| std::array::from_fn(|_| Vec::new()))
+                })
                 .collect()
         });
 
@@ -1997,10 +2021,8 @@ impl WorkspaceCache {
             pre_mut: u64,
         }
 
-        let (by_shard, any_validated) = Self::validate_batch_sharded(
-            items,
-            &watchers_snap,
-            |(p, size, mtime_ns), snap| {
+        let (by_shard, any_validated) =
+            Self::validate_batch_sharded(items, &watchers_snap, |(p, size, mtime_ns), snap| {
                 let (idx, key, dw, pre_reset, pre_mut) =
                     Self::validate_batch_path(&p, size, mtime_ns, snap)?;
                 Some((
@@ -2014,8 +2036,7 @@ impl WorkspaceCache {
                         pre_mut,
                     },
                 ))
-            },
-        );
+            });
 
         if !any_validated {
             return;
@@ -2189,7 +2210,8 @@ fn spawn_dir_watcher(
     }
     let dir_handle = Arc::new(OwnedHandle(dir_raw));
 
-    let (Ok(io_evt), Ok(stop_evt)) = (create_manual_reset_event(), create_manual_reset_event()) else {
+    let (Ok(io_evt), Ok(stop_evt)) = (create_manual_reset_event(), create_manual_reset_event())
+    else {
         return Arc::new(DirWatcher {
             id,
             active,
@@ -2531,7 +2553,8 @@ mod tests {
 
     #[test]
     fn get_unchecked_never_serves_unwatched_and_cat_edit_rg_never_serves_stale() {
-        let base = std::env::temp_dir().join(format!("fastsh_wcache_catedit_{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_wcache_catedit_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
         let file = base.join("note.txt");
@@ -2559,7 +2582,8 @@ mod tests {
 
     #[test]
     fn content_epoch_rejects_stale_batch_and_clock_lru_evicts_cold_before_hot() {
-        let base = std::env::temp_dir().join(format!("fastsh_wcache_epbatch_{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_wcache_epbatch_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
         let file = base.join("data.txt");
@@ -2598,11 +2622,29 @@ mod tests {
         assert!(lru.get_checked_watched("c", 1, 1).is_some());
 
         // BTreeMap prefix removal must not touch sibling prefixes (`dir` vs `dir2`).
-        lru.insert(r"c:\repo\dir\a.txt".into(), 1, 0, 1, 1, Arc::new(vec![1; 2]));
-        lru.insert(r"c:\repo\dir2\b.txt".into(), 1, 0, 1, 1, Arc::new(vec![2; 2]));
+        lru.insert(
+            r"c:\repo\dir\a.txt".into(),
+            1,
+            0,
+            1,
+            1,
+            Arc::new(vec![1; 2]),
+        );
+        lru.insert(
+            r"c:\repo\dir2\b.txt".into(),
+            1,
+            0,
+            1,
+            1,
+            Arc::new(vec![2; 2]),
+        );
         lru.remove_under(r"c:\repo\dir");
-        assert!(lru.get_checked_watched(r"c:\repo\dir\a.txt", 1, 1).is_none());
-        assert!(lru.get_checked_watched(r"c:\repo\dir2\b.txt", 1, 1).is_some());
+        assert!(lru
+            .get_checked_watched(r"c:\repo\dir\a.txt", 1, 1)
+            .is_none());
+        assert!(lru
+            .get_checked_watched(r"c:\repo\dir2\b.txt", 1, 1)
+            .is_some());
 
         cache.unwatch_root(&base);
         fs::remove_dir_all(&base).unwrap();
@@ -2740,7 +2782,10 @@ mod tests {
         // Overwrite with >512 KiB file: read_file_verified must evict the stale 9-byte cached entry
         let big_payload = vec![b'z'; MAX_SINGLE_CACHED_FILE_BYTES + 128];
         fs::write(&f_big, &big_payload).unwrap();
-        assert_eq!(cache.read_file_verified(&f_big).unwrap().len(), big_payload.len());
+        assert_eq!(
+            cache.read_file_verified(&f_big).unwrap().len(),
+            big_payload.len()
+        );
         assert!(
             cache.get_cached_bytes(&f_big).is_none(),
             "stale small entry remained after file grew past MAX_SINGLE_CACHED_FILE_BYTES"
@@ -2750,7 +2795,10 @@ mod tests {
         let f_bin = base.join("turns_bin.txt");
         fs::write(&f_bin, "text_v1\n").unwrap();
         let (dw, _) = cache.begin_watched_walk(&base).unwrap();
-        assert_eq!(&*cache.read_file_for_watched_walk(&f_bin).unwrap(), b"text_v1\n");
+        assert_eq!(
+            &*cache.read_file_for_watched_walk(&f_bin).unwrap(),
+            b"text_v1\n"
+        );
         assert!(cache.get_cached_bytes(&f_bin).is_some());
 
         // Overwrite with binary bytes containing NUL; watcher invalidation is
@@ -2784,10 +2832,26 @@ mod tests {
         use std::collections::HashSet;
 
         // Prefix isolation: sibling dirs, UNC shares, drive root vs non-root
-        assert!(lkey_is_under(r"c:\repo\dir\a.rs", r"c:\repo\dir", r"c:\repo\dir\"));
-        assert!(!lkey_is_under(r"c:\repo\dir2\b.rs", r"c:\repo\dir", r"c:\repo\dir\"));
-        assert!(lkey_is_under(r"\\server\share\x", r"\\server\share", r"\\server\share\"));
-        assert!(!lkey_is_under(r"\\server\share2\x", r"\\server\share", r"\\server\share\"));
+        assert!(lkey_is_under(
+            r"c:\repo\dir\a.rs",
+            r"c:\repo\dir",
+            r"c:\repo\dir\"
+        ));
+        assert!(!lkey_is_under(
+            r"c:\repo\dir2\b.rs",
+            r"c:\repo\dir",
+            r"c:\repo\dir\"
+        ));
+        assert!(lkey_is_under(
+            r"\\server\share\x",
+            r"\\server\share",
+            r"\\server\share\"
+        ));
+        assert!(!lkey_is_under(
+            r"\\server\share2\x",
+            r"\\server\share",
+            r"\\server\share\"
+        ));
         assert!(lkey_is_under(r"c:\foo\bar", "c:", r"c:\"));
         assert!(!lkey_is_under(r"d:\foo\bar", "c:", r"c:\"));
         assert!(!lkey_is_under("c:rel", "c:", r"c:\"));
@@ -2809,10 +2873,8 @@ mod tests {
 
     #[test]
     fn sharded_cache_handles_16_thread_concurrent_access() {
-        let base = std::env::temp_dir().join(format!(
-            "fastsh_wcache_concurrent_{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_wcache_concurrent_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
 
@@ -2910,10 +2972,8 @@ mod tests {
         assert!(is_binary_sample(b"abc\x00def"));
         assert!(!is_binary_sample(b"plain utf8 text\n"));
 
-        let base = std::env::temp_dir().join(format!(
-            "fastsh_wcache_bincache_{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_wcache_bincache_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
 
@@ -2978,10 +3038,8 @@ mod tests {
 
     #[test]
     fn singleflight_get_or_lead_tree_coalesces_waiters_and_respects_abort() {
-        let base = std::env::temp_dir().join(format!(
-            "fastsh_wcache_singleflight_{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_wcache_singleflight_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
         let f = base.join("a.txt");
@@ -3039,10 +3097,8 @@ mod tests {
 
     #[test]
     fn oversized_file_reads_full_content_without_caching() {
-        let base = std::env::temp_dir().join(format!(
-            "fastsh_wcache_oversized_{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_wcache_oversized_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
 
@@ -3076,7 +3132,8 @@ mod tests {
 
     #[test]
     fn raw_probe_watched_hit_and_fallback_semantics() {
-        let raw = std::env::temp_dir().join(format!("fastsh_wcache_rawprobe_{}", std::process::id()));
+        let raw =
+            std::env::temp_dir().join(format!("fastsh_wcache_rawprobe_{}", std::process::id()));
         let _ = fs::remove_dir_all(&raw);
         for d in ["sub", "real", "outside"] {
             fs::create_dir_all(raw.join(d)).unwrap();
@@ -3103,23 +3160,39 @@ mod tests {
         let alias = base.join("sub/../sub/note.txt");
         let cache = WorkspaceCache::with_capacity(true, MAX_CACHE_CONTENT_BYTES);
         let (dw, _) = cache.begin_watched_walk(&base).unwrap();
-        assert_eq!(&*cache.read_file_for_watched_walk(&note).unwrap(), b"probe_payload\n");
-        assert!(matches!(cache.probe_raw_watched_bytes(&note), Some(b) if &*b == b"probe_payload\n"));
+        assert_eq!(
+            &*cache.read_file_for_watched_walk(&note).unwrap(),
+            b"probe_payload\n"
+        );
+        assert!(
+            matches!(cache.probe_raw_watched_bytes(&note), Some(b) if &*b == b"probe_payload\n")
+        );
         let (_, _, _, h0, _) = cache.stats_summary();
         assert_eq!(&*cache.get_cached_bytes(&note).unwrap(), b"probe_payload\n");
-        assert_eq!(&*cache.read_file_for_watched_walk(&note).unwrap(), b"probe_payload\n");
+        assert_eq!(
+            &*cache.read_file_for_watched_walk(&note).unwrap(),
+            b"probe_payload\n"
+        );
         assert!(matches!(
             cache.read_or_probe_for_search(&note, false).unwrap(),
             SearchReadResult::Bytes(b) if &*b == b"probe_payload\n"
         ));
         assert!(cache.stats_summary().3 >= h0 + 3);
         assert!(cache.probe_raw_watched_bytes(&alias).is_none());
-        assert_eq!(&*cache.get_cached_bytes(&alias).unwrap(), b"probe_payload\n");
-        assert!(cache.probe_raw_watched_bytes(Path::new("note.txt")).is_none());
+        assert_eq!(
+            &*cache.get_cached_bytes(&alias).unwrap(),
+            b"probe_payload\n"
+        );
+        assert!(cache
+            .probe_raw_watched_bytes(Path::new("note.txt"))
+            .is_none());
         assert!(cache.get_cached_bytes(Path::new("note.txt")).is_none());
         let _ = cache.read_file_verified(&plain).unwrap();
         assert!(cache.probe_raw_watched_bytes(&plain).is_none());
-        assert_eq!(&*cache.get_cached_bytes(&plain).unwrap(), b"unwatched_payload\n");
+        assert_eq!(
+            &*cache.get_cached_bytes(&plain).unwrap(),
+            b"unwatched_payload\n"
+        );
         assert!(matches!(
             cache.read_or_probe_for_search(&bin, false).unwrap(),
             SearchReadResult::SkipBinary
@@ -3135,13 +3208,19 @@ mod tests {
             cache.read_or_probe_for_search(&bin, true).unwrap(),
             SearchReadResult::Bytes(b) if &*b == b"ELF\x00\x01\x02\x03"
         ));
-        assert_eq!(&*cache.read_file_for_watched_walk(&via).unwrap(), b"outside_v1\n");
+        assert_eq!(
+            &*cache.read_file_for_watched_walk(&via).unwrap(),
+            b"outside_v1\n"
+        );
         assert!(cache.probe_raw_watched_bytes(&via).is_none());
         assert!(cache.get_cached_bytes(&link).is_none());
         dw.reset_epoch.fetch_add(1, Ordering::AcqRel);
         assert!(cache.probe_raw_watched_bytes(&note).is_none());
         assert!(cache.get_cached_bytes(&note).is_none());
-        assert_eq!(&*cache.read_file_for_watched_walk(&note).unwrap(), b"probe_payload\n");
+        assert_eq!(
+            &*cache.read_file_for_watched_walk(&note).unwrap(),
+            b"probe_payload\n"
+        );
         assert!(cache.probe_raw_watched_bytes(&note).is_some());
         cache.invalidate_file_mutation(&note, false);
         assert!(cache.probe_raw_watched_bytes(&note).is_none());
@@ -3157,10 +3236,8 @@ mod tests {
 
     #[test]
     fn watched_walk_fast_batch_inserts_and_rejects_stale_epoch() {
-        let raw = std::env::temp_dir().join(format!(
-            "fastsh_wcache_walk_fast_{}",
-            std::process::id()
-        ));
+        let raw =
+            std::env::temp_dir().join(format!("fastsh_wcache_walk_fast_{}", std::process::id()));
         let _ = fs::remove_dir_all(&raw);
         fs::create_dir_all(&raw).unwrap();
         let base = canonical_key(&raw);
@@ -3216,10 +3293,8 @@ mod tests {
 
     #[test]
     fn read_file_verified_fast_paths_watched_and_unwatched_and_detects_mutations() {
-        let raw = std::env::temp_dir().join(format!(
-            "fastsh_wcache_rfv_fast_{}",
-            std::process::id()
-        ));
+        let raw =
+            std::env::temp_dir().join(format!("fastsh_wcache_rfv_fast_{}", std::process::id()));
         let _ = fs::remove_dir_all(&raw);
         fs::create_dir_all(&raw).unwrap();
         let base = canonical_key(&raw);
@@ -3295,15 +3370,22 @@ mod tests {
         let reset_before = dw.reset_epoch.load(Ordering::Acquire);
         let settled_before = dw.settled_seq.load(Ordering::Acquire);
 
-        assert_eq!(&*cache.read_file_for_watched_walk(&f_a).unwrap(), b"alpha_v1\n");
-        assert_eq!(&*cache.read_file_for_watched_walk(&f_b).unwrap(), b"beta_v1\n");
+        assert_eq!(
+            &*cache.read_file_for_watched_walk(&f_a).unwrap(),
+            b"alpha_v1\n"
+        );
+        assert_eq!(
+            &*cache.read_file_for_watched_walk(&f_b).unwrap(),
+            b"beta_v1\n"
+        );
         assert!(cache.probe_raw_watched_bytes(&f_a).is_some());
         assert!(cache.probe_raw_watched_bytes(&f_b).is_some());
 
         // Edit a.txt externally and wait for watcher settled_seq.
         fs::write(&f_a, "alpha_v2\n").unwrap();
         let deadline = Instant::now() + Duration::from_secs(2);
-        while dw.settled_seq.load(Ordering::Acquire) == settled_before && Instant::now() < deadline {
+        while dw.settled_seq.load(Ordering::Acquire) == settled_before && Instant::now() < deadline
+        {
             thread::sleep(Duration::from_millis(10));
         }
         assert_ne!(dw.settled_seq.load(Ordering::Acquire), settled_before);
@@ -3320,7 +3402,10 @@ mod tests {
 
         // Built-in invalidate_file_mutation on a.txt must bump mutation_seq without bumping reset_epoch.
         let mut_before = dw.mutation_seq.load(Ordering::Acquire);
-        assert_eq!(&*cache.read_file_for_watched_walk(&f_a).unwrap(), b"alpha_v2\n");
+        assert_eq!(
+            &*cache.read_file_for_watched_walk(&f_a).unwrap(),
+            b"alpha_v2\n"
+        );
         fs::write(&f_a, "alpha_v3\n").unwrap();
         cache.invalidate_file_mutation(&f_a, false);
         assert_ne!(dw.mutation_seq.load(Ordering::Acquire), mut_before);

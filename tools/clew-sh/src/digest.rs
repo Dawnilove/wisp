@@ -617,7 +617,10 @@ fn strip_md_links_inline_depth(s: &str, drop_bare_anchors: bool, depth: usize) -
     if drop_bare_anchors {
         loop {
             let trimmed = collapsed.trim_end();
-            if let Some(rest) = trimmed.strip_suffix(" §").or_else(|| trimmed.strip_suffix(" ¶")) {
+            if let Some(rest) = trimmed
+                .strip_suffix(" §")
+                .or_else(|| trimmed.strip_suffix(" ¶"))
+            {
                 collapsed = rest.trim_end().to_string();
             } else if is_anchor_glyph(trimmed) {
                 collapsed.clear();
@@ -1184,11 +1187,7 @@ pub(crate) fn tokenize_bm25(text: &str) -> Vec<String> {
 
 fn query_terms(query: &str) -> Vec<String> {
     let raw = tokenize_bm25(query);
-    let filtered: Vec<String> = raw
-        .iter()
-        .filter(|t| !is_stopword(t))
-        .cloned()
-        .collect();
+    let filtered: Vec<String> = raw.iter().filter(|t| !is_stopword(t)).cloned().collect();
     let mut base = if filtered.is_empty() { raw } else { filtered };
     let mut seen = HashSet::new();
     base.retain(|t| seen.insert(t.clone()));
@@ -1249,7 +1248,9 @@ fn format_jump_line(
             } else if is_json {
                 format!("[full output saved to: {path} — inspect with `jq` / `rg`]")
             } else {
-                format!("[full output saved to: {path} — inspect with `slice <path>:{s}-{e}` or `rg`]")
+                format!(
+                    "[full output saved to: {path} — inspect with `slice <path>:{s}-{e}` or `rg`]"
+                )
             }
         }
     }
@@ -1309,13 +1310,7 @@ pub(crate) fn extract_query_chunks(
         if budget_bytes > 0 {
             let rem = budget_bytes.saturating_sub(res.len());
             if rem > 0 {
-                res.push_str(&smart_digest(
-                    text,
-                    rem,
-                    kind_hint,
-                    line_offset,
-                    jump_hint,
-                ));
+                res.push_str(&smart_digest(text, rem, kind_hint, line_offset, jump_hint));
             }
             return truncate_utf8_fence_safe(&res, budget_bytes);
         }
@@ -1382,7 +1377,9 @@ pub(crate) fn extract_query_chunks(
         let mut score = 0.0f64;
         for &(ti, tf) in sparse {
             let term_df = df[ti].max(1) as f64;
-            let idf = ((n_docs - term_df + 0.5) / (term_df + 0.5) + 1.0).ln().max(0.1);
+            let idf = ((n_docs - term_df + 0.5) / (term_df + 0.5) + 1.0)
+                .ln()
+                .max(0.1);
             let k1 = 1.2;
             let b = 0.75;
             let denom = tf + k1 * (1.0 - b + b * (*doc_len as f64 / avg_len));
@@ -1430,10 +1427,16 @@ pub(crate) fn extract_query_chunks(
             .then_with(|| sub_chunks[a.0].start_line.cmp(&sub_chunks[b.0].start_line))
     });
 
-    let eff_budget = if budget_bytes == 0 { 12_000 } else { budget_bytes };
+    let eff_budget = if budget_bytes == 0 {
+        12_000
+    } else {
+        budget_bytes
+    };
     let jump_str = format_jump_line(jump_hint, eff_budget, None, None, kind == DocKind::Json);
     let reserved_footer = jump_str.len() + 260;
-    let body_budget = eff_budget.saturating_sub(reserved_footer).max(eff_budget / 2);
+    let body_budget = eff_budget
+        .saturating_sub(reserved_footer)
+        .max(eff_budget / 2);
 
     let mut chosen_indices = Vec::new();
     let mut used_bytes = 0usize;
@@ -1590,13 +1593,20 @@ fn json_skeleton(val: &Value, depth: usize) -> Value {
             if depth >= MAX_DEPTH {
                 return Value::String(format!("[array: {} items]", arr.len()));
             }
-            let sample_count = if arr[0].is_object() || arr[0].is_array() { 1 } else { arr.len().min(3) };
+            let sample_count = if arr[0].is_object() || arr[0].is_array() {
+                1
+            } else {
+                arr.len().min(3)
+            };
             let mut out: Vec<Value> = arr[..sample_count]
                 .iter()
                 .map(|item| json_skeleton(item, depth + 1))
                 .collect();
             if arr.len() > sample_count {
-                out.push(Value::String(format!("… (+{} more items)", arr.len() - sample_count)));
+                out.push(Value::String(format!(
+                    "… (+{} more items)",
+                    arr.len() - sample_count
+                )));
             }
             Value::Array(out)
         }
@@ -1664,7 +1674,10 @@ fn digest_json(
         if let Ok(first_v) = serde_json::from_str::<Value>(lines[0].trim()) {
             let skel = json_skeleton(&first_v, 0);
             let p1 = serde_json::to_string_pretty(&skel).unwrap_or_default();
-            let hdr = format!("[ndjson: {} records · {total_bytes}B]\nfirst record:\n", lines.len());
+            let hdr = format!(
+                "[ndjson: {} records · {total_bytes}B]\nfirst record:\n",
+                lines.len()
+            );
             let mut body = hdr + &p1;
             if let Ok(last_v) = serde_json::from_str::<Value>(lines.last().unwrap().trim()) {
                 let sk_last = json_skeleton(&last_v, 0);
@@ -1700,7 +1713,12 @@ fn digest_json(
     .render(budget_bytes, output::CutMode::Head)
 }
 
-fn digest_table(text: &str, budget_bytes: usize, line_offset: usize, jump_hint: &JumpHint) -> String {
+fn digest_table(
+    text: &str,
+    budget_bytes: usize,
+    line_offset: usize,
+    jump_hint: &JumpHint,
+) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let total = lines.len();
     let jump = format_jump_line(
@@ -2073,7 +2091,8 @@ fn format_diagnostic_blocks_budgeted(
     if blocks.len() == 1 {
         let formatted = format_diag_block(lines, &blocks[0], line_offset, max_line_bytes);
         if formatted.len() > budget && formatted.lines().count() > 6 && budget >= 160 {
-            let mut cut = output::truncate_head_tail_strict(&formatted, budget.saturating_sub(1), "");
+            let mut cut =
+                output::truncate_head_tail_strict(&formatted, budget.saturating_sub(1), "");
             if !cut.is_empty() && !cut.ends_with('\n') && cut.len() < budget {
                 cut.push('\n');
             }
@@ -2186,7 +2205,10 @@ fn digest_build_log_with_profile(
     let jump = format_jump_line(
         jump_hint,
         budget_bytes,
-        Some((total_lines.saturating_sub(60).max(1) + line_offset, total_lines + line_offset)),
+        Some((
+            total_lines.saturating_sub(60).max(1) + line_offset,
+            total_lines + line_offset,
+        )),
         None,
         false,
     );
@@ -2302,7 +2324,10 @@ fn digest_build_log_with_profile(
     }
 
     let tail_start = if !error_blocks.is_empty() {
-        lines.len().saturating_sub(12).max(max_emitted_err_end_idx + 1)
+        lines
+            .len()
+            .saturating_sub(12)
+            .max(max_emitted_err_end_idx + 1)
     } else {
         lines.len().saturating_sub(16)
     };
@@ -2340,7 +2365,14 @@ pub(crate) fn digest_build_log_strict(
     }
     let profile = DocProfile::analyze(text, Some("log"), false);
     if budget_bytes < 300 {
-        return smart_digest_with_policy(text, budget_bytes, Some("log"), line_offset, jump_hint, policy);
+        return smart_digest_with_policy(
+            text,
+            budget_bytes,
+            Some("log"),
+            line_offset,
+            jump_hint,
+            policy,
+        );
     }
     digest_build_log_with_profile(&profile, text, budget_bytes, line_offset, jump_hint, policy)
 }
@@ -2494,7 +2526,11 @@ fn render_map_pass(
                 let folded_cnt = run_len - keep_head - 1;
                 lines.push(format!(
                     "  [+{folded_cnt} more '{}' sibling sections, L{mid_s}-{mid_e}]",
-                    if key == "__version_entry__" { "version" } else { key.as_str() }
+                    if key == "__version_entry__" {
+                        "version"
+                    } else {
+                        key.as_str()
+                    }
                 ));
                 let last = &items[end_run - 1];
                 lines.push(format_item(last));
@@ -2529,8 +2565,8 @@ fn format_gist_map(
 
     for &(max_lvl, inc_prev) in passes {
         let lines = render_map_pass(chunks, start_idx, line_offset, max_lvl, inc_prev);
-        let total_len: usize = lines.iter().map(|l| l.len()).sum::<usize>()
-            + lines.len().saturating_sub(1);
+        let total_len: usize =
+            lines.iter().map(|l| l.len()).sum::<usize>() + lines.len().saturating_sub(1);
         let lvl_tag = if max_lvl < 6 { Some(max_lvl) } else { None };
         if total_len <= map_budget {
             return (lines.join("\n"), lvl_tag);
@@ -2621,12 +2657,8 @@ fn digest_flat_thread_with_profile(
         }
     }
     let tail_slice = text[tail_start..].trim_end();
-    let tail_start_line = text[..tail_start]
-        .bytes()
-        .filter(|&b| b == b'\n')
-        .count()
-        + 1
-        + line_offset;
+    let tail_start_line =
+        text[..tail_start].bytes().filter(|&b| b == b'\n').count() + 1 + line_offset;
     let tail_end_line = total_lines + line_offset;
 
     // Pick up to 4 high-signal middle anchors (or middle error blocks for local logs) between lead and tail
@@ -2712,7 +2744,10 @@ fn digest_flat_thread_with_profile(
                     slice_start = prev_para;
                 }
             }
-            let skipped_lines = raw_full[..slice_start].bytes().filter(|&b| b == b'\n').count();
+            let skipped_lines = raw_full[..slice_start]
+                .bytes()
+                .filter(|&b| b == b'\n')
+                .count();
             let snip = truncate_utf8_fence_safe(&raw_full[slice_start..], max_snip);
             if !snip.is_empty() {
                 anchors.push_str(&format!(
@@ -2728,7 +2763,9 @@ fn digest_flat_thread_with_profile(
     let mut out = String::new();
     out.push_str(&lead);
     if let Some(err_blocks_cnt) = mid_diag_header {
-        out.push_str(&format!("\n\n--- middle diagnostics ({err_blocks_cnt} error block(s)) ---"));
+        out.push_str(&format!(
+            "\n\n--- middle diagnostics ({err_blocks_cnt} error block(s)) ---"
+        ));
         out.push_str(&anchors);
     } else if !anchors.is_empty() {
         out.push_str("\n\n--- middle anchors ---");
@@ -2736,10 +2773,14 @@ fn digest_flat_thread_with_profile(
     } else {
         let omit_start = lead_end_line + line_offset + 1;
         let omit_end = tail_start_line.saturating_sub(1).max(omit_start);
-        out.push_str(&format!("\n\n... [middle omitted; lines L{omit_start}-L{omit_end}] ...\n"));
+        out.push_str(&format!(
+            "\n\n... [middle omitted; lines L{omit_start}-L{omit_end}] ...\n"
+        ));
     }
     if !tail_slice.is_empty() && tail_start > lead.len() {
-        out.push_str(&format!("\n--- closing (L{tail_start_line}-L{tail_end_line}) ---\n"));
+        out.push_str(&format!(
+            "\n--- closing (L{tail_start_line}-L{tail_end_line}) ---\n"
+        ));
         let tail_with_fence = if text.contains("```") || text.contains("~~~") {
             let mut ft = FenceTracker::default();
             for line in text[..tail_start].lines() {
@@ -2765,7 +2806,12 @@ fn digest_flat_thread_with_profile(
     truncate_utf8_fence_safe(&out, budget_bytes)
 }
 
-fn compact_landmarks(chunks: &[Chunk], kind: DocKind, line_offset: usize, max_bytes: usize) -> String {
+fn compact_landmarks(
+    chunks: &[Chunk],
+    kind: DocKind,
+    line_offset: usize,
+    max_bytes: usize,
+) -> String {
     if chunks.is_empty() || max_bytes < 20 {
         return String::new();
     }
@@ -2820,7 +2866,10 @@ fn pick_jump_target(
                 return next.start_line.saturating_sub(1).max(chunks[idx].end_line);
             }
         }
-        chunks.last().map(|c| c.end_line).unwrap_or(chunks[idx].end_line)
+        chunks
+            .last()
+            .map(|c| c.end_line)
+            .unwrap_or(chunks[idx].end_line)
     };
     let picked = chunks
         .iter()
@@ -2834,21 +2883,16 @@ fn pick_jump_target(
                 && subtree_end(*idx).saturating_sub(c.start_line) >= 3
         })
         .or_else(|| {
-            chunks
-                .iter()
-                .enumerate()
-                .skip(search_from)
-                .find(|(_, c)| !c.heading.is_empty() && !c.is_boilerplate && c.level > 0 && c.start_line > 1)
+            chunks.iter().enumerate().skip(search_from).find(|(_, c)| {
+                !c.heading.is_empty() && !c.is_boilerplate && c.level > 0 && c.start_line > 1
+            })
         });
 
     if let Some((idx, c)) = picked {
         let end = subtree_end(idx).min(c.start_line + 80);
         let sec = Some(c.heading.trim_start_matches('#').trim())
             .filter(|s| !s.is_empty() && s.len() <= 40 && !s.contains('"'));
-        return (
-            Some((c.start_line + line_offset, end + line_offset)),
-            sec,
-        );
+        return (Some((c.start_line + line_offset, end + line_offset)), sec);
     }
 
     let start = (lead_end_line + 1).min(total_lines).max(1);
@@ -2906,7 +2950,10 @@ pub(crate) fn smart_digest_with_policy(
     let title = if first_line.is_empty() {
         "(empty)".to_string()
     } else if first_line.len() > 72 {
-        format!("{}…", &first_line[..output::floor_char_boundary(&first_line, 71)])
+        format!(
+            "{}…",
+            &first_line[..output::floor_char_boundary(&first_line, 71)]
+        )
     } else {
         first_line
     };
@@ -2924,11 +2971,17 @@ pub(crate) fn smart_digest_with_policy(
 
     // Zoom 3: ultra-tight micro-budget (< 300 B)
     if budget_bytes < 300 {
-        if !matches!(jump_hint, JumpHint::Web { .. }) && matches!(kind, DocKind::BuildLog | DocKind::Flat) {
+        if !matches!(jump_hint, JumpHint::Web { .. })
+            && matches!(kind, DocKind::BuildLog | DocKind::Flat)
+        {
             let mut err_cnt = 0usize;
             let mut first_err: Option<(usize, &str)> = None;
             for (idx, seg) in profile.segments.iter().enumerate() {
-                let sig = profile.line_signals.get(idx).copied().unwrap_or(SIG_UNCOMPUTED);
+                let sig = profile
+                    .line_signals
+                    .get(idx)
+                    .copied()
+                    .unwrap_or(SIG_UNCOMPUTED);
                 let is_err = if sig == SIG_UNCOMPUTED {
                     output::is_hard_error_line(seg.trim())
                 } else {
@@ -2942,7 +2995,10 @@ pub(crate) fn smart_digest_with_policy(
                 }
             }
             if let Some((err_line_no, err_tr)) = first_err {
-                let prefix = format!("[{total_lines} lines · {}B · {err_cnt} err] L{err_line_no}: ", text.len());
+                let prefix = format!(
+                    "[{total_lines} lines · {}B · {err_cnt} err] L{err_line_no}: ",
+                    text.len()
+                );
                 let avail_err = budget_bytes.saturating_sub(prefix.len() + jump.len() + 2);
                 let err_snip = truncate_diag_line_utf8(err_tr, avail_err.max(16));
                 let card = if jump.is_empty() {
@@ -2967,8 +3023,7 @@ pub(crate) fn smart_digest_with_policy(
     // Zoom 2: compact Micro-Card (300..1200 B, typical 10-17 job run_batch)
     if budget_bytes < 1_200 {
         if !matches!(jump_hint, JumpHint::Web { .. })
-            && (kind == DocKind::BuildLog
-                || (kind == DocKind::Flat && profile.has_any_error()))
+            && (kind == DocKind::BuildLog || (kind == DocKind::Flat && profile.has_any_error()))
         {
             return digest_build_log_with_profile(
                 &profile,
@@ -3041,8 +3096,13 @@ pub(crate) fn smart_digest_with_policy(
             let lead_raw = text[..lead_source_end].trim();
             let lead = truncate_utf8_fence_safe(lead_raw, lead_budget);
             let lead_end_line = lead.lines().count().max(1);
-            let (z1_range, z1_sec) =
-                pick_jump_target(chunks, map_start_idx, lead_end_line, total_lines, line_offset);
+            let (z1_range, z1_sec) = pick_jump_target(
+                chunks,
+                map_start_idx,
+                lead_end_line,
+                total_lines,
+                line_offset,
+            );
             let z1_jump = format_jump_line(jump_hint, budget_bytes, z1_range, z1_sec, false);
 
             let map_budget = budget_bytes.saturating_sub(lead.len() + z1_jump.len() + 48);
@@ -3130,12 +3190,30 @@ mod tests {
         );
         let cjk_budget = cjk_doc.len() / 2;
         assert!(cjk_budget < cjk_doc.len());
-        let cjk_out = extract_query_chunks(&cjk_doc, "测试中文", cjk_budget, Some("md"), 0, &JumpHint::None);
-        assert!(!cjk_out.contains("no matches"), "CJK BM25 should match:\n{cjk_out}");
-        assert!(cjk_out.contains("支持测试中文检索"), "missing CJK hit:\n{cjk_out}");
-        assert!(cjk_out.len() <= cjk_budget, "exceeded budget: {}", cjk_out.len());
+        let cjk_out = extract_query_chunks(
+            &cjk_doc,
+            "测试中文",
+            cjk_budget,
+            Some("md"),
+            0,
+            &JumpHint::None,
+        );
+        assert!(
+            !cjk_out.contains("no matches"),
+            "CJK BM25 should match:\n{cjk_out}"
+        );
+        assert!(
+            cjk_out.contains("支持测试中文检索"),
+            "missing CJK hit:\n{cjk_out}"
+        );
+        assert!(
+            cjk_out.len() <= cjk_budget,
+            "exceeded budget: {}",
+            cjk_out.len()
+        );
 
-        let miss = extract_query_chunks(doc, "nonexistentterm", 800, Some("md"), 0, &JumpHint::None);
+        let miss =
+            extract_query_chunks(doc, "nonexistentterm", 800, Some("md"), 0, &JumpHint::None);
         assert!(miss.contains("no matches for query"));
     }
 
@@ -3143,15 +3221,27 @@ mod tests {
     fn json_500kb_ndjson_and_truncated_json_digest_cleanly() {
         let mut items = Vec::new();
         for i in 0..4500 {
-            items.push(format!("{{\"id\":{i},\"name\":\"item_{i}\",\"payload\":\"{}\"}}", "x".repeat(80)));
+            items.push(format!(
+                "{{\"id\":{i},\"name\":\"item_{i}\",\"payload\":\"{}\"}}",
+                "x".repeat(80)
+            ));
         }
-        let minified = format!("{{\"meta\":{{\"total\":4500}},\"items\":[{}]}}", items.join(","));
+        let minified = format!(
+            "{{\"meta\":{{\"total\":4500}},\"items\":[{}]}}",
+            items.join(",")
+        );
         assert!(minified.len() > 500_000);
 
-        let d = smart_digest(&minified, 2000, Some("json"), 0, &JumpHint::Web {
-            url: "https://api.test/big.json".into(),
-            compact_only: false,
-        });
+        let d = smart_digest(
+            &minified,
+            2000,
+            Some("json"),
+            0,
+            &JumpHint::Web {
+                url: "https://api.test/big.json".into(),
+                compact_only: false,
+            },
+        );
         assert!(d.len() <= 2000, "got {}B", d.len());
         assert!(d.contains("object(2 keys)"));
         assert!(d.contains("total"));
@@ -3173,7 +3263,9 @@ mod tests {
     fn rust_docs_200_trait_impls_fold_with_exact_lines() {
         let mut doc = String::from("# Struct Vec\n\nA contiguous growable array.\n\n## Methods\n\n### fn push\nAppends an element.\n\n## Trait Implementations\n\n");
         for i in 0..210 {
-            doc.push_str(&format!("### impl Trait{i} for Vec\n\n#### fn method_{i}\nBody {i}.\n\n"));
+            doc.push_str(&format!(
+                "### impl Trait{i} for Vec\n\n#### fn method_{i}\nBody {i}.\n\n"
+            ));
         }
         doc.push_str("## Blanket Implementations\n\n### impl From<T> for T\nBlanket.\n");
 
@@ -3213,7 +3305,9 @@ mod tests {
     fn arxiv_180kb_paper_folds_references_and_maps_exact_lines() {
         let mut paper = String::from("# Attention Compression Study\n\n## Abstract\n");
         for i in 0..16 {
-            paper.push_str(&format!("Abstract finding {i} demonstrates bounded KV budget behavior cleanly.\n"));
+            paper.push_str(&format!(
+                "Abstract finding {i} demonstrates bounded KV budget behavior cleanly.\n"
+            ));
         }
         paper.push('\n');
         for sec in 1..=7 {
@@ -3269,7 +3363,10 @@ mod tests {
                 }
             }
         }
-        assert!(verified_headings >= 6, "expected mapped headings, got {verified_headings}:\n{d}");
+        assert!(
+            verified_headings >= 6,
+            "expected mapped headings, got {verified_headings}:\n{d}"
+        );
     }
 
     #[test]
@@ -3289,7 +3386,11 @@ mod tests {
                     compact_only: false,
                 },
             );
-            assert!(out.len() <= budget, "budget {budget} exceeded: {}", out.len());
+            assert!(
+                out.len() <= budget,
+                "budget {budget} exceeded: {}",
+                out.len()
+            );
             if budget < 1_500 {
                 assert!(
                     !out.contains(&long_url),
@@ -3309,7 +3410,9 @@ mod tests {
                 "#### [`fn_{i:03}_push_str`](https://doc.rust-lang.org/std/string/struct.String.html#method.push_str)(&mut self, s: [`&str`](https://doc.rust-lang.org/std/primitive.str.html)) -> [`Result`](https://doc.rust-lang.org/std/result/enum.Result.html)<[`usize`](https://doc.rust-lang.org/std/primitive.usize.html)> [§](#method.fn_{i:03})\n\nMethod {i} appends a string slice onto this buffer.\n\n##### Examples [§](#examples.{i})\n\n[Run](https://play.rust-lang.org/?version=stable&mode=debug&edition=2021&code=%5D%0Afn+main%28%29+%7B+let+s+%3D+String%3A%3Anew%28%29%3B+%7D)\n\nReal usage guidance for method {i} starts right here.\n\n```rust\nlet mut s = String::new();\n```\n\n##### Panics [§](#panics.{i})\n\nPanics if capacity exceeds isize::MAX on method_{i:03}.\n\n##### Safety [§](#safety.{i})\n\nCaller preserves UTF-8 invariants.\n\n"
             ));
         }
-        doc.push_str("## [Trait Implementations](#trait-implementations) [§](#trait-implementations)\n\n");
+        doc.push_str(
+            "## [Trait Implementations](#trait-implementations) [§](#trait-implementations)\n\n",
+        );
         for t in 0..80 {
             doc.push_str(&format!(
                 "### impl Trait{t:02} for [`String`](https://doc.rust-lang.org/std/string/struct.String.html)\n\nTrait body {t}.\n\n"
@@ -3334,30 +3437,77 @@ mod tests {
             },
         );
         assert!(out.len() <= 8_800, "exceeded 8800B: {}", out.len());
-        assert!(out.contains("Trait Implementations"), "missing Trait Implementations:\n{out}");
-        assert!(out.contains("Blanket Implementations"), "missing Blanket Implementations:\n{out}");
-        assert!(!out.contains("more sections)"), "map cut off early instead of stepping depth:\n{out}");
-        assert!(out.contains("headings <= H"), "expected depth step-down header:\n{out}");
+        assert!(
+            out.contains("Trait Implementations"),
+            "missing Trait Implementations:\n{out}"
+        );
+        assert!(
+            out.contains("Blanket Implementations"),
+            "missing Blanket Implementations:\n{out}"
+        );
+        assert!(
+            !out.contains("more sections)"),
+            "map cut off early instead of stepping depth:\n{out}"
+        );
+        assert!(
+            out.contains("headings <= H"),
+            "expected depth step-down header:\n{out}"
+        );
 
         // Strip trailing [jump: ...] before asserting no doc.rust-lang.org URLs or anchors in map
         let map_part = out.split("[jump:").next().unwrap_or(&out);
         let after_lead = map_part.split("--- map (").nth(1).unwrap_or(map_part);
-        assert!(!after_lead.contains("https://doc.rust-lang.org/"), "URL leaked into map:\n{after_lead}");
-        assert!(!after_lead.contains('§'), "anchor glyph leaked into map:\n{after_lead}");
-        assert!(!after_lead.contains("%5D%0A") && !after_lead.contains("fn+main"), "playground fragment leaked into previews:\n{after_lead}");
+        assert!(
+            !after_lead.contains("https://doc.rust-lang.org/"),
+            "URL leaked into map:\n{after_lead}"
+        );
+        assert!(
+            !after_lead.contains('§'),
+            "anchor glyph leaked into map:\n{after_lead}"
+        );
+        assert!(
+            !after_lead.contains("%5D%0A") && !after_lead.contains("fn+main"),
+            "playground fragment leaked into previews:\n{after_lead}"
+        );
 
         let jump_part = out.split("[jump:").nth(1).expect("expected [jump: line");
-        assert!(!jump_part.contains("--lines 1-"), "jump should not target L1 title: {jump_part}");
-        assert!(!jump_part.contains("--section \"Struct String\""), "jump should not target top title: {jump_part}");
-        assert!(jump_part.contains("--section \"Implementations\""), "expected body jump target: {jump_part}");
+        assert!(
+            !jump_part.contains("--lines 1-"),
+            "jump should not target L1 title: {jump_part}"
+        );
+        assert!(
+            !jump_part.contains("--section \"Struct String\""),
+            "jump should not target top title: {jump_part}"
+        );
+        assert!(
+            jump_part.contains("--section \"Implementations\""),
+            "expected body jump target: {jump_part}"
+        );
 
         // Check BM25 breadcrumbs on deep headings with links
-        let q = extract_query_chunks(&doc, "panics method_050", 2_000, Some("md"), 0, &JumpHint::None);
+        let q = extract_query_chunks(
+            &doc,
+            "panics method_050",
+            2_000,
+            Some("md"),
+            0,
+            &JumpHint::None,
+        );
         assert!(q.contains("[in: "));
         for line in q.lines().filter(|l| l.starts_with("[in: ")) {
-            assert!(!line.contains("https://doc.rust-lang.org/"), "URL leaked into breadcrumb: {line}");
-            assert!(!line.contains('§'), "anchor glyph leaked into breadcrumb: {line}");
-            assert!(line.len() < 180, "breadcrumb too long ({}B): {line}", line.len());
+            assert!(
+                !line.contains("https://doc.rust-lang.org/"),
+                "URL leaked into breadcrumb: {line}"
+            );
+            assert!(
+                !line.contains('§'),
+                "anchor glyph leaked into breadcrumb: {line}"
+            );
+            assert!(
+                line.len() < 180,
+                "breadcrumb too long ({}B): {line}",
+                line.len()
+            );
         }
     }
 
@@ -3367,7 +3517,11 @@ mod tests {
 
         let json_doc = r#"{"alpha": "very long payload string", "beta": [1, 2, 3, 4, 5]}"#;
         let d = smart_digest(json_doc, 24, Some("json"), 0, &JumpHint::None);
-        assert!(d.len() <= 24, "tiny json digest exceeded 24B: {} ({d:?})", d.len());
+        assert!(
+            d.len() <= 24,
+            "tiny json digest exceeded 24B: {} ({d:?})",
+            d.len()
+        );
     }
 
     #[test]
@@ -3393,7 +3547,11 @@ mod tests {
 
         for budget in [1400usize, 650, 220] {
             let d = smart_digest(&log, budget, None, 0, &JumpHint::None);
-            assert!(d.len() <= budget, "budget {budget} exceeded: {}B\n{d}", d.len());
+            assert!(
+                d.len() <= budget,
+                "budget {budget} exceeded: {}B\n{d}",
+                d.len()
+            );
             assert!(
                 d.contains("error[E0308]"),
                 "budget {budget} dropped error[E0308]:\n{d}"
@@ -3411,18 +3569,28 @@ mod tests {
     fn flat_runtime_log_preserves_mid_python_traceback_and_cjk_errors() {
         let mut py_lines = Vec::new();
         for i in 0..198 {
-            py_lines.push(format!("[2026-01-01T00:00:{:02}] INFO worker tick {i}", i % 60));
+            py_lines.push(format!(
+                "[2026-01-01T00:00:{:02}] INFO worker tick {i}",
+                i % 60
+            ));
         }
         py_lines.push("Traceback (most recent call last):".to_string());
         py_lines.push("  File \"app.py\", line 88, in handle_request".to_string());
         py_lines.push("    conn.query(sql)".to_string());
         py_lines.push("RuntimeException: db timeout".to_string());
         for i in 202..400 {
-            py_lines.push(format!("[2026-01-01T00:01:{:02}] INFO cleanup step {i}", i % 60));
+            py_lines.push(format!(
+                "[2026-01-01T00:01:{:02}] INFO cleanup step {i}",
+                i % 60
+            ));
         }
         let py_log = py_lines.join("\n");
         let py_out = smart_digest(&py_log, 1800, None, 0, &JumpHint::None);
-        assert!(py_out.len() <= 1800, "py_out exceeded 1800B: {}", py_out.len());
+        assert!(
+            py_out.len() <= 1800,
+            "py_out exceeded 1800B: {}",
+            py_out.len()
+        );
         assert!(py_out.contains("Traceback"), "{py_out}");
         assert!(py_out.contains("app.py"), "{py_out}");
         assert!(py_out.contains("RuntimeException: db timeout"), "{py_out}");
@@ -3444,8 +3612,14 @@ mod tests {
                 "zh_out exceeded {budget}B: {}B\n{zh_out}",
                 zh_out.len()
             );
-            assert!(zh_out.contains("发生致命错误"), "missing error at {budget}B:\n{zh_out}");
-            assert!(zh_out.contains("原因: ECONNREFUSED"), "missing cause at {budget}B:\n{zh_out}");
+            assert!(
+                zh_out.contains("发生致命错误"),
+                "missing error at {budget}B:\n{zh_out}"
+            );
+            assert!(
+                zh_out.contains("原因: ECONNREFUSED"),
+                "missing cause at {budget}B:\n{zh_out}"
+            );
         }
     }
 
@@ -3497,7 +3671,10 @@ mod tests {
         }
         lines.push("Traceback (most recent call last):".to_string());
         for f in 0..12 {
-            lines.push(format!("  File \"pkg/mod_{f}.py\", line {}, in call_{f}", f + 10));
+            lines.push(format!(
+                "  File \"pkg/mod_{f}.py\", line {}, in call_{f}",
+                f + 10
+            ));
             lines.push(format!("    step_{f}()"));
         }
         lines.push("ValueError: deep failure past 8 frames".to_string());
@@ -3506,8 +3683,15 @@ mod tests {
         }
         let py_log = lines.join("\n");
         let py_digest = smart_digest(&py_log, 2200, None, 0, &JumpHint::None);
-        assert!(py_digest.len() <= 2200, "exceeded 2200B: {}", py_digest.len());
-        assert!(py_digest.contains("Traceback (most recent call last):"), "{py_digest}");
+        assert!(
+            py_digest.len() <= 2200,
+            "exceeded 2200B: {}",
+            py_digest.len()
+        );
+        assert!(
+            py_digest.contains("Traceback (most recent call last):"),
+            "{py_digest}"
+        );
         assert!(
             py_digest.contains("ValueError: deep failure past 8 frames"),
             "closing exception past 8 frames was lost:\n{py_digest}"
@@ -3522,9 +3706,15 @@ mod tests {
         go_lines.push("FAIL\texample.com/router\t0.045s".to_string());
         let go_log = go_lines.join("\n");
         let go_digest = smart_digest(&go_log, 700, Some("log"), 0, &JumpHint::None);
-        assert!(go_digest.contains("--- FAIL: TestAuthMiddleware"), "{go_digest}");
+        assert!(
+            go_digest.contains("--- FAIL: TestAuthMiddleware"),
+            "{go_digest}"
+        );
         assert!(go_digest.contains("auth_test.go:44"), "{go_digest}");
-        assert!(go_digest.contains("FAIL\texample.com/router"), "{go_digest}");
+        assert!(
+            go_digest.contains("FAIL\texample.com/router"),
+            "{go_digest}"
+        );
     }
 
     #[test]
@@ -3588,7 +3778,11 @@ mod tests {
         let diag = "error: invalid token αβγδεζηθικ";
         for cap in [0usize, 1, 2, 3, 4, 15, 22] {
             let t = truncate_diag_line_utf8(diag, cap);
-            assert!(t.len() <= cap, "diag line exceeded {cap}B: {} ({t:?})", t.len());
+            assert!(
+                t.len() <= cap,
+                "diag line exceeded {cap}B: {} ({t:?})",
+                t.len()
+            );
         }
     }
 
@@ -3600,10 +3794,15 @@ mod tests {
                 "## Section {i}\nOrdinary paragraph text for chapter {i} with unrelated words.\n\n"
             ));
         }
-        doc.push_str("## Target Section\nThe needle_alpha_token and needle_beta_token live here.\n\n");
+        doc.push_str(
+            "## Target Section\nThe needle_alpha_token and needle_beta_token live here.\n\n",
+        );
         let wide_query = format!(
             "needle_alpha_token needle_beta_token {}",
-            (0..200).map(|i| format!("fillerterm{i}")).collect::<Vec<_>>().join(" ")
+            (0..200)
+                .map(|i| format!("fillerterm{i}"))
+                .collect::<Vec<_>>()
+                .join(" ")
         );
         let out = extract_query_chunks(&doc, &wide_query, 1_500, Some("md"), 0, &JumpHint::None);
         assert!(

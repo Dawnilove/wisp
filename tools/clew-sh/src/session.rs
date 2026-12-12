@@ -121,8 +121,8 @@ impl SessionOutputState {
             .saturating_sub(REGEX_SCAN_OVERLAP_BYTES as u64)
             .max(self.base_offset);
         let mut start_idx = (raw_from - self.base_offset) as usize;
-        let cursor_idx = (cursor.max(self.base_offset) - self.base_offset)
-            .min(self.buf.len() as u64) as usize;
+        let cursor_idx =
+            (cursor.max(self.base_offset) - self.base_offset).min(self.buf.len() as u64) as usize;
 
         // Skip up to 3 leading UTF-8 continuation bytes so we start on a char boundary.
         let mut skipped = 0usize;
@@ -146,7 +146,11 @@ impl SessionOutputState {
         let at_line_start = start_idx == 0 || self.buf[start_idx - 1] == b'\n';
         let prev_byte = if !at_line_start {
             let b = self.buf[start_idx - 1];
-            if b.is_ascii() && b != 0x1b { b } else { b'x' }
+            if b.is_ascii() && b != 0x1b {
+                b
+            } else {
+                b'x'
+            }
         } else {
             b'\n'
         };
@@ -314,7 +318,10 @@ impl SessionManager {
         let mut rows: Vec<(u64, String, u32, bool, Option<i32>, usize)> =
             Vec::with_capacity(snap.len());
         for (id, pid, shared) in snap {
-            let num = id.strip_prefix('s').and_then(|n| n.parse::<u64>().ok()).unwrap_or(u64::MAX);
+            let num = id
+                .strip_prefix('s')
+                .and_then(|n| n.parse::<u64>().ok())
+                .unwrap_or(u64::MAX);
             let (lock, _) = &*shared;
             let st = lock_unpoisoned(lock);
             rows.push((num, id, pid, st.exited, st.exit_code, st.buf.len()));
@@ -331,7 +338,9 @@ impl SessionManager {
             } else {
                 "running".to_string()
             };
-            out.push_str(&format!("{id} · pid {pid} · {status} · buffered {buf_len}B\n"));
+            out.push_str(&format!(
+                "{id} · pid {pid} · {status} · buffered {buf_len}B\n"
+            ));
         }
         let plural = if rows.len() == 1 { "" } else { "s" };
         out.push_str(&format!("[{ms}ms · {} session{plural}]", rows.len()));
@@ -655,13 +664,8 @@ impl SessionManager {
         }
 
         let ms = t0.elapsed().as_millis();
-        let status = format_session_status(
-            id,
-            None,
-            exited,
-            exit_code,
-            wait_for.is_some() && !matched,
-        );
+        let status =
+            format_session_status(id, None, exited, exit_code, wait_for.is_some() && !matched);
         let footer = format!("[{ms}ms · session {id} · {status}]");
         let clean = cap_session_body(text, max_output_bytes, footer.len() + 2);
         let mut out = String::new();
@@ -759,13 +763,8 @@ impl SessionManager {
         }
 
         let ms = t0.elapsed().as_millis();
-        let status = format_session_status(
-            id,
-            None,
-            exited,
-            exit_code,
-            wait_for.is_some() && !matched,
-        );
+        let status =
+            format_session_status(id, None, exited, exit_code, wait_for.is_some() && !matched);
         let footer = format!("[{ms}ms · session {id} · {status}]");
         let clean = cap_session_body(text, max_output_bytes, footer.len() + 2);
         let mut out = String::new();
@@ -818,8 +817,9 @@ impl SessionManager {
 }
 
 fn cap_session_body(text: String, max_output_bytes: Option<usize>, overhead: usize) -> String {
-    let max_bytes = max_output_bytes
-        .unwrap_or_else(|| output::configured_max_output_bytes(output::DEFAULT_RUN_MAX_OUTPUT_BYTES));
+    let max_bytes = max_output_bytes.unwrap_or_else(|| {
+        output::configured_max_output_bytes(output::DEFAULT_RUN_MAX_OUTPUT_BYTES)
+    });
     if max_bytes == 0 {
         return text;
     }
@@ -955,7 +955,9 @@ fn wait_for_session_condition(
                 if rem.is_zero() {
                     break;
                 }
-                let probe_timeout = rem.min(Duration::from_millis(10)).max(Duration::from_millis(1));
+                let probe_timeout = rem
+                    .min(Duration::from_millis(10))
+                    .max(Duration::from_millis(1));
                 let v4_ok = TcpStream::connect_timeout(&addr_v4, probe_timeout).is_ok();
                 let v6_ok = if !v4_ok && !is_cancelled(cancel) {
                     let rem_v6 = deadline.saturating_duration_since(Instant::now());
@@ -963,7 +965,9 @@ fn wait_for_session_condition(
                     if exited || rem_v6.is_zero() {
                         false
                     } else {
-                        let t6 = rem_v6.min(Duration::from_millis(10)).max(Duration::from_millis(1));
+                        let t6 = rem_v6
+                            .min(Duration::from_millis(10))
+                            .max(Duration::from_millis(1));
                         TcpStream::connect_timeout(&addr_v6, t6).is_ok()
                     }
                 } else {
@@ -999,7 +1003,12 @@ fn wait_for_session_condition(
                 }
             }
             let mut guard = drain_eof_grace(lock_unpoisoned(lock), cvar, cancel);
-            (guard.drain_string(), guard.exited, guard.exit_code, connected)
+            (
+                guard.drain_string(),
+                guard.exited,
+                guard.exit_code,
+                connected,
+            )
         }
         WaitForSpec::Regex(matcher) => {
             let matched;
@@ -1027,11 +1036,7 @@ fn wait_for_session_condition(
                             let mut guarded = Vec::with_capacity(cleaned.len() + 1);
                             guarded.push(prev_byte);
                             guarded.extend_from_slice(cleaned.as_bytes());
-                            matcher
-                                .find_at(&guarded, 1)
-                                .ok()
-                                .flatten()
-                                .is_some()
+                            matcher.find_at(&guarded, 1).ok().flatten().is_some()
                         };
                         if is_hit {
                             matched = true;
@@ -1183,15 +1188,23 @@ fn resolve_session_command(
                                         let mut eff_env = env.clone();
                                         let mut env_eval_ok = true;
                                         for ev in &s.env_vars {
-                                            if let Some(val) = eval_session_word(&ev.value, &eff_env) {
-                                                set_env_case_insensitive(&mut eff_env, &ev.name, &val);
+                                            if let Some(val) =
+                                                eval_session_word(&ev.value, &eff_env)
+                                            {
+                                                set_env_case_insensitive(
+                                                    &mut eff_env,
+                                                    &ev.name,
+                                                    &val,
+                                                );
                                             } else {
                                                 env_eval_ok = false;
                                                 break;
                                             }
                                         }
                                         if env_eval_ok {
-                                            if let Some(mut parts) = try_session_args(&s.args, &eff_env) {
+                                            if let Some(mut parts) =
+                                                try_session_args(&s.args, &eff_env)
+                                            {
                                                 if parts[0].eq_ignore_ascii_case("env")
                                                     && parts.len() > 1
                                                     && parts[1]
@@ -1200,7 +1213,8 @@ fn resolve_session_command(
                                                 {
                                                     let mut idx = 1usize;
                                                     while idx < parts.len() {
-                                                        if let Some((k, v)) = parts[idx].split_once('=')
+                                                        if let Some((k, v)) =
+                                                            parts[idx].split_once('=')
                                                         {
                                                             if is_valid_env_key(k) {
                                                                 set_env_case_insensitive(
@@ -1232,7 +1246,9 @@ fn resolve_session_command(
                                                     .skip(1)
                                                     .map(OsString::from)
                                                     .collect();
-                                                return Ok(SessionLaunch::Direct(prog, args, eff_env));
+                                                return Ok(SessionLaunch::Direct(
+                                                    prog, args, eff_env,
+                                                ));
                                             }
                                         }
                                         if !s.env_vars.is_empty() {
@@ -1327,7 +1343,10 @@ pub async fn run_doctor() -> String {
     report.push_str(&format!("Binary:   {exe_path}\n"));
     report.push_str(&format!("OS / CPU: Windows · {cpus} logical threads\n"));
     report.push_str(&format!("CWD:      {}\n", cwd.display()));
-    report.push_str(&format!("Web search: {}\n", crate::web::search_provider_status()));
+    report.push_str(&format!(
+        "Web search: {}\n",
+        crate::web::search_provider_status()
+    ));
 
     if let Some((root, fs_name, is_refs)) = runner_win::inspect_volume(&cwd) {
         if is_refs {
@@ -1428,7 +1447,9 @@ pub async fn run_doctor() -> String {
     drop(fixture);
 
     report.push_str("\nLatency check:\n");
-    report.push_str(&format!("  built-in (echo ok, median of 5): {builtin_med:.2} ms\n"));
+    report.push_str(&format!(
+        "  built-in (echo ok, median of 5): {builtin_med:.2} ms\n"
+    ));
     report.push_str(&format!(
         "  built-in 12x parallel burst:       {} ms\n",
         burst_out.total_elapsed_ms
@@ -1441,7 +1462,9 @@ pub async fn run_doctor() -> String {
         "  piped `| rg` self-test:            {}\n",
         if pipe_ok { "PASS" } else { "FAIL" }
     ));
-    report.push_str(&format!("  external (cmd /c exit, median 5):  {ext_med:.2} ms\n"));
+    report.push_str(&format!(
+        "  external (cmd /c exit, median 5):  {ext_med:.2} ms\n"
+    ));
     report.push_str(&format!("  powershell 5.1 (-NoProfile):       {ps_note}\n"));
     report.push_str(&format!(
         "  workspace cache:                   enabled={} (trees={}, entries={}, lru={}KB, hits={}, misses={})\n",
@@ -1528,7 +1551,10 @@ mod tests {
             t0.elapsed()
         );
         let write_res = writer_handle.join().unwrap();
-        assert!(write_res.is_err(), "expected blocked write to fail once killed");
+        assert!(
+            write_res.is_err(),
+            "expected blocked write to fail once killed"
+        );
     }
 
     #[test]
@@ -1579,11 +1605,23 @@ mod tests {
         assert!(mgr.list().unwrap().contains("0 sessions"));
 
         let s1 = mgr
-            .start_with_root_opts("cmd /c ping -n 5 127.0.0.1 >nul", None, None, None, Some(20))
+            .start_with_root_opts(
+                "cmd /c ping -n 5 127.0.0.1 >nul",
+                None,
+                None,
+                None,
+                Some(20),
+            )
             .unwrap();
         let id1 = s1.split_whitespace().nth(1).unwrap().to_string();
         let s2 = mgr
-            .start_with_root_opts("cmd /c ping -n 5 127.0.0.1 >nul", None, None, None, Some(20))
+            .start_with_root_opts(
+                "cmd /c ping -n 5 127.0.0.1 >nul",
+                None,
+                None,
+                None,
+                Some(20),
+            )
             .unwrap();
         let id2 = s2.split_whitespace().nth(1).unwrap().to_string();
 
@@ -1593,7 +1631,13 @@ mod tests {
 
         // 3rd live session must fail with MAX_SESSIONS limit.
         let err = mgr
-            .start_with_root_opts("cmd /c ping -n 5 127.0.0.1 >nul", None, None, None, Some(20))
+            .start_with_root_opts(
+                "cmd /c ping -n 5 127.0.0.1 >nul",
+                None,
+                None,
+                None,
+                Some(20),
+            )
             .unwrap_err();
         assert!(err.contains("maximum active sessions"), "got: {err}");
 
@@ -1625,7 +1669,13 @@ mod tests {
     fn session_manager_drop_handles_poisoned_mutex_without_panic() {
         let mgr = Arc::new(SessionManager::new());
         let _ = mgr
-            .start_with_root_opts("cmd /c ping -n 5 127.0.0.1 >nul", None, None, None, Some(20))
+            .start_with_root_opts(
+                "cmd /c ping -n 5 127.0.0.1 >nul",
+                None,
+                None,
+                None,
+                Some(20),
+            )
             .unwrap();
         let mgr_poison = mgr.clone();
         let _ = thread::spawn(move || {
@@ -1657,11 +1707,23 @@ mod tests {
             combined.push('\n');
             combined.push_str(&chunk);
         }
-        assert!(combined.contains("SESS_OUT"), "missing stdout: {combined:?}");
-        assert!(combined.contains("SESS_ERR"), "missing stderr: {combined:?}");
-        assert!(combined.contains("exited 3"), "expected exited 3: {combined:?}");
+        assert!(
+            combined.contains("SESS_OUT"),
+            "missing stdout: {combined:?}"
+        );
+        assert!(
+            combined.contains("SESS_ERR"),
+            "missing stderr: {combined:?}"
+        );
+        assert!(
+            combined.contains("exited 3"),
+            "expected exited 3: {combined:?}"
+        );
         let listed = mgr.list().unwrap();
-        assert!(listed.contains("exited 3"), "list missing exited 3: {listed:?}");
+        assert!(
+            listed.contains("exited 3"),
+            "list missing exited 3: {listed:?}"
+        );
     }
 
     #[test]
@@ -1702,7 +1764,10 @@ mod tests {
             .unwrap();
         let id = started.split_whitespace().nth(1).unwrap().to_string();
         assert!(started.contains("wait_for timed out"), "got: {started:?}");
-        assert!(started.contains("session still running"), "got: {started:?}");
+        assert!(
+            started.contains("session still running"),
+            "got: {started:?}"
+        );
         assert!(
             started.contains(&format!("session(action=\"kill\", id=\"{id}\")")),
             "got: {started:?}"
@@ -1712,7 +1777,10 @@ mod tests {
             .read_opts(&id, None, Some("NEVER_MATCHES"), Some(80))
             .unwrap();
         assert!(read_out.contains("wait_for timed out"), "got: {read_out:?}");
-        assert!(read_out.contains("session still running"), "got: {read_out:?}");
+        assert!(
+            read_out.contains("session still running"),
+            "got: {read_out:?}"
+        );
         assert!(
             read_out.contains(&format!("session(action=\"kill\", id=\"{id}\")")),
             "got: {read_out:?}"
@@ -1732,8 +1800,14 @@ mod tests {
                 Some(80),
             )
             .unwrap();
-        assert!(write_out.contains("wait_for timed out"), "got: {write_out:?}");
-        assert!(write_out.contains("session still running"), "got: {write_out:?}");
+        assert!(
+            write_out.contains("wait_for timed out"),
+            "got: {write_out:?}"
+        );
+        assert!(
+            write_out.contains("session still running"),
+            "got: {write_out:?}"
+        );
         assert!(
             write_out.contains(&format!("session(action=\"kill\", id=\"{repl_id}\")")),
             "got: {write_out:?}"
@@ -1742,7 +1816,13 @@ mod tests {
 
         // Exited process must report `exited <code>`, never `session still running`.
         let exited = mgr
-            .start_with_root_opts("cmd /c exit 2", None, None, Some("NEVER_MATCHES"), Some(5000))
+            .start_with_root_opts(
+                "cmd /c exit 2",
+                None,
+                None,
+                Some("NEVER_MATCHES"),
+                Some(5000),
+            )
             .unwrap();
         assert!(exited.contains("exited 2"), "got: {exited:?}");
         assert!(!exited.contains("session still running"), "got: {exited:?}");
@@ -1781,10 +1861,7 @@ mod tests {
                     "unexpected prog: {}",
                     prog.display()
                 );
-                assert_eq!(
-                    args,
-                    vec![OsString::from("run"), OsString::from("dev")]
-                );
+                assert_eq!(args, vec![OsString::from("run"), OsString::from("dev")]);
                 assert_eq!(
                     get_env_case_insensitive(&launch_env, "PORT").as_deref(),
                     Some("3000")
@@ -1800,10 +1877,7 @@ mod tests {
         {
             SessionLaunch::Direct(prog, args, launch_env) => {
                 assert!(prog.ends_with("npm.cmd"));
-                assert_eq!(
-                    args,
-                    vec![OsString::from("run"), OsString::from("dev")]
-                );
+                assert_eq!(args, vec![OsString::from("run"), OsString::from("dev")]);
                 assert_eq!(
                     get_env_case_insensitive(&launch_env, "PORT").as_deref(),
                     Some("4567")
@@ -2060,11 +2134,11 @@ mod tests {
 
         // Inline KEY=VAL + shell redirect returns a clear error instead of silent cmd.exe failure.
         let env = runner_win::cached_process_env();
-        let err = match resolve_session_command("FOO=1 echo hi > out.txt", &std::env::temp_dir(), &env)
-        {
-            Err(e) => e,
-            Ok(_) => panic!("KEY=VAL with redirect must error cleanly"),
-        };
+        let err =
+            match resolve_session_command("FOO=1 echo hi > out.txt", &std::env::temp_dir(), &env) {
+                Err(e) => e,
+                Ok(_) => panic!("KEY=VAL with redirect must error cleanly"),
+            };
         assert!(err.contains("KEY=VAL"), "got: {err}");
     }
 }

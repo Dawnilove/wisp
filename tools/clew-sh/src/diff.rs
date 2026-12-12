@@ -17,7 +17,11 @@ pub enum WhitespaceMode {
     IgnoreAllSpace,
 }
 
-pub fn normalize_diff_line_with_mode(s: &str, ignore_case: bool, ws_mode: WhitespaceMode) -> String {
+pub fn normalize_diff_line_with_mode(
+    s: &str,
+    ignore_case: bool,
+    ws_mode: WhitespaceMode,
+) -> String {
     let mut res = match ws_mode {
         WhitespaceMode::Exact => s.to_string(),
         WhitespaceMode::IgnoreSpaceChange => s.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -105,14 +109,7 @@ pub fn compute_diff_ops_with_mode(
             (Vec::new(), Vec::new())
         };
         myers_hirschberg(
-            mid_a,
-            mid_b,
-            prefix,
-            prefix,
-            &mut vf,
-            &mut vb,
-            top_max_d,
-            &mut ops,
+            mid_a, mid_b, prefix, prefix, &mut vf, &mut vb, top_max_d, &mut ops,
         );
     }
 
@@ -146,9 +143,7 @@ fn myers_hirschberg(
     off_b += prefix;
 
     let mut suffix = 0usize;
-    while suffix < a.len()
-        && suffix < b.len()
-        && a[a.len() - 1 - suffix] == b[b.len() - 1 - suffix]
+    while suffix < a.len() && suffix < b.len() && a[a.len() - 1 - suffix] == b[b.len() - 1 - suffix]
     {
         suffix += 1;
     }
@@ -456,8 +451,14 @@ mod tests {
 
         let ops = compute_diff_ops(&a, &b, false, false);
         assert_eq!(apply_ops(&a, &b, &ops), b);
-        let dels = ops.iter().filter(|o| matches!(o, DiffOp::Delete(_))).count();
-        let ins = ops.iter().filter(|o| matches!(o, DiffOp::Insert(_))).count();
+        let dels = ops
+            .iter()
+            .filter(|o| matches!(o, DiffOp::Delete(_)))
+            .count();
+        let ins = ops
+            .iter()
+            .filter(|o| matches!(o, DiffOp::Insert(_)))
+            .count();
         assert_eq!(dels, 3);
         assert_eq!(ins, 3);
     }
@@ -480,16 +481,28 @@ mod tests {
         a2.extend(std::iter::repeat_n("A".to_string(), 100));
         a2.push("Z".to_string());
         let b2: Vec<String> = std::iter::repeat_n("A".to_string(), 100).collect();
-        assert_eq!(apply_ops(&a2, &b2, &compute_diff_ops(&a2, &b2, false, false)), b2);
-        assert_eq!(apply_ops(&b2, &a2, &compute_diff_ops(&b2, &a2, false, false)), a2);
+        assert_eq!(
+            apply_ops(&a2, &b2, &compute_diff_ops(&a2, &b2, false, false)),
+            b2
+        );
+        assert_eq!(
+            apply_ops(&b2, &a2, &compute_diff_ops(&b2, &a2, false, false)),
+            a2
+        );
 
         let mut a3 = vec!["X1".to_string()];
         a3.extend(std::iter::repeat_n("A".to_string(), 100));
         let mut b3: Vec<String> = std::iter::repeat_n("A".to_string(), 100).collect();
         b3.push("Z1".to_string());
         b3.push("Z2".to_string());
-        assert_eq!(apply_ops(&a3, &b3, &compute_diff_ops(&a3, &b3, false, false)), b3);
-        assert_eq!(apply_ops(&b3, &a3, &compute_diff_ops(&b3, &a3, false, false)), a3);
+        assert_eq!(
+            apply_ops(&a3, &b3, &compute_diff_ops(&a3, &b3, false, false)),
+            b3
+        );
+        assert_eq!(
+            apply_ops(&b3, &a3, &compute_diff_ops(&b3, &a3, false, false)),
+            a3
+        );
     }
 
     #[test]
@@ -498,11 +511,19 @@ mod tests {
         let a_thin: Vec<String> = std::iter::repeat_n("A".to_string(), 5).collect();
         let b_tall: Vec<String> = std::iter::repeat_n("B".to_string(), 1000).collect();
         assert_eq!(
-            apply_ops(&a_thin, &b_tall, &compute_diff_ops(&a_thin, &b_tall, false, false)),
+            apply_ops(
+                &a_thin,
+                &b_tall,
+                &compute_diff_ops(&a_thin, &b_tall, false, false)
+            ),
             b_tall
         );
         assert_eq!(
-            apply_ops(&b_tall, &a_thin, &compute_diff_ops(&b_tall, &a_thin, false, false)),
+            apply_ops(
+                &b_tall,
+                &a_thin,
+                &compute_diff_ops(&b_tall, &a_thin, false, false)
+            ),
             a_thin
         );
 
@@ -524,11 +545,19 @@ mod tests {
             .map(|i| format!("L{i}"))
             .collect();
         assert_eq!(
-            apply_ops(&a_one, &b_huge, &compute_diff_ops(&a_one, &b_huge, false, false)),
+            apply_ops(
+                &a_one,
+                &b_huge,
+                &compute_diff_ops(&a_one, &b_huge, false, false)
+            ),
             b_huge
         );
         assert_eq!(
-            apply_ops(&b_huge, &a_one, &compute_diff_ops(&b_huge, &a_one, false, false)),
+            apply_ops(
+                &b_huge,
+                &a_one,
+                &compute_diff_ops(&b_huge, &a_one, false, false)
+            ),
             a_one
         );
     }

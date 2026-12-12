@@ -73,7 +73,9 @@ pub(super) fn is_default_noise_dir(name: &str) -> bool {
 pub(super) fn root_has_gitignore(roots: &[PathBuf]) -> bool {
     roots.iter().any(|r| {
         r.ancestors().any(|anc| {
-            anc.join(".gitignore").is_file() || anc.join(".git").exists() || anc.join(".ignore").is_file()
+            anc.join(".gitignore").is_file()
+                || anc.join(".git").exists()
+                || anc.join(".ignore").is_file()
         })
     })
 }
@@ -261,7 +263,10 @@ struct VisitOutcome {
 pub(crate) struct WorkspaceWalk;
 
 impl WorkspaceWalk {
-    pub(crate) fn compile_overrides(base: &Path, globs: &[String]) -> Result<Option<Override>, String> {
+    pub(crate) fn compile_overrides(
+        base: &Path,
+        globs: &[String],
+    ) -> Result<Option<Override>, String> {
         if globs.is_empty() {
             return Ok(None);
         }
@@ -271,7 +276,9 @@ impl WorkspaceWalk {
             ob.add(&norm)
                 .map_err(|e| format!("invalid glob '{raw}': {e}"))?;
         }
-        ob.build().map(Some).map_err(|e| format!("invalid glob: {e}"))
+        ob.build()
+            .map(Some)
+            .map_err(|e| format!("invalid glob: {e}"))
     }
 
     fn override_allows(ov: &Override, abs_path: &Path, is_dir: bool) -> bool {
@@ -297,7 +304,12 @@ impl WorkspaceWalk {
         true
     }
 
-    fn count_skipped_root(roots: &[PathBuf], hidden: bool, no_ignore: bool, apply_default_noise: bool) -> usize {
+    fn count_skipped_root(
+        roots: &[PathBuf],
+        hidden: bool,
+        no_ignore: bool,
+        apply_default_noise: bool,
+    ) -> usize {
         if hidden || no_ignore || roots.len() != 1 || !roots[0].is_dir() {
             return 0;
         }
@@ -508,13 +520,17 @@ impl WorkspaceWalk {
         }
 
         let permit = WalkPermit::acquire();
-        let apply_default_noise = cfg.standard_filters && !cfg.no_ignore && !root_has_gitignore(cfg.roots);
-        let walk_ticket: Option<(Arc<DirWatcher>, u64)> =
-            if cache_active && cfg.standard_filters && cfg.roots.len() == 1 && cfg.roots[0].is_dir() {
-                cache.begin_watched_walk(&cfg.roots[0])
-            } else {
-                None
-            };
+        let apply_default_noise =
+            cfg.standard_filters && !cfg.no_ignore && !root_has_gitignore(cfg.roots);
+        let walk_ticket: Option<(Arc<DirWatcher>, u64)> = if cache_active
+            && cfg.standard_filters
+            && cfg.roots.len() == 1
+            && cfg.roots[0].is_dir()
+        {
+            cache.begin_watched_walk(&cfg.roots[0])
+        } else {
+            None
+        };
         let (reset_epoch_before, mutation_seq_before) = walk_ticket
             .as_ref()
             .map(|(dw, _)| dw.snapshot_epochs())
@@ -619,7 +635,10 @@ impl WorkspaceWalk {
                             return WalkState::Continue;
                         }
                     };
-                    if !include_root_dir && e.depth() == 0 && e.file_type().is_some_and(|t| t.is_dir()) {
+                    if !include_root_dir
+                        && e.depth() == 0
+                        && e.file_type().is_some_and(|t| t.is_dir())
+                    {
                         return WalkState::Continue;
                     }
                     if ctx.root.is_some()
@@ -761,7 +780,11 @@ impl WorkspaceWalk {
                                         let mut probe = [0u8; 8192];
                                         if let Ok(n) = f.read(&mut probe) {
                                             if workspace_cache::is_binary_sample(&probe[..n]) {
-                                                wf.local_binaries.push((path.to_path_buf(), sz, mt));
+                                                wf.local_binaries.push((
+                                                    path.to_path_buf(),
+                                                    sz,
+                                                    mt,
+                                                ));
                                             }
                                         }
                                     }
@@ -893,8 +916,20 @@ pub(super) const RG_FLAGS: &[FlagSpec] = &[
     FlagSpec::str("type_not", Some('T'), Some("type-not")),
     FlagSpec::u64_range("max_count", Some('m'), Some("max-count"), 0, u64::MAX),
     FlagSpec::usize_range("max_depth", None, Some("max-depth"), 0, usize::MAX),
-    FlagSpec::usize_range("before_context", Some('B'), Some("before-context"), 0, usize::MAX),
-    FlagSpec::usize_range("after_context", Some('A'), Some("after-context"), 0, usize::MAX),
+    FlagSpec::usize_range(
+        "before_context",
+        Some('B'),
+        Some("before-context"),
+        0,
+        usize::MAX,
+    ),
+    FlagSpec::usize_range(
+        "after_context",
+        Some('A'),
+        Some("after-context"),
+        0,
+        usize::MAX,
+    ),
     FlagSpec::usize_range("context", Some('C'), Some("context"), 0, usize::MAX),
     FlagSpec::str("regexp", Some('e'), Some("regexp")),
     FlagSpec::str("encoding", Some('E'), Some("encoding")),
@@ -932,8 +967,20 @@ pub(super) const GREP_FLAGS: &[FlagSpec] = &[
     FlagSpec::str("type_not", Some('T'), Some("type-not")),
     FlagSpec::u64_range("max_count", Some('m'), Some("max-count"), 0, u64::MAX),
     FlagSpec::usize_range("max_depth", None, Some("max-depth"), 0, usize::MAX),
-    FlagSpec::usize_range("before_context", Some('B'), Some("before-context"), 0, usize::MAX),
-    FlagSpec::usize_range("after_context", Some('A'), Some("after-context"), 0, usize::MAX),
+    FlagSpec::usize_range(
+        "before_context",
+        Some('B'),
+        Some("before-context"),
+        0,
+        usize::MAX,
+    ),
+    FlagSpec::usize_range(
+        "after_context",
+        Some('A'),
+        Some("after-context"),
+        0,
+        usize::MAX,
+    ),
     FlagSpec::usize_range("context", Some('C'), Some("context"), 0, usize::MAX),
     FlagSpec::str("regexp", Some('e'), Some("regexp")),
     FlagSpec::str("encoding", None, Some("encoding")),
@@ -1327,7 +1374,9 @@ fn search_one_file(
         } else if !text_mode && is_explicit {
             if let Some(off) = binary_offset {
                 file_out = if show_prefix {
-                    format!("{display}: binary file matches (found \"\\0\" byte around offset {off})\n")
+                    format!(
+                        "{display}: binary file matches (found \"\\0\" byte around offset {off})\n"
+                    )
                 } else {
                     format!("binary file matches (found \"\\0\" byte around offset {off})\n")
                 };
@@ -1381,16 +1430,8 @@ pub(super) fn run_search_sync(
     } else {
         EncodingMode::Auto
     };
-    let hidden = if is_rg {
-        parsed.has("hidden")
-    } else {
-        true
-    };
-    let no_ignore = if is_rg {
-        parsed.has("no_ignore")
-    } else {
-        true
-    };
+    let hidden = if is_rg { parsed.has("hidden") } else { true };
+    let no_ignore = if is_rg { parsed.has("no_ignore") } else { true };
     let force_heading = match parsed.last_of(&["with_filename", "no_filename"]) {
         Some("with_filename") => Some(true),
         Some("no_filename") => Some(false),
@@ -1411,7 +1452,11 @@ pub(super) fn run_search_sync(
             _ => {}
         }
     }
-    let globs: Vec<String> = parsed.strs("glob").into_iter().map(str::to_string).collect();
+    let globs: Vec<String> = parsed
+        .strs("glob")
+        .into_iter()
+        .map(str::to_string)
+        .collect();
     let mut types: Vec<String> = parsed
         .strs("type")
         .into_iter()
@@ -1452,9 +1497,17 @@ pub(super) fn run_search_sync(
                 .collect::<Result<Vec<_>, _>>()?
         }
         .into_iter()
-        .map(|p| if p.is_dir() { canonicalize_clean(&p).unwrap_or(p) } else { p })
+        .map(|p| {
+            if p.is_dir() {
+                canonicalize_clean(&p).unwrap_or(p)
+            } else {
+                p
+            }
+        })
         .collect();
-        return run_rg_files(&roots, cwd, hidden, no_ignore, max_depth, &globs, &types, ctx);
+        return run_rg_files(
+            &roots, cwd, hidden, no_ignore, max_depth, &globs, &types, ctx,
+        );
     }
 
     let roots: Vec<PathBuf> = if path_args.is_empty() && has_stdin {
@@ -1473,7 +1526,13 @@ pub(super) fn run_search_sync(
             .collect::<Result<Vec<_>, _>>()?
     }
     .into_iter()
-    .map(|p| if p.is_dir() { canonicalize_clean(&p).unwrap_or(p) } else { p })
+    .map(|p| {
+        if p.is_dir() {
+            canonicalize_clean(&p).unwrap_or(p)
+        } else {
+            p
+        }
+    })
     .collect();
 
     let fallback_enc = if encoding_mode == EncodingMode::Auto {
@@ -1576,7 +1635,11 @@ pub(super) fn run_search_sync(
         )
         .map_err(|e| (2, format!("{cmd_name}: {e}")))?;
         if quiet {
-            return Ok((if match_count > 0 { 0 } else { 1 }, String::new(), String::new()));
+            return Ok((
+                if match_count > 0 { 0 } else { 1 },
+                String::new(),
+                String::new(),
+            ));
         }
         if files_with_matches && match_count > 0 {
             out = "(standard input)\n".to_string();
@@ -1692,7 +1755,9 @@ pub(super) fn run_search_sync(
             }
             let is_explicit = explicit_files.contains(entry.abs_path);
             let active_searcher = if !text_mode && is_explicit {
-                ws.explicit_searcher.as_mut().unwrap_or(&mut ws.walk_searcher)
+                ws.explicit_searcher
+                    .as_mut()
+                    .unwrap_or(&mut ws.walk_searcher)
             } else {
                 &mut ws.walk_searcher
             };
@@ -1779,7 +1844,9 @@ pub(super) fn run_search_sync(
         return Ok((code, String::new(), err_out));
     }
 
-    let mut collected = results.into_inner().map_err(|_| (2, "lock poisoned".to_string()))?;
+    let mut collected = results
+        .into_inner()
+        .map_err(|_| (2, "lock poisoned".to_string()))?;
     collected.sort_by(|a, b| a.0.cmp(&b.0));
     let mut out = String::new();
     for (_, chunk) in collected {
@@ -1958,8 +2025,15 @@ pub(super) fn search_cached_tree(
     if ctx.stats.abort_flag.load(Ordering::Relaxed) {
         return Ok((124, String::new(), String::new()));
     }
-    let err_out = errors.into_inner().map_err(|_| (2, "lock poisoned".to_string()))?.concat();
-    let code = search_exit_code(found_any.load(Ordering::Relaxed), quiet, !err_out.is_empty());
+    let err_out = errors
+        .into_inner()
+        .map_err(|_| (2, "lock poisoned".to_string()))?
+        .concat();
+    let code = search_exit_code(
+        found_any.load(Ordering::Relaxed),
+        quiet,
+        !err_out.is_empty(),
+    );
     if quiet {
         return Ok((code, String::new(), err_out));
     }
@@ -2033,7 +2107,8 @@ fn run_rg_counts(
                 if word_regexp {
                     b.word(true);
                 }
-                b.build(p).map_err(|e| (2, format!("rg: invalid pattern '{p}': {e}")))
+                b.build(p)
+                    .map_err(|e| (2, format!("rg: invalid pattern '{p}': {e}")))
             })
             .collect::<Result<Vec<_>, _>>()?
     } else {
@@ -2132,15 +2207,17 @@ fn run_rg_counts(
                         );
                         Ok(())
                     }
-                    Ok(SearchReadResult::StreamFromDisk) => File::open(entry.abs_path).and_then(|file| {
-                        for_each_decoded_line(
-                            file,
-                            encoding_mode,
-                            fallback_enc,
-                            text_mode,
-                            |line| count_line(line, &mut ws.local, &mut ws.seen),
-                        )
-                    }),
+                    Ok(SearchReadResult::StreamFromDisk) => {
+                        File::open(entry.abs_path).and_then(|file| {
+                            for_each_decoded_line(
+                                file,
+                                encoding_mode,
+                                fallback_enc,
+                                text_mode,
+                                |line| count_line(line, &mut ws.local, &mut ws.seen),
+                            )
+                        })
+                    }
                     Err(err) => Err(err),
                 };
                 if let Err(err) = res {
@@ -2206,7 +2283,11 @@ fn run_rg_counts(
     for (pat, c) in patterns.iter().zip(counts.iter()) {
         out.push_str(&format!("{pat}\t{c}\n"));
     }
-    Ok((search_exit_code(any, false, !err_out.is_empty()), out, err_out))
+    Ok((
+        search_exit_code(any, false, !err_out.is_empty()),
+        out,
+        err_out,
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2294,7 +2375,11 @@ impl ShellCommand for FdCommand {
                 }
                 Err(e) => {
                     let _ = stderr.write_line(&format!("fd: {e}"));
-                    if e.starts_with("[blocked by --root") { 1 } else { 2 }
+                    if e.starts_with("[blocked by --root") {
+                        1
+                    } else {
+                        2
+                    }
                 }
             })
             .await
@@ -2379,14 +2464,23 @@ pub(super) fn run_fd_sync(
         if let Some(dir_root) = lone_dir_root {
             (None, vec![dir_root])
         } else if rest.is_empty() {
-            (Some(pat), vec![ctx.resolve_path(cwd, ".", PathAccess::Read)?])
+            (
+                Some(pat),
+                vec![ctx.resolve_path(cwd, ".", PathAccess::Read)?],
+            )
         } else {
             (Some(pat), rest)
         }
     };
     let roots: Vec<PathBuf> = roots
         .into_iter()
-        .map(|p| if p.is_dir() { canonicalize_clean(&p).unwrap_or(p) } else { p })
+        .map(|p| {
+            if p.is_dir() {
+                canonicalize_clean(&p).unwrap_or(p)
+            } else {
+                p
+            }
+        })
         .collect();
 
     let glob_ov = if glob_mode {
@@ -2407,7 +2501,10 @@ pub(super) fn run_fd_sync(
             let mut b = RegexMatcherBuilder::new();
             b.fixed_strings(fixed_strings);
             case_mode.apply(&mut b);
-            Some(b.build(p).map_err(|e| format!("invalid pattern '{p}': {e}"))?)
+            Some(
+                b.build(p)
+                    .map_err(|e| format!("invalid pattern '{p}': {e}"))?,
+            )
         } else {
             None
         }
@@ -2503,8 +2600,8 @@ impl ShellCommand for FindCommand {
             let env = context.state.env_vars().clone();
             let mut stdout = context.stdout;
             let mut stderr = context.stderr;
-            let code = tokio::task::spawn_blocking(move || {
-                match run_find_sync(&args, &cwd, &env, &ctx) {
+            let code =
+                tokio::task::spawn_blocking(move || match run_find_sync(&args, &cwd, &env, &ctx) {
                     Ok((code, out, err)) => {
                         if !out.is_empty() {
                             let _ = stdout.write_all(out.as_bytes());
@@ -2516,12 +2613,15 @@ impl ShellCommand for FindCommand {
                     }
                     Err(e) => {
                         let _ = stderr.write_line(&format!("find: {e}"));
-                        if e.starts_with("[blocked by --root") { 1 } else { 2 }
+                        if e.starts_with("[blocked by --root") {
+                            1
+                        } else {
+                            2
+                        }
                     }
-                }
-            })
-            .await
-            .unwrap_or(2);
+                })
+                .await
+                .unwrap_or(2);
             ExecuteResult::from_exit_code(code)
         }
         .boxed_local()
@@ -2580,7 +2680,13 @@ pub(super) fn run_find_sync(
     }
     let roots: Vec<PathBuf> = roots
         .into_iter()
-        .map(|p| if p.is_dir() { canonicalize_clean(&p).unwrap_or(p) } else { p })
+        .map(|p| {
+            if p.is_dir() {
+                canonicalize_clean(&p).unwrap_or(p)
+            } else {
+                p
+            }
+        })
         .collect();
 
     let mut max_depth: Option<usize> = None;
@@ -2623,8 +2729,7 @@ pub(super) fn run_find_sync(
             "-name" => {
                 i += 1;
                 let v = args.get(i).ok_or("-name requires a pattern")?;
-                let pat =
-                    glob::Pattern::new(v).map_err(|e| format!("invalid -name '{v}': {e}"))?;
+                let pat = glob::Pattern::new(v).map_err(|e| format!("invalid -name '{v}': {e}"))?;
                 name_filters.push((next_negated, false, pat));
                 next_negated = false;
                 i += 1;
@@ -2641,8 +2746,7 @@ pub(super) fn run_find_sync(
             "-path" => {
                 i += 1;
                 let v = args.get(i).ok_or("-path requires a pattern")?;
-                let pat =
-                    glob::Pattern::new(v).map_err(|e| format!("invalid -path '{v}': {e}"))?;
+                let pat = glob::Pattern::new(v).map_err(|e| format!("invalid -path '{v}': {e}"))?;
                 path_filters.push((next_negated, pat));
                 next_negated = false;
                 i += 1;
@@ -2682,7 +2786,15 @@ pub(super) fn run_find_sync(
     }
 
     let permit = WalkPermit::acquire();
-    let wb = build_walk(&roots, false, true, true, max_depth, false, permit.threads());
+    let wb = build_walk(
+        &roots,
+        false,
+        true,
+        true,
+        max_depth,
+        false,
+        permit.threads(),
+    );
 
     let out_paths = Arc::new(Mutex::new(Vec::<String>::new()));
     let type_filter = Arc::new(type_filter);

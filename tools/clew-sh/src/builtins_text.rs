@@ -7,7 +7,9 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use deno_task_shell::{ExecuteResult, ShellCommand, ShellCommandContext, ShellPipeReader, ShellPipeWriter};
+use deno_task_shell::{
+    ExecuteResult, ShellCommand, ShellCommandContext, ShellPipeReader, ShellPipeWriter,
+};
 use futures::future::LocalBoxFuture;
 use futures::FutureExt;
 use grep_matcher::Matcher;
@@ -91,7 +93,9 @@ impl RangeSpec {
                         .parse::<usize>()
                         .map_err(|_| format!("cut: invalid range '{spec}'"))?;
                     if v == 0 {
-                        return Err(format!("cut: fields and positions are numbered from 1: '{spec}'"));
+                        return Err(format!(
+                            "cut: fields and positions are numbered from 1: '{spec}'"
+                        ));
                     }
                     v
                 };
@@ -102,7 +106,9 @@ impl RangeSpec {
                         .parse::<usize>()
                         .map_err(|_| format!("cut: invalid range '{spec}'"))?;
                     if v == 0 {
-                        return Err(format!("cut: fields and positions are numbered from 1: '{spec}'"));
+                        return Err(format!(
+                            "cut: fields and positions are numbered from 1: '{spec}'"
+                        ));
                     }
                     if v < start {
                         return Err(format!("cut: invalid decreasing range '{spec}'"));
@@ -115,7 +121,9 @@ impl RangeSpec {
                     .parse::<usize>()
                     .map_err(|_| format!("cut: invalid range '{spec}'"))?;
                 if idx == 0 {
-                    return Err(format!("cut: fields and positions are numbered from 1: '{spec}'"));
+                    return Err(format!(
+                        "cut: fields and positions are numbered from 1: '{spec}'"
+                    ));
                 }
                 ranges.push((idx, Some(idx)));
             }
@@ -346,9 +354,11 @@ impl ShellCommand for TrCommand {
             let stdin = context.stdin;
             let mut stdout = context.stdout;
             let mut stderr = context.stderr;
-            let code = tokio::task::spawn_blocking(move || run_tr_sync(&args, stdin, &mut stdout, &mut stderr))
-                .await
-                .unwrap_or(1);
+            let code = tokio::task::spawn_blocking(move || {
+                run_tr_sync(&args, stdin, &mut stdout, &mut stderr)
+            })
+            .await
+            .unwrap_or(1);
             ExecuteResult::from_exit_code(code)
         }
         .boxed_local()
@@ -470,7 +480,11 @@ fn expand_tr_set(spec: &str) -> Result<Vec<u8>, String> {
         }
 
         let actual = parse_tr_atom(bytes, &mut i);
-        if i < bytes.len() && bytes[i] == b'-' && i + 1 < bytes.len() && !bytes[i + 1..].starts_with(b"[:") {
+        if i < bytes.len()
+            && bytes[i] == b'-'
+            && i + 1 < bytes.len()
+            && !bytes[i + 1..].starts_with(b"[:")
+        {
             i += 1;
             let end_b = parse_tr_atom(bytes, &mut i);
             if actual > end_b {
@@ -741,12 +755,7 @@ impl ShellCommand for XargsCommand {
     }
 }
 
-fn split_xargs_items(
-    bytes: &[u8],
-    null_sep: bool,
-    line_mode: bool,
-    ctx: &ExecCtx,
-) -> Vec<String> {
+fn split_xargs_items(bytes: &[u8], null_sep: bool, line_mode: bool, ctx: &ExecCtx) -> Vec<String> {
     let pref = ctx.fallback_preference();
     if null_sep {
         return bytes
@@ -805,7 +814,11 @@ fn split_xargs_items(
     items
 }
 
-fn chunk_xargs_args(base_args: &[String], items: &[String], max_args: Option<usize>) -> Vec<Vec<String>> {
+fn chunk_xargs_args(
+    base_args: &[String],
+    items: &[String],
+    max_args: Option<usize>,
+) -> Vec<Vec<String>> {
     const CMDLINE_BUDGET_BYTES: usize = 16_384;
     let base_bytes: usize = base_args.iter().map(|s| s.len() + 3).sum();
     let max_n = max_args.unwrap_or(4096);
@@ -931,7 +944,8 @@ pub(crate) fn run_xargs_sync(
         if trace {
             let _ = stderr.write_all(format_trace(&cmd_name, &base_args).as_bytes());
         }
-        let (code, o, e, used_ext) = dispatch_subcommand(&cmd_name, &base_args, cwd, env, ctx, None);
+        let (code, o, e, used_ext) =
+            dispatch_subcommand(&cmd_name, &base_args, cwd, env, ctx, None);
         if used_ext {
             ctx.stats.used_external.store(true, Ordering::Relaxed);
         }
@@ -971,7 +985,8 @@ pub(crate) fn run_xargs_sync(
             if trace {
                 let _ = stderr.write_all(format_trace(&inv_cmd, &inv_args).as_bytes());
             }
-            let (code, o, e, used_ext) = dispatch_subcommand(&inv_cmd, &inv_args, cwd, env, ctx, None);
+            let (code, o, e, used_ext) =
+                dispatch_subcommand(&inv_cmd, &inv_args, cwd, env, ctx, None);
             if used_ext {
                 ctx.stats.used_external.store(true, Ordering::Relaxed);
             }
@@ -985,7 +1000,8 @@ pub(crate) fn run_xargs_sync(
         }
     } else {
         let workers = max_procs.min(invocations.len());
-        let queue = parking_lot::Mutex::new(invocations.into_iter().enumerate().collect::<VecDeque<_>>());
+        let queue =
+            parking_lot::Mutex::new(invocations.into_iter().enumerate().collect::<VecDeque<_>>());
         let results = parking_lot::Mutex::new(Vec::<(usize, i32, String, String, bool)>::new());
         std::thread::scope(|s| {
             for _ in 0..workers {
@@ -994,7 +1010,9 @@ pub(crate) fn run_xargs_sync(
                         break;
                     }
                     let next = queue.lock().pop_front();
-                    let Some((idx, (inv_cmd, inv_args))) = next else { break };
+                    let Some((idx, (inv_cmd, inv_args))) = next else {
+                        break;
+                    };
                     let trace_prefix = if trace {
                         format_trace(&inv_cmd, &inv_args)
                     } else {
@@ -1062,7 +1080,13 @@ pub(crate) const NL_SPECS: &[FlagSpec] = &[
     FlagSpec::str("body_numbering", Some('b'), Some("body-numbering")),
     FlagSpec::usize_range("width", Some('w'), Some("number-width"), 1, usize::MAX),
     FlagSpec::str("sep", Some('s'), Some("number-separator")),
-    FlagSpec::usize_range("start", Some('v'), Some("starting-line-number"), 0, usize::MAX),
+    FlagSpec::usize_range(
+        "start",
+        Some('v'),
+        Some("starting-line-number"),
+        0,
+        usize::MAX,
+    ),
     FlagSpec::flag("help", Some('h'), Some("help")),
 ];
 
@@ -1095,7 +1119,9 @@ pub(crate) fn run_nl_sync(
         None | Some("t") => false,
         Some("a") => true,
         Some(other) => {
-            let _ = stderr.write_line(&format!("nl: invalid body numbering style '{other}' (expected a or t)"));
+            let _ = stderr.write_line(&format!(
+                "nl: invalid body numbering style '{other}' (expected a or t)"
+            ));
             return 1;
         }
     };
@@ -1310,7 +1336,11 @@ pub(crate) fn run_stat_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32,
                                     0
                                 } else {
                                     let nl = memchr::memchr_iter(b'\n', &b).count();
-                                    if b.ends_with(b"\n") { nl } else { nl + 1 }
+                                    if b.ends_with(b"\n") {
+                                        nl
+                                    } else {
+                                        nl + 1
+                                    }
                                 }
                             })
                             .unwrap_or(0);
@@ -1447,7 +1477,12 @@ pub(crate) fn run_du_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
 
         let mut totals: HashMap<PathBuf, u64> = HashMap::new();
         totals.insert(root.clone(), 0);
-        for entry in WalkBuilder::new(&root).standard_filters(false).threads(4).build().flatten() {
+        for entry in WalkBuilder::new(&root)
+            .standard_filters(false)
+            .threads(4)
+            .build()
+            .flatten()
+        {
             if ctx.stats.abort_flag.load(Ordering::Relaxed) {
                 return (124, String::new(), String::new());
             }
@@ -1460,7 +1495,9 @@ pub(crate) fn run_du_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
                 continue;
             }
             if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                totals.entry(normalize_drive_upper_path(entry.path())).or_insert(0);
+                totals
+                    .entry(normalize_drive_upper_path(entry.path()))
+                    .or_insert(0);
             } else if entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
                 let sz = entry.metadata().map(|m| m.len()).unwrap_or(0);
                 let mut cur = entry.path().parent();
@@ -1486,7 +1523,10 @@ pub(crate) fn run_du_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
             let mut rows: Vec<(PathBuf, u64)> = totals.into_iter().collect();
             rows.sort_by(|a, b| a.0.cmp(&b.0));
             for (dir, sz) in rows {
-                let depth = dir.strip_prefix(&root).map(|r| r.components().count()).unwrap_or(0);
+                let depth = dir
+                    .strip_prefix(&root)
+                    .map(|r| r.components().count())
+                    .unwrap_or(0);
                 if max_depth.map(|m| depth <= m).unwrap_or(true) {
                     let disp = if human {
                         crate::web::format_bytes(sz as usize)
@@ -1561,13 +1601,17 @@ pub(crate) fn run_path_util_sync(
         PathUtilKind::Dirname => "dirname",
         PathUtilKind::Realpath => "realpath",
     };
-    let parsed = match PosixArgParser::parse(cmd_name, PATH_UTIL_SPECS, args, ParseOptions::default()) {
-        Ok(p) => p,
-        Err(e) => return (1, String::new(), format!("{e}\n")),
-    };
+    let parsed =
+        match PosixArgParser::parse(cmd_name, PATH_UTIL_SPECS, args, ParseOptions::default()) {
+            Ok(p) => p,
+            Err(e) => return (1, String::new(), format!("{e}\n")),
+        };
     if parsed.has("help") {
         let (synopsis, desc) = match kind {
-            PathUtilKind::Basename => ("NAME [SUFFIX]", "Strip directory and optional suffix from filenames."),
+            PathUtilKind::Basename => (
+                "NAME [SUFFIX]",
+                "Strip directory and optional suffix from filenames.",
+            ),
             PathUtilKind::Dirname => ("NAME", "Strip last component from file name."),
             PathUtilKind::Realpath => ("PATH", "Print the resolved canonical path."),
         };
@@ -1599,7 +1643,10 @@ pub(crate) fn run_path_util_sync(
             let trimmed = norm.trim_end_matches('/');
             let d = if norm.starts_with('/') && trimmed.is_empty() {
                 "/".to_string()
-            } else if norm.as_bytes().first().is_some_and(|b| b.is_ascii_alphabetic())
+            } else if norm
+                .as_bytes()
+                .first()
+                .is_some_and(|b| b.is_ascii_alphabetic())
                 && norm.as_bytes().get(1) == Some(&b':')
                 && (norm.len() == 2 || norm[2..].bytes().all(|b| b == b'/'))
             {
@@ -1609,7 +1656,11 @@ pub(crate) fn run_path_util_sync(
                     .parent()
                     .map(|p| {
                         let s = p.to_string_lossy().into_owned();
-                        if s.is_empty() { ".".to_string() } else { s }
+                        if s.is_empty() {
+                            ".".to_string()
+                        } else {
+                            s
+                        }
                     })
                     .unwrap_or_else(|| ".".to_string())
             };
@@ -1619,7 +1670,9 @@ pub(crate) fn run_path_util_sync(
             Ok(resolved) => {
                 let canonical = crate::shell::canonicalize_clean(&resolved).unwrap_or(resolved);
                 if let Some(ref r) = ctx.root {
-                    if let Err(msg) = crate::shell::check_path_within_root_access(r, &canonical, PathAccess::Read) {
+                    if let Err(msg) =
+                        crate::shell::check_path_within_root_access(r, &canonical, PathAccess::Read)
+                    {
                         return (1, String::new(), format!("{msg}\n"));
                     }
                 }
@@ -1673,7 +1726,11 @@ pub(crate) fn run_touch_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32
     let no_create = parsed.has("no_create");
     let files = parsed.into_positionals();
     if files.is_empty() {
-        return (1, String::new(), "touch: missing file operand\n".to_string());
+        return (
+            1,
+            String::new(),
+            "touch: missing file operand\n".to_string(),
+        );
     }
     let mut code = 0;
     let mut err = String::new();
@@ -1723,7 +1780,9 @@ pub(crate) fn run_touch_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32
             }
         } else if !no_create {
             if raw_implies_dir_target(&a) {
-                err.push_str(&format!("touch: cannot touch '{a}': No such file or directory\n"));
+                err.push_str(&format!(
+                    "touch: cannot touch '{a}': No such file or directory\n"
+                ));
                 code = 1;
                 continue;
             }
@@ -1732,7 +1791,12 @@ pub(crate) fn run_touch_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32
                 code = 1;
                 continue;
             }
-            match OpenOptions::new().create(true).write(true).truncate(false).open(&clean) {
+            match OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(false)
+                .open(&clean)
+            {
                 Ok(_) => workspace_cache::global().invalidate_file_mutation(&clean, true),
                 Err(e) => {
                     err.push_str(&format!("touch: {a}: {e}\n"));
@@ -1813,7 +1877,11 @@ fn parse_printf_i64(val: &str) -> i64 {
     };
     if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
         if let Ok(u) = u64::from_str_radix(hex, 16) {
-            return if neg { (u as i64).wrapping_neg() } else { u as i64 };
+            return if neg {
+                (u as i64).wrapping_neg()
+            } else {
+                u as i64
+            };
         }
     }
     t.parse::<f64>().unwrap_or(0.0) as i64
@@ -2013,7 +2081,12 @@ fn unescape_printf_b_arg(arg: &str) -> (String, bool) {
     (out, false)
 }
 
-fn format_printf_arg_padded(rendered: String, left_align: bool, zero_pad: bool, width: usize) -> String {
+fn format_printf_arg_padded(
+    rendered: String,
+    left_align: bool,
+    zero_pad: bool,
+    width: usize,
+) -> String {
     let width = width.min(MAX_FMT_WIDTH);
     let char_len = rendered.chars().count();
     if width <= char_len {
@@ -2023,7 +2096,11 @@ fn format_printf_arg_padded(rendered: String, left_align: bool, zero_pad: bool, 
     if left_align {
         format!("{rendered}{}", " ".repeat(pad))
     } else if zero_pad {
-        if let Some(sign) = rendered.chars().next().filter(|c| matches!(c, '-' | '+' | ' ')) {
+        if let Some(sign) = rendered
+            .chars()
+            .next()
+            .filter(|c| matches!(c, '-' | '+' | ' '))
+        {
             format!("{sign}{}{}", "0".repeat(pad), &rendered[sign.len_utf8()..])
         } else if let Some(prefix) = rendered.get(..2).filter(|p| *p == "0x" || *p == "0X") {
             format!("{prefix}{}{}", "0".repeat(pad), &rendered[2..])
@@ -2094,7 +2171,10 @@ fn format_printf_inner(fmt: &str, args: &[String], unescape_fmt: bool, repeat_fm
                     if width_str.is_empty() {
                         0
                     } else {
-                        width_str.parse::<usize>().unwrap_or(MAX_FMT_WIDTH).min(MAX_FMT_WIDTH)
+                        width_str
+                            .parse::<usize>()
+                            .unwrap_or(MAX_FMT_WIDTH)
+                            .min(MAX_FMT_WIDTH)
                     }
                 };
                 let mut prec: Option<usize> = None;
@@ -2121,7 +2201,10 @@ fn format_printf_inner(fmt: &str, args: &[String], unescape_fmt: bool, repeat_fm
                         let parsed_prec = if prec_str.is_empty() {
                             0
                         } else {
-                            prec_str.parse::<usize>().unwrap_or(MAX_FMT_WIDTH).min(MAX_FMT_WIDTH)
+                            prec_str
+                                .parse::<usize>()
+                                .unwrap_or(MAX_FMT_WIDTH)
+                                .min(MAX_FMT_WIDTH)
                         };
                         prec = Some(parsed_prec);
                     }
@@ -2151,12 +2234,22 @@ fn format_printf_inner(fmt: &str, args: &[String], unescape_fmt: bool, repeat_fm
                         } else {
                             digits
                         };
-                        out.push_str(&format_printf_arg_padded(s, left_align, int_zero_pad, width));
+                        out.push_str(&format_printf_arg_padded(
+                            s,
+                            left_align,
+                            int_zero_pad,
+                            width,
+                        ));
                     }
                     'u' => {
                         let n = parse_printf_u64(val);
                         let digits = apply_int_precision(n.to_string(), prec);
-                        out.push_str(&format_printf_arg_padded(digits, left_align, int_zero_pad, width));
+                        out.push_str(&format_printf_arg_padded(
+                            digits,
+                            left_align,
+                            int_zero_pad,
+                            width,
+                        ));
                     }
                     'x' => {
                         let n = parse_printf_u64(val);
@@ -2166,7 +2259,12 @@ fn format_printf_inner(fmt: &str, args: &[String], unescape_fmt: bool, repeat_fm
                         } else {
                             digits
                         };
-                        out.push_str(&format_printf_arg_padded(raw, left_align, int_zero_pad, width));
+                        out.push_str(&format_printf_arg_padded(
+                            raw,
+                            left_align,
+                            int_zero_pad,
+                            width,
+                        ));
                     }
                     'X' => {
                         let n = parse_printf_u64(val);
@@ -2176,7 +2274,12 @@ fn format_printf_inner(fmt: &str, args: &[String], unescape_fmt: bool, repeat_fm
                         } else {
                             digits
                         };
-                        out.push_str(&format_printf_arg_padded(raw, left_align, int_zero_pad, width));
+                        out.push_str(&format_printf_arg_padded(
+                            raw,
+                            left_align,
+                            int_zero_pad,
+                            width,
+                        ));
                     }
                     'o' => {
                         let n = parse_printf_u64(val);
@@ -2186,7 +2289,12 @@ fn format_printf_inner(fmt: &str, args: &[String], unescape_fmt: bool, repeat_fm
                         } else {
                             digits
                         };
-                        out.push_str(&format_printf_arg_padded(raw, left_align, int_zero_pad, width));
+                        out.push_str(&format_printf_arg_padded(
+                            raw,
+                            left_align,
+                            int_zero_pad,
+                            width,
+                        ));
                     }
                     'f' | 'F' => {
                         let n = val.trim().parse::<f64>().unwrap_or(0.0);
@@ -2202,7 +2310,11 @@ fn format_printf_inner(fmt: &str, args: &[String], unescape_fmt: bool, repeat_fm
                         out.push_str(&format_printf_arg_padded(s, left_align, zero_pad, width));
                     }
                     'c' => {
-                        let c_str = val.chars().next().map(|c| c.to_string()).unwrap_or_default();
+                        let c_str = val
+                            .chars()
+                            .next()
+                            .map(|c| c.to_string())
+                            .unwrap_or_default();
                         out.push_str(&format_printf_arg_padded(c_str, left_align, false, width));
                     }
                     'b' => {
@@ -2344,7 +2456,15 @@ impl ShellCommand for EnvCommand {
             let mut stdout = context.stdout;
             let mut stderr = context.stderr;
             let code = tokio::task::spawn_blocking(move || {
-                run_env_sync(&args, &cwd, &env_orig, &ctx, stdin_opt, &mut stdout, &mut stderr)
+                run_env_sync(
+                    &args,
+                    &cwd,
+                    &env_orig,
+                    &ctx,
+                    stdin_opt,
+                    &mut stdout,
+                    &mut stderr,
+                )
             })
             .await
             .unwrap_or(1);
@@ -2395,7 +2515,11 @@ pub(crate) fn run_env_sync(
         return 0;
     }
     let clear_env = parsed.has("ignore_env");
-    let unsets: Vec<String> = parsed.strs("unset").into_iter().map(str::to_string).collect();
+    let unsets: Vec<String> = parsed
+        .strs("unset")
+        .into_iter()
+        .map(str::to_string)
+        .collect();
     let pos = parsed.into_positionals();
     let mut assigns: Vec<(String, String)> = Vec::new();
     let mut cmd_idx = pos.len();
@@ -2448,7 +2572,12 @@ pub(crate) fn run_env_sync(
     } else {
         let mut pairs: Vec<(String, String)> = env_map
             .iter()
-            .map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned()))
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.to_string_lossy().into_owned(),
+                )
+            })
             .collect();
         pairs.sort_by(|a, b| a.0.cmp(&b.0));
         let mut out = String::new();
@@ -2558,13 +2687,23 @@ pub(crate) fn run_date_sync(args: &[String]) -> (i32, String, String) {
                         mode = DateFmt::IsoDate;
                         custom_fmt = None;
                     }
-                    _ => return (1, String::new(), format!("date: unsupported flag '-{ch}'\n")),
+                    _ => {
+                        return (
+                            1,
+                            String::new(),
+                            format!("date: unsupported flag '-{ch}'\n"),
+                        )
+                    }
                 }
             }
         } else if a.starts_with('-') {
             return (1, String::new(), format!("date: unsupported flag '{a}'\n"));
         } else {
-            return (1, String::new(), format!("date: unsupported operand '{a}'\n"));
+            return (
+                1,
+                String::new(),
+                format!("date: unsupported operand '{a}'\n"),
+            );
         }
     }
     let secs = SystemTime::now()
@@ -2609,7 +2748,11 @@ pub(crate) fn run_hostname_sync(
             }
             "-s" | "--short" | "-f" | "--fqdn" | "-F" => {}
             s if s.starts_with('-') => {
-                return (1, String::new(), format!("hostname: unsupported flag '{s}'\n"));
+                return (
+                    1,
+                    String::new(),
+                    format!("hostname: unsupported flag '{s}'\n"),
+                );
             }
             other => {
                 return (
@@ -2639,7 +2782,11 @@ pub(crate) fn run_whoami_sync(
                 return (0, "usage: whoami\n".to_string(), String::new());
             }
             s if s.starts_with('-') => {
-                return (1, String::new(), format!("whoami: unsupported flag '{s}'\n"));
+                return (
+                    1,
+                    String::new(),
+                    format!("whoami: unsupported flag '{s}'\n"),
+                );
             }
             other => {
                 return (
@@ -2696,13 +2843,14 @@ pub(crate) fn run_printenv_sync(
     stdout: &mut ShellPipeWriter,
     stderr: &mut ShellPipeWriter,
 ) -> i32 {
-    let parsed = match PosixArgParser::parse("printenv", PRINTENV_SPECS, args, ParseOptions::default()) {
-        Ok(p) => p,
-        Err(e) => {
-            pipe_bytes(stdout, stderr, b"", format!("{e}\n").as_bytes());
-            return 2;
-        }
-    };
+    let parsed =
+        match PosixArgParser::parse("printenv", PRINTENV_SPECS, args, ParseOptions::default()) {
+            Ok(p) => p,
+            Err(e) => {
+                pipe_bytes(stdout, stderr, b"", format!("{e}\n").as_bytes());
+                return 2;
+            }
+        };
     if parsed.has("help") {
         let usage = PosixArgParser::format_usage(
             "printenv",
@@ -2718,7 +2866,12 @@ pub(crate) fn run_printenv_sync(
     if names.is_empty() {
         let mut pairs: Vec<(String, String)> = env
             .iter()
-            .map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned()))
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.to_string_lossy().into_owned(),
+                )
+            })
             .collect();
         pairs.sort_by(|a, b| a.0.cmp(&b.0));
         let mut out = String::new();
@@ -2761,7 +2914,15 @@ impl ShellCommand for TimeCommand {
             let mut stdout = context.stdout;
             let mut stderr = context.stderr;
             let code = tokio::task::spawn_blocking(move || {
-                run_time_sync(&args, &cwd, &env_map, &ctx, stdin_opt, &mut stdout, &mut stderr)
+                run_time_sync(
+                    &args,
+                    &cwd,
+                    &env_map,
+                    &ctx,
+                    stdin_opt,
+                    &mut stdout,
+                    &mut stderr,
+                )
             })
             .await
             .unwrap_or(1);
@@ -2890,7 +3051,11 @@ fn wrap_fold_line(line: &str, width: usize, break_spaces: bool, by_bytes: bool, 
             Some(idx) => {
                 if break_spaces {
                     if let Some(sp) = last_space_end {
-                        if sp > 0 { sp } else { idx }
+                        if sp > 0 {
+                            sp
+                        } else {
+                            idx
+                        }
                     } else {
                         idx
                     }
@@ -2949,7 +3114,13 @@ pub(crate) fn run_fold_sync(
     };
     let mut out = String::new();
     for line in lines {
-        wrap_fold_line(line.trim_end_matches('\r'), width, break_spaces, by_bytes, &mut out);
+        wrap_fold_line(
+            line.trim_end_matches('\r'),
+            width,
+            break_spaces,
+            by_bytes,
+            &mut out,
+        );
     }
     pipe_bytes(stdout, stderr, out.as_bytes(), b"");
     0
@@ -2990,13 +3161,14 @@ pub(crate) fn run_compact_sync(
     stdout: &mut ShellPipeWriter,
     stderr: &mut ShellPipeWriter,
 ) -> i32 {
-    let parsed = match PosixArgParser::parse("compact", COMPACT_SPECS, args, ParseOptions::default()) {
-        Ok(p) => p,
-        Err(e) => {
-            let _ = stderr.write_line(&e);
-            return 1;
-        }
-    };
+    let parsed =
+        match PosixArgParser::parse("compact", COMPACT_SPECS, args, ParseOptions::default()) {
+            Ok(p) => p,
+            Err(e) => {
+                let _ = stderr.write_line(&e);
+                return 1;
+            }
+        };
     if parsed.has("help") {
         let usage = PosixArgParser::format_usage(
             "compact",
@@ -3131,31 +3303,75 @@ enum AwkExpr {
     Regex(String),
     Var(String),
     Field(Box<AwkExpr>),
-    Index { arr: String, keys: Vec<AwkExpr> },
-    In { keys: Vec<AwkExpr>, arr: String },
-    Unary { op: AwkUnaryOp, expr: Box<AwkExpr> },
-    PreInc { target: AwkLValue, delta: f64 },
-    PostInc { target: AwkLValue, delta: f64 },
-    BinOp { op: AwkBinOp, lhs: Box<AwkExpr>, rhs: Box<AwkExpr> },
-    Ternary { cond: Box<AwkExpr>, then_e: Box<AwkExpr>, else_e: Box<AwkExpr> },
-    Assign { target: AwkLValue, op: AwkAssignOp, rhs: Box<AwkExpr> },
-    Call { name: String, args: Vec<AwkExpr> },
+    Index {
+        arr: String,
+        keys: Vec<AwkExpr>,
+    },
+    In {
+        keys: Vec<AwkExpr>,
+        arr: String,
+    },
+    Unary {
+        op: AwkUnaryOp,
+        expr: Box<AwkExpr>,
+    },
+    PreInc {
+        target: AwkLValue,
+        delta: f64,
+    },
+    PostInc {
+        target: AwkLValue,
+        delta: f64,
+    },
+    BinOp {
+        op: AwkBinOp,
+        lhs: Box<AwkExpr>,
+        rhs: Box<AwkExpr>,
+    },
+    Ternary {
+        cond: Box<AwkExpr>,
+        then_e: Box<AwkExpr>,
+        else_e: Box<AwkExpr>,
+    },
+    Assign {
+        target: AwkLValue,
+        op: AwkAssignOp,
+        rhs: Box<AwkExpr>,
+    },
+    Call {
+        name: String,
+        args: Vec<AwkExpr>,
+    },
 }
 
 #[derive(Clone, Debug)]
 enum AwkStmt {
     Print(Vec<AwkExpr>),
     Printf(Vec<AwkExpr>),
-    Delete { arr: String, keys: Option<Vec<AwkExpr>> },
-    If { cond: AwkExpr, then_b: Vec<AwkStmt>, else_b: Vec<AwkStmt> },
-    ForIn { var: String, arr: String, body: Vec<AwkStmt> },
+    Delete {
+        arr: String,
+        keys: Option<Vec<AwkExpr>>,
+    },
+    If {
+        cond: AwkExpr,
+        then_b: Vec<AwkStmt>,
+        else_b: Vec<AwkStmt>,
+    },
+    ForIn {
+        var: String,
+        arr: String,
+        body: Vec<AwkStmt>,
+    },
     ForC {
         init: Option<Box<AwkStmt>>,
         cond: Option<AwkExpr>,
         step: Option<Box<AwkStmt>>,
         body: Vec<AwkStmt>,
     },
-    While { cond: AwkExpr, body: Vec<AwkStmt> },
+    While {
+        cond: AwkExpr,
+        body: Vec<AwkStmt>,
+    },
     Break,
     Continue,
     Next,
@@ -3193,7 +3409,11 @@ impl Drop for AwkExpr {
                     stack.push(std::mem::replace(lhs.as_mut(), AwkExpr::Num(0.0)));
                     stack.push(std::mem::replace(rhs.as_mut(), AwkExpr::Num(0.0)));
                 }
-                AwkExpr::Ternary { cond, then_e, else_e } => {
+                AwkExpr::Ternary {
+                    cond,
+                    then_e,
+                    else_e,
+                } => {
                     stack.push(std::mem::replace(cond.as_mut(), AwkExpr::Num(0.0)));
                     stack.push(std::mem::replace(then_e.as_mut(), AwkExpr::Num(0.0)));
                     stack.push(std::mem::replace(else_e.as_mut(), AwkExpr::Num(0.0)));
@@ -3226,7 +3446,9 @@ impl Drop for AwkStmt {
                 AwkStmt::ForIn { body, .. } | AwkStmt::While { body, .. } => {
                     stack.extend(std::mem::take(body));
                 }
-                AwkStmt::ForC { init, step, body, .. } => {
+                AwkStmt::ForC {
+                    init, step, body, ..
+                } => {
                     if let Some(s) = init.take() {
                         stack.push(*s);
                     }
@@ -3302,7 +3524,11 @@ impl AwkVal {
 }
 
 fn norm_zero(n: f64) -> f64 {
-    if n == 0.0 { 0.0 } else { n }
+    if n == 0.0 {
+        0.0
+    } else {
+        n
+    }
 }
 
 fn parse_awk_num_span(s: &str) -> Option<(f64, usize)> {
@@ -3646,7 +3872,10 @@ impl AwkVm {
     }
 
     fn set_arr(&mut self, name: &str, key: String, val: AwkVal) {
-        self.arrays.entry(name.to_string()).or_default().insert(key, val);
+        self.arrays
+            .entry(name.to_string())
+            .or_default()
+            .insert(key, val);
     }
 
     fn match_regex(&mut self, pat: &str, hay: &str) -> Result<bool, String> {
@@ -3656,7 +3885,10 @@ impl AwkVm {
 
     fn eval_keys(&mut self, keys: &[AwkExpr], depth: usize) -> Result<String, String> {
         if keys.len() == 1 {
-            return Ok(self.eval_expr(&keys[0], depth + 1)?.to_awk_str().into_owned());
+            return Ok(self
+                .eval_expr(&keys[0], depth + 1)?
+                .to_awk_str()
+                .into_owned());
         }
         let mut parts = Vec::with_capacity(keys.len());
         for k in keys {
@@ -3665,12 +3897,20 @@ impl AwkVm {
         Ok(parts.join(&self.subsep))
     }
 
-    fn eval_lvalue_get(&mut self, lv: &AwkLValue, depth: usize) -> Result<(AwkVal, Option<String>, Option<usize>), String> {
+    fn eval_lvalue_get(
+        &mut self,
+        lv: &AwkLValue,
+        depth: usize,
+    ) -> Result<(AwkVal, Option<String>, Option<usize>), String> {
         match lv {
             AwkLValue::Var(name) => Ok((self.get_var(name), None, None)),
             AwkLValue::Field(idx_expr) => {
                 let raw = self.eval_expr(idx_expr, depth + 1)?.as_num();
-                let idx = if raw < 0.0 || !raw.is_finite() { 0 } else { raw as usize };
+                let idx = if raw < 0.0 || !raw.is_finite() {
+                    0
+                } else {
+                    raw as usize
+                };
                 Ok((self.field_val(idx), None, Some(idx)))
             }
             AwkLValue::ArrElem { arr, keys } => {
@@ -3681,7 +3921,13 @@ impl AwkVm {
         }
     }
 
-    fn eval_lvalue_set(&mut self, lv: &AwkLValue, key_opt: Option<String>, idx_opt: Option<usize>, val: AwkVal) {
+    fn eval_lvalue_set(
+        &mut self,
+        lv: &AwkLValue,
+        key_opt: Option<String>,
+        idx_opt: Option<usize>,
+        val: AwkVal,
+    ) {
         match lv {
             AwkLValue::Var(name) => self.set_var(name.clone(), val),
             AwkLValue::Field(_) => self.set_field(idx_opt.unwrap_or(0), val),
@@ -3707,7 +3953,11 @@ impl AwkVm {
             AwkExpr::Var(name) => Ok(self.get_var(name)),
             AwkExpr::Field(idx_expr) => {
                 let raw = self.eval_expr(idx_expr, depth + 1)?.as_num();
-                let idx = if raw < 0.0 || !raw.is_finite() { 0 } else { raw as usize };
+                let idx = if raw < 0.0 || !raw.is_finite() {
+                    0
+                } else {
+                    raw as usize
+                };
                 Ok(self.field_val(idx))
             }
             AwkExpr::Index { arr, keys } => {
@@ -3775,7 +4025,11 @@ impl AwkVm {
                     Ok(nv)
                 }
             }
-            AwkExpr::Ternary { cond, then_e, else_e } => {
+            AwkExpr::Ternary {
+                cond,
+                then_e,
+                else_e,
+            } => {
                 if self.eval_expr(cond, depth + 1)?.is_truthy() {
                     self.eval_expr(then_e, depth + 1)
                 } else {
@@ -3787,14 +4041,26 @@ impl AwkVm {
                     if self.eval_expr(lhs, depth + 1)?.is_truthy() {
                         Ok(AwkVal::Num(1.0))
                     } else {
-                        Ok(AwkVal::Num(if self.eval_expr(rhs, depth + 1)?.is_truthy() { 1.0 } else { 0.0 }))
+                        Ok(AwkVal::Num(
+                            if self.eval_expr(rhs, depth + 1)?.is_truthy() {
+                                1.0
+                            } else {
+                                0.0
+                            },
+                        ))
                     }
                 }
                 AwkBinOp::And => {
                     if !self.eval_expr(lhs, depth + 1)?.is_truthy() {
                         Ok(AwkVal::Num(0.0))
                     } else {
-                        Ok(AwkVal::Num(if self.eval_expr(rhs, depth + 1)?.is_truthy() { 1.0 } else { 0.0 }))
+                        Ok(AwkVal::Num(
+                            if self.eval_expr(rhs, depth + 1)?.is_truthy() {
+                                1.0
+                            } else {
+                                0.0
+                            },
+                        ))
                     }
                 }
                 AwkBinOp::Match | AwkBinOp::NotMatch => {
@@ -3804,7 +4070,11 @@ impl AwkVm {
                         _ => self.eval_expr(rhs, depth + 1)?.to_awk_str().into_owned(),
                     };
                     let matched = self.match_regex(&pat, &lv)?;
-                    let ok = if *op == AwkBinOp::Match { matched } else { !matched };
+                    let ok = if *op == AwkBinOp::Match {
+                        matched
+                    } else {
+                        !matched
+                    };
                     Ok(AwkVal::Num(if ok { 1.0 } else { 0.0 }))
                 }
                 AwkBinOp::Concat => {
@@ -3812,7 +4082,12 @@ impl AwkVm {
                     let r = self.eval_expr(rhs, depth + 1)?.to_awk_str().into_owned();
                     Ok(AwkVal::Str(format!("{l}{r}")))
                 }
-                AwkBinOp::Lt | AwkBinOp::Le | AwkBinOp::Eq | AwkBinOp::Ne | AwkBinOp::Ge | AwkBinOp::Gt => {
+                AwkBinOp::Lt
+                | AwkBinOp::Le
+                | AwkBinOp::Eq
+                | AwkBinOp::Ne
+                | AwkBinOp::Ge
+                | AwkBinOp::Gt => {
                     let l = self.eval_expr(lhs, depth + 1)?;
                     let r = self.eval_expr(rhs, depth + 1)?;
                     let ord = awk_cmp(&l, &r);
@@ -3827,7 +4102,12 @@ impl AwkVm {
                     };
                     Ok(AwkVal::Num(if res { 1.0 } else { 0.0 }))
                 }
-                AwkBinOp::Add | AwkBinOp::Sub | AwkBinOp::Mul | AwkBinOp::Div | AwkBinOp::Mod | AwkBinOp::Pow => {
+                AwkBinOp::Add
+                | AwkBinOp::Sub
+                | AwkBinOp::Mul
+                | AwkBinOp::Div
+                | AwkBinOp::Mod
+                | AwkBinOp::Pow => {
                     let a = self.eval_expr(lhs, depth + 1)?.as_num();
                     let b = self.eval_expr(rhs, depth + 1)?.as_num();
                     let v = match op {
@@ -3856,7 +4136,12 @@ impl AwkVm {
         }
     }
 
-    fn call_builtin(&mut self, name: &str, args: &[AwkExpr], depth: usize) -> Result<AwkVal, String> {
+    fn call_builtin(
+        &mut self,
+        name: &str,
+        args: &[AwkExpr],
+        depth: usize,
+    ) -> Result<AwkVal, String> {
         match name {
             "length" => {
                 if let Some(AwkExpr::Var(arr_name)) = args.first() {
@@ -3907,7 +4192,10 @@ impl AwkVm {
                 if args.len() < 2 {
                     return Err("awk: substr requires at least 2 arguments".into());
                 }
-                let s = self.eval_expr(&args[0], depth + 1)?.to_awk_str().into_owned();
+                let s = self
+                    .eval_expr(&args[0], depth + 1)?
+                    .to_awk_str()
+                    .into_owned();
                 let raw_start = self.eval_expr(&args[1], depth + 1)?.as_num() as isize;
                 let start = raw_start.max(1) as usize - 1;
                 let len = if let Some(le) = args.get(2) {
@@ -3930,8 +4218,14 @@ impl AwkVm {
                 if args.len() < 2 {
                     return Err("awk: index requires 2 arguments".into());
                 }
-                let hay = self.eval_expr(&args[0], depth + 1)?.to_awk_str().into_owned();
-                let needle = self.eval_expr(&args[1], depth + 1)?.to_awk_str().into_owned();
+                let hay = self
+                    .eval_expr(&args[0], depth + 1)?
+                    .to_awk_str()
+                    .into_owned();
+                let needle = self
+                    .eval_expr(&args[1], depth + 1)?
+                    .to_awk_str()
+                    .into_owned();
                 let pos = hay
                     .find(&needle)
                     .map(|b| hay[..b].chars().count() + 1)
@@ -3942,7 +4236,10 @@ impl AwkVm {
                 if args.len() < 2 {
                     return Err("awk: match requires 2 arguments".into());
                 }
-                let hay = self.eval_expr(&args[0], depth + 1)?.to_awk_str().into_owned();
+                let hay = self
+                    .eval_expr(&args[0], depth + 1)?
+                    .to_awk_str()
+                    .into_owned();
                 let pat = match &args[1] {
                     AwkExpr::Regex(r) => r.clone(),
                     other => self.eval_expr(other, depth + 1)?.to_awk_str().into_owned(),
@@ -3952,7 +4249,8 @@ impl AwkVm {
                         if hay.is_char_boundary(m.start()) && hay.is_char_boundary(m.end()) {
                             let rstart = hay[..m.start()].chars().count() + 1;
                             let rlen = hay[m.start()..m.end()].chars().count();
-                            self.vars.insert("RSTART".into(), AwkVal::Num(rstart as f64));
+                            self.vars
+                                .insert("RSTART".into(), AwkVal::Num(rstart as f64));
                             self.vars.insert("RLENGTH".into(), AwkVal::Num(rlen as f64));
                             return Ok(AwkVal::Num(rstart as f64));
                         }
@@ -3966,13 +4264,19 @@ impl AwkVm {
                 if args.len() < 2 {
                     return Err("awk: split requires at least 2 arguments".into());
                 }
-                let s = self.eval_expr(&args[0], depth + 1)?.to_awk_str().into_owned();
+                let s = self
+                    .eval_expr(&args[0], depth + 1)?
+                    .to_awk_str()
+                    .into_owned();
                 let AwkExpr::Var(arr_name) = &args[1] else {
                     return Err("awk: split second argument must be an array".into());
                 };
                 let (sep, force_regex) = match args.get(2) {
                     Some(AwkExpr::Regex(r)) => (r.clone(), true),
-                    Some(other) => (self.eval_expr(other, depth + 1)?.to_awk_str().into_owned(), false),
+                    Some(other) => (
+                        self.eval_expr(other, depth + 1)?.to_awk_str().into_owned(),
+                        false,
+                    ),
                     None => (self.fs.clone(), false),
                 };
                 let parts: Vec<String> = if s.is_empty() {
@@ -4017,7 +4321,10 @@ impl AwkVm {
                     AwkExpr::Regex(r) => r.clone(),
                     other => self.eval_expr(other, depth + 1)?.to_awk_str().into_owned(),
                 };
-                let repl = self.eval_expr(&args[1], depth + 1)?.to_awk_str().into_owned();
+                let repl = self
+                    .eval_expr(&args[1], depth + 1)?
+                    .to_awk_str()
+                    .into_owned();
 
                 enum SubTarget {
                     WholeLine,
@@ -4029,9 +4336,10 @@ impl AwkVm {
 
                 let (orig, target_dest) = match args.get(2) {
                     None => (self.field_str(0).into_owned(), SubTarget::WholeLine),
-                    Some(AwkExpr::Var(v)) => {
-                        (self.get_var(v).to_awk_str().into_owned(), SubTarget::Var(v.clone()))
-                    }
+                    Some(AwkExpr::Var(v)) => (
+                        self.get_var(v).to_awk_str().into_owned(),
+                        SubTarget::Var(v.clone()),
+                    ),
                     Some(AwkExpr::Index { arr, keys }) => {
                         let key = self.eval_keys(keys, depth + 1)?;
                         let orig = self.get_arr(arr, &key).to_awk_str().into_owned();
@@ -4039,12 +4347,17 @@ impl AwkVm {
                     }
                     Some(AwkExpr::Field(idx_e)) => {
                         let raw = self.eval_expr(idx_e, depth + 1)?.as_num();
-                        let idx = if raw < 0.0 || !raw.is_finite() { 0 } else { raw as usize };
+                        let idx = if raw < 0.0 || !raw.is_finite() {
+                            0
+                        } else {
+                            raw as usize
+                        };
                         (self.field_str(idx).into_owned(), SubTarget::Field(idx))
                     }
-                    Some(other) => {
-                        (self.eval_expr(other, depth + 1)?.to_awk_str().into_owned(), SubTarget::None)
-                    }
+                    Some(other) => (
+                        self.eval_expr(other, depth + 1)?.to_awk_str().into_owned(),
+                        SubTarget::None,
+                    ),
                 };
 
                 let mut count = 0usize;
@@ -4116,10 +4429,15 @@ impl AwkVm {
                         for e in &exprs[1..] {
                             vals.push(self.eval_expr(e, 0)?.to_awk_str().into_owned());
                         }
-                        self.out.push_str(&format_printf_inner(&fmt, &vals, false, false));
+                        self.out
+                            .push_str(&format_printf_inner(&fmt, &vals, false, false));
                     }
                 }
-                AwkStmt::If { cond, then_b, else_b } => {
+                AwkStmt::If {
+                    cond,
+                    then_b,
+                    else_b,
+                } => {
                     if self.eval_expr(cond, 0)?.is_truthy() {
                         self.exec_block(then_b, depth + 1)?;
                     } else {
@@ -4151,7 +4469,12 @@ impl AwkVm {
                         }
                     }
                 }
-                AwkStmt::ForC { init, cond, step, body } => {
+                AwkStmt::ForC {
+                    init,
+                    cond,
+                    step,
+                    body,
+                } => {
                     if let Some(init_stmt) = init {
                         self.exec_block(std::slice::from_ref(init_stmt.as_ref()), depth + 1)?;
                     }
@@ -4264,7 +4587,12 @@ fn fmt_awk_num(v: f64) -> String {
     }
 }
 
-fn matching_close(toks: &[AwkTok], open_idx: usize, open_sym: &str, close_sym: &str) -> Option<usize> {
+fn matching_close(
+    toks: &[AwkTok],
+    open_idx: usize,
+    open_sym: &str,
+    close_sym: &str,
+) -> Option<usize> {
     let mut depth = 0usize;
     for (idx, tok) in toks.iter().enumerate().skip(open_idx) {
         if let AwkTok::Sym(s) = tok {
@@ -4468,7 +4796,9 @@ fn tokenize_awk(src: &str) -> Result<Vec<AwkTok>, String> {
             expect_regex = true;
             continue;
         }
-        if ch.is_ascii_digit() || (ch == '.' && bytes.get(i + 1).is_some_and(|b| b.is_ascii_digit())) {
+        if ch.is_ascii_digit()
+            || (ch == '.' && bytes.get(i + 1).is_some_and(|b| b.is_ascii_digit()))
+        {
             let start = i;
             let mut seen_dot = ch == '.';
             i += 1;
@@ -4519,7 +4849,20 @@ fn tokenize_awk(src: &str) -> Result<Vec<AwkTok>, String> {
         let two = src.get(i..i + 2).unwrap_or("");
         if matches!(
             two,
-            "==" | "!=" | "<=" | ">=" | "&&" | "||" | "++" | "--" | "+=" | "-=" | "*=" | "/=" | "%=" | "^=" | "!~"
+            "==" | "!="
+                | "<="
+                | ">="
+                | "&&"
+                | "||"
+                | "++"
+                | "--"
+                | "+="
+                | "-="
+                | "*="
+                | "/="
+                | "%="
+                | "^="
+                | "!~"
         ) {
             toks.push(AwkTok::Sym(two.to_string()));
             i += 2;
@@ -4529,7 +4872,26 @@ fn tokenize_awk(src: &str) -> Result<Vec<AwkTok>, String> {
 
         if matches!(
             ch,
-            '+' | '-' | '*' | '/' | '%' | '^' | '~' | '<' | '>' | '!' | '=' | '?' | ':' | ',' | ';' | '(' | ')' | '[' | ']' | '{' | '}'
+            '+' | '-'
+                | '*'
+                | '/'
+                | '%'
+                | '^'
+                | '~'
+                | '<'
+                | '>'
+                | '!'
+                | '='
+                | '?'
+                | ':'
+                | ','
+                | ';'
+                | '('
+                | ')'
+                | '['
+                | ']'
+                | '{'
+                | '}'
         ) {
             let sym = ch.to_string();
             i += ch.len_utf8();
@@ -4688,7 +5050,13 @@ impl<'a> AwkExprParser<'a> {
                     return Err("awk: expected array name after 'in'".into());
                 };
                 let h = Self::check_height(1 + lhs_h)?;
-                Ok((AwkExpr::In { keys: vec![lhs], arr }, h))
+                Ok((
+                    AwkExpr::In {
+                        keys: vec![lhs],
+                        arr,
+                    },
+                    h,
+                ))
             }
             _ => Err("awk: unexpected token in expression".into()),
         }
@@ -4783,7 +5151,10 @@ impl<'a> AwkExprParser<'a> {
     fn parse_pre_inc(&mut self, delta: f64, depth: usize) -> Result<(AwkExpr, usize), String> {
         let (operand, h) = self.parse_atom(false, depth + 1)?;
         let target = expr_to_lvalue(operand)?;
-        Ok((AwkExpr::PreInc { target, delta }, Self::check_height(1 + h)?))
+        Ok((
+            AwkExpr::PreInc { target, delta },
+            Self::check_height(1 + h)?,
+        ))
     }
 
     fn parse_prefix(&mut self, depth: usize) -> Result<(AwkExpr, usize), String> {
@@ -4856,7 +5227,10 @@ impl<'a> AwkExprParser<'a> {
             let Some(AwkTok::Ident(arr)) = self.next().cloned() else {
                 return Err("awk: expected array name after 'in'".into());
             };
-            Ok((AwkExpr::In { keys: items, arr }, Self::check_height(1 + max_h)?))
+            Ok((
+                AwkExpr::In { keys: items, arr },
+                Self::check_height(1 + max_h)?,
+            ))
         } else {
             Err("awk: unexpected ',' inside parentheses".into())
         }
@@ -4907,7 +5281,10 @@ impl<'a> AwkExprParser<'a> {
             self.expect_sym("]", &format!("awk: unmatched '[' in {name}[...]"))?;
             break;
         }
-        Ok((AwkExpr::Index { arr: name, keys }, Self::check_height(1 + max_h)?))
+        Ok((
+            AwkExpr::Index { arr: name, keys },
+            Self::check_height(1 + max_h)?,
+        ))
     }
 
     #[inline(never)]
@@ -4964,7 +5341,11 @@ impl<'a> AwkExprParser<'a> {
         Ok((expr, expr_h))
     }
 
-    fn parse_atom(&mut self, allow_postfix_inc: bool, depth: usize) -> Result<(AwkExpr, usize), String> {
+    fn parse_atom(
+        &mut self,
+        allow_postfix_inc: bool,
+        depth: usize,
+    ) -> Result<(AwkExpr, usize), String> {
         if depth > MAX_EVAL_DEPTH {
             return Err("awk: expression nesting exceeds maximum depth".into());
         }
@@ -5162,7 +5543,14 @@ fn parse_one_awk_stmt(toks: &[AwkTok], i: usize, depth: usize) -> Result<(AwkStm
             else_b = eb;
             after = e_after;
         }
-        return Ok((AwkStmt::If { cond, then_b, else_b }, after));
+        return Ok((
+            AwkStmt::If {
+                cond,
+                then_b,
+                else_b,
+            },
+            after,
+        ));
     }
 
     if matches!(&toks[i], AwkTok::Ident(id) if id == "while") {
@@ -5217,7 +5605,15 @@ fn parse_one_awk_stmt(toks: &[AwkTok], i: usize, depth: usize) -> Result<(AwkStm
         } else {
             Some(Box::new(parse_awk_simple(&parts[2])?))
         };
-        return Ok((AwkStmt::ForC { init, cond, step, body }, after));
+        return Ok((
+            AwkStmt::ForC {
+                init,
+                cond,
+                step,
+                body,
+            },
+            after,
+        ));
     }
 
     if matches!(&toks[i], AwkTok::Sym(s) if s == "{") {
@@ -5339,7 +5735,8 @@ fn parse_awk_simple(toks: &[AwkTok]) -> Result<AwkStmt, String> {
                 return Err("awk: delete requires an array or element".into());
             };
             let keys_opt = if matches!(toks.get(2), Some(AwkTok::Sym(s)) if s == "[") {
-                let end = matching_close(toks, 2, "[", "]").ok_or("awk: unmatched '[' in delete")?;
+                let end =
+                    matching_close(toks, 2, "[", "]").ok_or("awk: unmatched '[' in delete")?;
                 if end + 1 != toks.len() {
                     return Err("awk: unexpected tokens after delete target".into());
                 }
@@ -5471,18 +5868,26 @@ pub(crate) fn run_awk_sync(
     }
     for v in parsed.strs("var") {
         let Some((k, raw_val)) = v.split_once('=') else {
-            let _ = stderr.write_line(&format!("awk: invalid -v assignment '{v}' (expected var=value)"));
+            let _ = stderr.write_line(&format!(
+                "awk: invalid -v assignment '{v}' (expected var=value)"
+            ));
             return 2;
         };
         if k.is_empty() {
-            let _ = stderr.write_line(&format!("awk: invalid -v assignment '{v}' (empty variable name)"));
+            let _ = stderr.write_line(&format!(
+                "awk: invalid -v assignment '{v}' (empty variable name)"
+            ));
             return 2;
         }
         let unesc = unescape_awk_string(raw_val);
         vm.set_var(k.to_string(), AwkVal::from_input(unesc));
     }
 
-    let progfiles: Vec<String> = parsed.strs("progfile").into_iter().map(str::to_string).collect();
+    let progfiles: Vec<String> = parsed
+        .strs("progfile")
+        .into_iter()
+        .map(str::to_string)
+        .collect();
     let pos = parsed.into_positionals();
     let (prog_src, files): (String, Vec<String>) = if !progfiles.is_empty() {
         let mut combined = String::new();
@@ -5542,7 +5947,11 @@ pub(crate) fn run_awk_sync(
     let mut range_active = vec![false; rules.len()];
     let has_non_begin = rules.iter().any(|r| !matches!(r.pat, AwkPat::Begin));
     if vm.exit_code.is_none() && !vm.aborted() && has_non_begin {
-        let targets = if files.is_empty() { vec!["-".to_string()] } else { files };
+        let targets = if files.is_empty() {
+            vec!["-".to_string()]
+        } else {
+            files
+        };
         for f in targets {
             if vm.exit_code.is_some() || vm.aborted() {
                 break;
@@ -5679,10 +6088,7 @@ mod tests {
 
     #[test]
     fn printf_formatting_reuse_and_no_arg_unescaping() {
-        let out = format_printf(
-            "%-5s %03d %x\\n",
-            &["hi".into(), "7".into(), "255".into()],
-        );
+        let out = format_printf("%-5s %03d %x\\n", &["hi".into(), "7".into(), "255".into()]);
         assert_eq!(out, "hi    007 ff\n");
 
         let reused = format_printf("%s,", &["a".into(), "b".into(), "c".into()]);
@@ -5702,7 +6108,10 @@ mod tests {
     fn printf_and_awk_byte_escapes_forming_utf8_emit_the_character() {
         // POSIX `\ddd` and bash `\xHH` write bytes, so a run of escapes that spells a UTF-8
         // sequence must print that character, not one Latin-1 char per byte.
-        let out = format_printf(r"\303\251|\xc3\xa9|\xC3\xA9|\303\xa9|\xe2\x9c\x93|\xf0\x9f\x98\x80\n", &[]);
+        let out = format_printf(
+            r"\303\251|\xc3\xa9|\xC3\xA9|\303\xa9|\xe2\x9c\x93|\xf0\x9f\x98\x80\n",
+            &[],
+        );
         assert_eq!(out, "é|é|é|é|✓|😀\n");
 
         let b_arg = format_printf("%b|%b", &[r"\0303\0251".into(), r"\xe2\x82\xac".into()]);
@@ -5710,8 +6119,14 @@ mod tests {
 
         // Bytes that do not form a valid sequence keep the one-char-per-byte fallback without
         // swallowing a valid sequence that follows, and octal values mask to one byte (& 0xFF).
-        let edge = format_printf(r"\xc3A|\xe9|\x41|\xc3\xc3\xa9|\xc0\x80|\xed\xa0\x80|\777\n", &[]);
-        assert_eq!(edge, "\u{c3}A|\u{e9}|A|\u{c3}é|\u{c0}\u{80}|\u{ed}\u{a0}\u{80}|\u{ff}\n");
+        let edge = format_printf(
+            r"\xc3A|\xe9|\x41|\xc3\xc3\xa9|\xc0\x80|\xed\xa0\x80|\777\n",
+            &[],
+        );
+        assert_eq!(
+            edge,
+            "\u{c3}A|\u{e9}|A|\u{c3}é|\u{c0}\u{80}|\u{ed}\u{a0}\u{80}|\u{ff}\n"
+        );
 
         // Sibling `awk` string literal escapes share the same UTF-8 byte-run decoder.
         assert_eq!(
@@ -5765,13 +6180,10 @@ mod tests {
         assert!(p_p.len() <= MAX_FMT_WIDTH + 16);
         assert!(p_p.starts_with("1.500"));
 
-        let awk_p = crate::shell::run_command(
-            "awk 'BEGIN { printf \"%999999999s\", \"ok\" }'",
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+        let awk_p =
+            crate::shell::run_command("awk 'BEGIN { printf \"%999999999s\", \"ok\" }'", None, None)
+                .await
+                .unwrap();
         assert_eq!(awk_p.exit_code, 0, "stderr: {}", awk_p.stderr);
         assert_eq!(awk_p.stdout.len(), MAX_FMT_WIDTH);
         assert!(awk_p.stdout.ends_with("ok"));
@@ -5834,13 +6246,10 @@ mod tests {
         assert_eq!(mem.stdout.replace("\r\n", "\n"), "k1\nk3\n2\n");
 
         // 3. Concatenation vs arithmetic precedence: `"v=" $1 + 1`
-        let prec = crate::shell::run_command(
-            "printf '5\\n' | awk '{ print \"v=\" $1 + 1 }'",
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+        let prec =
+            crate::shell::run_command("printf '5\\n' | awk '{ print \"v=\" $1 + 1 }'", None, None)
+                .await
+                .unwrap();
         assert_eq!(prec.exit_code, 0, "stderr: {}", prec.stderr);
         assert_eq!(prec.stdout.trim(), "v=6");
 
@@ -5881,18 +6290,19 @@ mod tests {
         assert_eq!(arr_len.stdout.trim(), "3 2");
 
         // 7. Numeric vs string comparison semantics (`$1 > 5` on "20" vs "5")
-        let cmp_res = crate::shell::run_command(
-            "printf '20\\n4\\n' | awk '$1 > 5 { print $1 }'",
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+        let cmp_res =
+            crate::shell::run_command("printf '20\\n4\\n' | awk '$1 > 5 { print $1 }'", None, None)
+                .await
+                .unwrap();
         assert_eq!(cmp_res.exit_code, 0, "stderr: {}", cmp_res.stderr);
         assert_eq!(cmp_res.stdout.trim(), "20");
 
         // 8. Fail-closed syntax errors and depth overflow MUST return exit 2 (never silent "" + exit 0)
-        let deep_awk = format!("awk 'BEGIN {{ print {}1{} }}'", "(".repeat(200), ")".repeat(200));
+        let deep_awk = format!(
+            "awk 'BEGIN {{ print {}1{} }}'",
+            "(".repeat(200),
+            ")".repeat(200)
+        );
         for bad_cmd in [
             "awk '1 +'",
             "awk '{ 1 + }'",
@@ -5903,8 +6313,14 @@ mod tests {
             "awk -v bad_no_eq '{print}'",
             deep_awk.as_str(),
         ] {
-            let r = crate::shell::run_command(bad_cmd, None, None).await.unwrap();
-            assert_eq!(r.exit_code, 2, "expected exit 2 for `{bad_cmd}`, got out=`{}` err=`{}`", r.stdout, r.stderr);
+            let r = crate::shell::run_command(bad_cmd, None, None)
+                .await
+                .unwrap();
+            assert_eq!(
+                r.exit_code, 2,
+                "expected exit 2 for `{bad_cmd}`, got out=`{}` err=`{}`",
+                r.stdout, r.stderr
+            );
         }
     }
 
@@ -5917,9 +6333,10 @@ mod tests {
         let cwd_str = base.to_string_lossy().into_owned();
 
         // cut -sf1 and cut -b1-5
-        let cut_sf = crate::shell::run_command("printf 'a:b\\nnodelim\\nc:d\\n' | cut -d: -sf1", None, None)
-            .await
-            .unwrap();
+        let cut_sf =
+            crate::shell::run_command("printf 'a:b\\nnodelim\\nc:d\\n' | cut -d: -sf1", None, None)
+                .await
+                .unwrap();
         assert_eq!(cut_sf.exit_code, 0, "stderr: {}", cut_sf.stderr);
         assert_eq!(cut_sf.stdout.replace("\r\n", "\n"), "a\nc\n");
 
@@ -5930,20 +6347,21 @@ mod tests {
         assert_eq!(cut_b.stdout.trim(), "abcde");
 
         // tee -ai cluster
-        let tee_ai = crate::shell::run_command(
-            "printf 'two\\n' | tee -ai a.txt",
-            Some(&cwd_str),
-            None,
-        )
-        .await
-        .unwrap();
+        let tee_ai =
+            crate::shell::run_command("printf 'two\\n' | tee -ai a.txt", Some(&cwd_str), None)
+                .await
+                .unwrap();
         assert_eq!(tee_ai.exit_code, 0, "stderr: {}", tee_ai.stderr);
-        assert_eq!(fs::read_to_string(base.join("a.txt")).unwrap(), "one\ntwo\n");
+        assert_eq!(
+            fs::read_to_string(base.join("a.txt")).unwrap(),
+            "one\ntwo\n"
+        );
 
         // xargs -0r and --max-procs=
-        let xargs_0r_empty = crate::shell::run_command("printf '' | xargs -0r echo nope", None, None)
-            .await
-            .unwrap();
+        let xargs_0r_empty =
+            crate::shell::run_command("printf '' | xargs -0r echo nope", None, None)
+                .await
+                .unwrap();
         assert_eq!(xargs_0r_empty.exit_code, 0);
         assert!(xargs_0r_empty.stdout.is_empty());
 
@@ -5954,18 +6372,25 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(xargs_0r_data.exit_code, 0, "stderr: {}", xargs_0r_data.stderr);
+        assert_eq!(
+            xargs_0r_data.exit_code, 0,
+            "stderr: {}",
+            xargs_0r_data.stderr
+        );
         assert_eq!(xargs_0r_data.stdout.replace("\r\n", "\n"), "x\ny\n");
 
         // du --summarize --human-readable
-        let du_sum = crate::shell::run_command("du --summarize --human-readable .", Some(&cwd_str), None)
-            .await
-            .unwrap();
+        let du_sum =
+            crate::shell::run_command("du --summarize --human-readable .", Some(&cwd_str), None)
+                .await
+                .unwrap();
         assert_eq!(du_sum.exit_code, 0, "stderr: {}", du_sum.stderr);
         assert!(du_sum.stdout.contains(".\n"));
 
         // printf preserves negative numeric args & 64-bit ints & %#x
-        let p_neg = crate::shell::run_command("printf '%d' -5", None, None).await.unwrap();
+        let p_neg = crate::shell::run_command("printf '%d' -5", None, None)
+            .await
+            .unwrap();
         assert_eq!(p_neg.exit_code, 0);
         assert_eq!(p_neg.stdout, "-5");
 
@@ -5986,7 +6411,9 @@ mod tests {
             "printf 'x\\n' | fold -w abc",
             "du -d -1 .",
         ] {
-            let r = crate::shell::run_command(bad, Some(&cwd_str), None).await.unwrap();
+            let r = crate::shell::run_command(bad, Some(&cwd_str), None)
+                .await
+                .unwrap();
             assert_ne!(r.exit_code, 0, "expected failure for `{bad}`");
         }
 
@@ -6005,13 +6432,10 @@ mod tests {
         let repo_str = repo.to_string_lossy().into_owned();
 
         // 1. [Issue #19] awk POSIX printf (no repeat) + sprintf (no repeat)
-        let awk_printf = crate::shell::run_command(
-            r#"awk 'BEGIN{printf "%s,", "a","b","c"}'"#,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+        let awk_printf =
+            crate::shell::run_command(r#"awk 'BEGIN{printf "%s,", "a","b","c"}'"#, None, None)
+                .await
+                .unwrap();
         assert_eq!(awk_printf.exit_code, 0, "stderr: {}", awk_printf.stderr);
         assert_eq!(awk_printf.stdout, "a,");
 
@@ -6026,7 +6450,11 @@ mod tests {
         assert_eq!(awk_sprintf.stdout, "a,\n");
 
         // 2. [Issue #19] awk -f <progfile> + --root fence
-        fs::write(repo.join("prog.awk"), "BEGIN { sum = 0 }\n{ sum += $1 }\nEND { printf \"%d\\n\", sum }\n").unwrap();
+        fs::write(
+            repo.join("prog.awk"),
+            "BEGIN { sum = 0 }\n{ sum += $1 }\nEND { printf \"%d\\n\", sum }\n",
+        )
+        .unwrap();
         fs::write(repo.join("nums.txt"), "10\n20\n12\n").unwrap();
         fs::write(outside.join("bad.awk"), "BEGIN { print \"escaped\" }\n").unwrap();
 
@@ -6061,7 +6489,10 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(pf_res.exit_code, 0, "stderr: {}", pf_res.stderr);
-        assert_eq!(pf_res.stdout, "9007199254740993 -255 0xff a\tb\ncCD AB \\x41\n");
+        assert_eq!(
+            pf_res.stdout,
+            "9007199254740993 -255 0xff a\tb\ncCD AB \\x41\n"
+        );
 
         let pf_stop = format_printf("%b-%s", &[r"hi\cignored".into(), "never".into()]);
         assert_eq!(pf_stop, "hi");
@@ -6083,13 +6514,10 @@ mod tests {
         assert_eq!(tr_classes.exit_code, 0, "stderr: {}", tr_classes.stderr);
         assert_eq!(tr_classes.stdout.replace("\r\n", "\n"), "AB1\n");
 
-        let tr_xdigit = crate::shell::run_command(
-            "printf '09afAFZ!' | tr -cd '[:xdigit:]'",
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+        let tr_xdigit =
+            crate::shell::run_command("printf '09afAFZ!' | tr -cd '[:xdigit:]'", None, None)
+                .await
+                .unwrap();
         assert_eq!(tr_xdigit.exit_code, 0);
         assert_eq!(tr_xdigit.stdout, "09afAF");
 
@@ -6146,7 +6574,9 @@ mod tests {
             "printf 'abcdef\\n' | cut -b 5-2",
             "printf 'abcdef\\n' | cut -b 0",
         ] {
-            let r = crate::shell::run_command(bad_cut, None, None).await.unwrap();
+            let r = crate::shell::run_command(bad_cut, None, None)
+                .await
+                .unwrap();
             assert_ne!(r.exit_code, 0, "expected cut error for `{bad_cut}`");
         }
 
@@ -6155,15 +6585,18 @@ mod tests {
         fs::write(repo.join("empty.txt"), "").unwrap();
         fs::write(repo.join("two_no_nl.txt"), "a\nb").unwrap();
 
-        let (sc1, sout1, serr1) = run_stat_sync(&["-l".into(), "one_no_nl.txt".into()], &repo, &ctx_plain);
+        let (sc1, sout1, serr1) =
+            run_stat_sync(&["-l".into(), "one_no_nl.txt".into()], &repo, &ctx_plain);
         assert_eq!(sc1, 0, "err: {serr1}");
         assert!(sout1.contains("5\t1 lines\n"), "sout1: {sout1}");
 
-        let (sc0, sout0, serr0) = run_stat_sync(&["--lines".into(), "empty.txt".into()], &repo, &ctx_plain);
+        let (sc0, sout0, serr0) =
+            run_stat_sync(&["--lines".into(), "empty.txt".into()], &repo, &ctx_plain);
         assert_eq!(sc0, 0, "err: {serr0}");
         assert!(sout0.contains("0\t0 lines\n"), "sout0: {sout0}");
 
-        let (sc2, sout2, serr2) = run_stat_sync(&["-l".into(), "two_no_nl.txt".into()], &repo, &ctx_plain);
+        let (sc2, sout2, serr2) =
+            run_stat_sync(&["-l".into(), "two_no_nl.txt".into()], &repo, &ctx_plain);
         assert_eq!(sc2, 0, "err: {serr2}");
         assert!(sout2.contains("3\t2 lines\n"), "sout2: {sout2}");
 
@@ -6200,12 +6633,17 @@ mod tests {
                 s
             }
         };
-        let (dc, dout, derr) = run_du_sync(&["-h".into(), ".".into()], Path::new(&lower_cwd_s), &ctx_plain);
+        let (dc, dout, derr) = run_du_sync(
+            &["-h".into(), ".".into()],
+            Path::new(&lower_cwd_s),
+            &ctx_plain,
+        );
         assert_eq!(dc, 0, "du err: {derr}");
         assert!(dout.contains("\t.\n"), "dout: {dout}");
         assert!(dout.contains("\tsub\n"), "dout: {dout}");
 
-        let (dc_abs, dout_abs, derr_abs) = run_du_sync(&["-s".into(), lower_cwd_s.clone()], &repo, &ctx_plain);
+        let (dc_abs, dout_abs, derr_abs) =
+            run_du_sync(&["-s".into(), lower_cwd_s.clone()], &repo, &ctx_plain);
         assert_eq!(dc_abs, 0, "du abs err: {derr_abs}");
         if let Some(first_ch) = repo_str.chars().next().filter(|c| c.is_ascii_alphabetic()) {
             let upper_prefix = format!("{}:", first_ch.to_ascii_uppercase());
@@ -6281,9 +6719,15 @@ mod tests {
             "compact --help",
             "compact -h",
         ] {
-            let r = crate::shell::run_command(cmd, Some(&repo_str), None).await.unwrap();
+            let r = crate::shell::run_command(cmd, Some(&repo_str), None)
+                .await
+                .unwrap();
             assert_eq!(r.exit_code, 0, "cmd={cmd} stderr={}", r.stderr);
-            assert!(r.stdout.starts_with("usage: "), "cmd={cmd} out={}", r.stdout);
+            assert!(
+                r.stdout.starts_with("usage: "),
+                "cmd={cmd} out={}",
+                r.stdout
+            );
             assert!(r.stderr.is_empty(), "cmd={cmd} stderr={}", r.stderr);
         }
 
@@ -6312,9 +6756,15 @@ mod tests {
         }
 
         for help_cmd in ["printf --help", "printf -h"] {
-            let r = crate::shell::run_command(help_cmd, None, None).await.unwrap();
+            let r = crate::shell::run_command(help_cmd, None, None)
+                .await
+                .unwrap();
             assert_eq!(r.exit_code, 0, "cmd={help_cmd} stderr={}", r.stderr);
-            assert!(r.stdout.starts_with("usage: "), "cmd={help_cmd} out={}", r.stdout);
+            assert!(
+                r.stdout.starts_with("usage: "),
+                "cmd={help_cmd} out={}",
+                r.stdout
+            );
             assert!(r.stderr.is_empty(), "cmd={help_cmd} stderr={}", r.stderr);
         }
 
@@ -6330,24 +6780,32 @@ mod tests {
     #[tokio::test]
     async fn date_hostname_whoami_printenv_time_zero_spawn_and_edge_cases() {
         // 1. date: UTC RFC3339, -I / -Iseconds, single-pass %%Y escape, --help, errors
-        let r = crate::shell::run_command("date -u", None, None).await.unwrap();
+        let r = crate::shell::run_command("date -u", None, None)
+            .await
+            .unwrap();
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert!(r.used_builtin && !r.used_external);
         let d_s = r.stdout.trim();
         assert_eq!(d_s.len(), 20, "{d_s}");
         assert!(d_s.ends_with('Z') && &d_s[10..11] == "T", "{d_s}");
 
-        let r_iso = crate::shell::run_command("date -I", None, None).await.unwrap();
+        let r_iso = crate::shell::run_command("date -I", None, None)
+            .await
+            .unwrap();
         assert_eq!(r_iso.exit_code, 0);
         let iso_s = r_iso.stdout.trim();
         assert_eq!(iso_s.len(), 10, "{iso_s}");
         assert_eq!(&iso_s[4..5], "-");
 
-        let r_isec = crate::shell::run_command("date -Iseconds", None, None).await.unwrap();
+        let r_isec = crate::shell::run_command("date -Iseconds", None, None)
+            .await
+            .unwrap();
         assert_eq!(r_isec.exit_code, 0);
         assert!(r_isec.stdout.trim().ends_with('Z'), "{}", r_isec.stdout);
 
-        let r_esc = crate::shell::run_command("date +%%Y-%Y-%Z", None, None).await.unwrap();
+        let r_esc = crate::shell::run_command("date +%%Y-%Y-%Z", None, None)
+            .await
+            .unwrap();
         assert_eq!(r_esc.exit_code, 0, "{}", r_esc.stderr);
         assert!(
             r_esc.stdout.starts_with("%Y-20") && r_esc.stdout.trim_end().ends_with("-UTC"),
@@ -6355,37 +6813,52 @@ mod tests {
             r_esc.stdout
         );
 
-        let r_bad_date = crate::shell::run_command("date --bogus", None, None).await.unwrap();
+        let r_bad_date = crate::shell::run_command("date --bogus", None, None)
+            .await
+            .unwrap();
         assert_ne!(r_bad_date.exit_code, 0);
 
         // 2. hostname & whoami: zero-spawn, honest flag rejection, env override
-        let r_host = crate::shell::run_command("hostname", None, None).await.unwrap();
+        let r_host = crate::shell::run_command("hostname", None, None)
+            .await
+            .unwrap();
         assert_eq!(r_host.exit_code, 0, "{}", r_host.stderr);
         assert!(r_host.used_builtin && !r_host.used_external);
         assert!(!r_host.stdout.trim().is_empty());
 
-        let r_host_ip = crate::shell::run_command("hostname -I", None, None).await.unwrap();
-        assert_ne!(r_host_ip.exit_code, 0, "hostname -I must not lie with hostname");
-
-        let r_host_env = crate::shell::run_command("COMPUTERNAME=custombox hostname -s", None, None)
+        let r_host_ip = crate::shell::run_command("hostname -I", None, None)
             .await
             .unwrap();
+        assert_ne!(
+            r_host_ip.exit_code, 0,
+            "hostname -I must not lie with hostname"
+        );
+
+        let r_host_env =
+            crate::shell::run_command("COMPUTERNAME=custombox hostname -s", None, None)
+                .await
+                .unwrap();
         assert_eq!(r_host_env.exit_code, 0);
         assert_eq!(r_host_env.stdout.trim(), "custombox");
 
-        let r_who = crate::shell::run_command("whoami", None, None).await.unwrap();
+        let r_who = crate::shell::run_command("whoami", None, None)
+            .await
+            .unwrap();
         assert_eq!(r_who.exit_code, 0, "{}", r_who.stderr);
         assert!(r_who.used_builtin && !r_who.used_external);
         assert!(!r_who.stdout.trim().is_empty());
 
-        let r_who_env = crate::shell::run_command("USERDOMAIN=DEV USERNAME=alice whoami", None, None)
-            .await
-            .unwrap();
+        let r_who_env =
+            crate::shell::run_command("USERDOMAIN=DEV USERNAME=alice whoami", None, None)
+                .await
+                .unwrap();
         assert_eq!(r_who_env.exit_code, 0);
         assert_eq!(r_who_env.stdout.trim(), r"DEV\alice");
 
         // 3. printenv: direct env, missing var exit 1, multi-var, env -i isolation, -0
-        let r_pe = crate::shell::run_command("printenv PATH", None, None).await.unwrap();
+        let r_pe = crate::shell::run_command("printenv PATH", None, None)
+            .await
+            .unwrap();
         assert_eq!(r_pe.exit_code, 0, "{}", r_pe.stderr);
         assert!(r_pe.used_builtin && !r_pe.used_external);
         assert!(!r_pe.stdout.trim().is_empty());
@@ -6395,7 +6868,9 @@ mod tests {
             .unwrap();
         assert_eq!(r_pe_miss.exit_code, 1);
 
-        let r_pe_clean = crate::shell::run_command("env -i printenv", None, None).await.unwrap();
+        let r_pe_clean = crate::shell::run_command("env -i printenv", None, None)
+            .await
+            .unwrap();
         assert_eq!(r_pe_clean.exit_code, 0, "{}", r_pe_clean.stderr);
         assert!(
             r_pe_clean.stdout.is_empty(),
@@ -6415,13 +6890,17 @@ mod tests {
         assert_eq!(r_pe_null.stdout, "1\x002\x00");
 
         // 4. time: zero-spawn builtin, -p, stdin forwarding, missing cmd, external attribution
-        let r_time = crate::shell::run_command("time echo hi", None, None).await.unwrap();
+        let r_time = crate::shell::run_command("time echo hi", None, None)
+            .await
+            .unwrap();
         assert_eq!(r_time.exit_code, 0, "{}", r_time.stderr);
         assert!(r_time.used_builtin && !r_time.used_external);
         assert_eq!(r_time.stdout, "hi\n");
         assert!(r_time.stderr.contains("real\t"), "{}", r_time.stderr);
 
-        let r_time_p = crate::shell::run_command("time -p echo hi", None, None).await.unwrap();
+        let r_time_p = crate::shell::run_command("time -p echo hi", None, None)
+            .await
+            .unwrap();
         assert_eq!(r_time_p.exit_code, 0, "{}", r_time_p.stderr);
         assert!(r_time_p.stderr.contains("real "), "{}", r_time_p.stderr);
 
@@ -6430,7 +6909,11 @@ mod tests {
             .unwrap();
         assert_eq!(r_time_pipe.exit_code, 0, "{}", r_time_pipe.stderr);
         assert_eq!(r_time_pipe.stdout, "timed_stdin\n");
-        assert!(r_time_pipe.stderr.contains("real\t"), "{}", r_time_pipe.stderr);
+        assert!(
+            r_time_pipe.stderr.contains("real\t"),
+            "{}",
+            r_time_pipe.stderr
+        );
 
         let r_time_missing = crate::shell::run_command("time", None, None).await.unwrap();
         assert_eq!(r_time_missing.exit_code, 2);
@@ -6439,7 +6922,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r_time_ext.exit_code, 0, "{}", r_time_ext.stderr);
-        assert!(r_time_ext.used_external, "external cmd under time must set used_external");
+        assert!(
+            r_time_ext.used_external,
+            "external cmd under time must set used_external"
+        );
         assert_eq!(r_time_ext.stdout.trim(), "ext_ok");
 
         // 5. --help works on all five new built-ins
@@ -6450,35 +6936,50 @@ mod tests {
             "printenv --help",
             "time --help",
         ] {
-            let r = crate::shell::run_command(help_cmd, None, None).await.unwrap();
+            let r = crate::shell::run_command(help_cmd, None, None)
+                .await
+                .unwrap();
             assert_eq!(r.exit_code, 0, "cmd={help_cmd} stderr={}", r.stderr);
-            assert!(r.stdout.starts_with("usage: "), "cmd={help_cmd} out={}", r.stdout);
+            assert!(
+                r.stdout.starts_with("usage: "),
+                "cmd={help_cmd} out={}",
+                r.stdout
+            );
         }
 
         // 6. Verify jq postfix slicing/indexing from PR #22 already works on main's Pratt parser
-        let r_jq1 = crate::shell::run_command(r#"echo '{"a":1,"b":2,"c":3}' | jq -c to_entries[0]"#, None, None)
-            .await
-            .unwrap();
+        let r_jq1 = crate::shell::run_command(
+            r#"echo '{"a":1,"b":2,"c":3}' | jq -c to_entries[0]"#,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(r_jq1.exit_code, 0, "{}", r_jq1.stderr);
         assert!(r_jq1.stdout.contains(r#""key":"a""#), "{}", r_jq1.stdout);
-        let r_jq2 = crate::shell::run_command(r#"echo '{"a":1,"b":2,"c":3}' | jq -c keys_unsorted[0:2][]"#, None, None)
-            .await
-            .unwrap();
+        let r_jq2 = crate::shell::run_command(
+            r#"echo '{"a":1,"b":2,"c":3}' | jq -c keys_unsorted[0:2][]"#,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(r_jq2.exit_code, 0, "{}", r_jq2.stderr);
-        assert!(r_jq2.stdout.contains("\"a\"") && r_jq2.stdout.contains("\"b\""), "{}", r_jq2.stdout);
+        assert!(
+            r_jq2.stdout.contains("\"a\"") && r_jq2.stdout.contains("\"b\""),
+            "{}",
+            r_jq2.stdout
+        );
     }
 
     #[tokio::test]
     async fn awk_deep_chains_reject_cleanly_and_drop_iteratively() {
         // 1. Moderate valid chain succeeds
         let ok_sum = vec!["1"; 33].join("+");
-        let r_ok = crate::shell::run_command(
-            &format!("awk 'BEGIN {{ print {ok_sum} }}'"),
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+        let r_ok =
+            crate::shell::run_command(&format!("awk 'BEGIN {{ print {ok_sum} }}'"), None, None)
+                .await
+                .unwrap();
         assert_eq!(r_ok.exit_code, 0, "stderr={}", r_ok.stderr);
         assert_eq!(r_ok.stdout.trim(), "33");
 
@@ -6499,21 +7000,20 @@ mod tests {
         assert!(parse_awk_program(&cross_prec).is_err());
 
         // End-to-end via `awk -f` temp file (matches issue #50 repro)
-        let awk_file = std::env::temp_dir().join(format!(
-            "fastsh_awk_depth_repro_{}.awk",
-            std::process::id()
-        ));
+        let awk_file =
+            std::env::temp_dir().join(format!("fastsh_awk_depth_repro_{}.awk", std::process::id()));
         std::fs::write(&awk_file, &plus_25k).unwrap();
-        let r_awk = crate::shell::run_command(
-            &format!("awk -f \"{}\"", awk_file.display()),
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+        let r_awk =
+            crate::shell::run_command(&format!("awk -f \"{}\"", awk_file.display()), None, None)
+                .await
+                .unwrap();
         let _ = std::fs::remove_file(&awk_file);
         assert_eq!(r_awk.exit_code, 2, "stderr={}", r_awk.stderr);
-        assert!(r_awk.stderr.contains("maximum depth"), "stderr={}", r_awk.stderr);
+        assert!(
+            r_awk.stderr.contains("maximum depth"),
+            "stderr={}",
+            r_awk.stderr
+        );
 
         // 3. Tight-stack guard (512 KiB in debug -> guarantees wide ARM64 2 MiB headroom)
         std::thread::Builder::new()
@@ -6524,7 +7024,11 @@ mod tests {
                 assert!(parse_awk_program(&parens).is_err());
                 let negs = format!("BEGIN {{ print {}1 }}", "-".repeat(200));
                 assert!(parse_awk_program(&negs).is_err());
-                let calls = format!("BEGIN {{ print {}1{} }}", "int(".repeat(200), ")".repeat(200));
+                let calls = format!(
+                    "BEGIN {{ print {}1{} }}",
+                    "int(".repeat(200),
+                    ")".repeat(200)
+                );
                 assert!(parse_awk_program(&calls).is_err());
             })
             .unwrap()

@@ -205,7 +205,11 @@ pub(crate) fn format_path_display(base: &Path, path: &Path) -> String {
     }
     let p_raw = path.to_string_lossy();
     let s = strip_verbatim_for_display(&p_raw).replace('\\', "/");
-    if s.is_empty() { ".".to_string() } else { s }
+    if s.is_empty() {
+        ".".to_string()
+    } else {
+        s
+    }
 }
 
 pub(crate) fn read_text_inputs(
@@ -299,7 +303,11 @@ impl ShellCommand for LsCommand {
                 }
                 Err(e) => {
                     let _ = stderr.write_line(&format!("ls: {e}"));
-                    if e.starts_with("[blocked by --root") { 1 } else { 2 }
+                    if e.starts_with("[blocked by --root") {
+                        1
+                    } else {
+                        2
+                    }
                 }
             })
             .await
@@ -497,7 +505,9 @@ fn list_dir_recursive(
 
     for (sub_disp, sub_path) in subdirs {
         out.push('\n');
-        list_dir_recursive(out, err, exit_code, &sub_disp, &sub_path, opts, true, visited);
+        list_dir_recursive(
+            out, err, exit_code, &sub_disp, &sub_path, opts, true, visited,
+        );
     }
 }
 
@@ -512,7 +522,11 @@ fn sort_ls_entries(entries: &mut [(String, PathBuf, fs::Metadata)], opts: LsOpts
         } else {
             a.0.to_ascii_lowercase().cmp(&b.0.to_ascii_lowercase())
         };
-        if opts.reverse { ord.reverse() } else { ord }
+        if opts.reverse {
+            ord.reverse()
+        } else {
+            ord
+        }
     });
 }
 
@@ -586,7 +600,9 @@ fn format_ls_entry(out: &mut String, name: &str, path: &Path, meta: &fs::Metadat
         .ok()
         .map(format_system_time)
         .unwrap_or_else(|| "---- -- -- --:--".to_string());
-    out.push_str(&format!("{kind}{ro}{ro}{ro} {size_str:>8} {mtime} {name}{suffix}\n"));
+    out.push_str(&format!(
+        "{kind}{ro}{ro}{ro} {size_str:>8} {mtime} {name}{suffix}\n"
+    ));
 }
 
 fn format_human_size(bytes: u64) -> String {
@@ -738,7 +754,10 @@ pub(super) fn run_cat_sync(
         }
 
         let reader: Box<dyn BufRead> = if path_str == "-" {
-            Box::new(BufReader::with_capacity(64 * 1024, PipeReadAdapter(stdin.clone())))
+            Box::new(BufReader::with_capacity(
+                64 * 1024,
+                PipeReadAdapter(stdin.clone()),
+            ))
         } else {
             let full = match ctx.resolve_path(cwd, &path_str, PathAccess::Read) {
                 Ok(p) => p,
@@ -1041,7 +1060,10 @@ pub(super) fn run_head_or_tail_sync(
         }
         let mut wrote_header = false;
         let mut reader: Box<dyn BufRead> = if path_str == "-" {
-            Box::new(BufReader::with_capacity(64 * 1024, PipeReadAdapter(stdin.clone())))
+            Box::new(BufReader::with_capacity(
+                64 * 1024,
+                PipeReadAdapter(stdin.clone()),
+            ))
         } else {
             let full = match ctx.resolve_path(cwd, path_str, PathAccess::Read) {
                 Ok(p) => p,
@@ -1098,7 +1120,11 @@ pub(super) fn run_head_or_tail_sync(
             if idx > 0 {
                 let _ = stdout.write_all(b"\n");
             }
-            let title = if path_str == "-" { "standard input" } else { path_str.as_str() };
+            let title = if path_str == "-" {
+                "standard input"
+            } else {
+                path_str.as_str()
+            };
             let _ = stdout.write_line(&format!("==> {title} <=="));
         }
 
@@ -1461,7 +1487,16 @@ pub(super) fn run_wc_sync(
         let _ = stdout.write_line(&line);
     }
     if multi {
-        let line = format_wc_row(total, Some("total"), show_l, show_w, show_c, show_m, show_max, false);
+        let line = format_wc_row(
+            total,
+            Some("total"),
+            show_l,
+            show_w,
+            show_c,
+            show_m,
+            show_max,
+            false,
+        );
         let _ = stdout.write_line(&line);
     }
 
@@ -1657,8 +1692,10 @@ fn count_wc_file(
             .ok_or_else(|| "wc: aborted".to_string());
     }
     let mut file = File::open(full).map_err(|e| format!("wc: {display}: {e}"))?;
-    count_wc_reader(&mut file, display, need_words, need_chars, need_max, abort_flag)?
-        .ok_or_else(|| "wc: aborted".to_string())
+    count_wc_reader(
+        &mut file, display, need_words, need_chars, need_max, abort_flag,
+    )?
+    .ok_or_else(|| "wc: aborted".to_string())
 }
 
 fn count_wc(
@@ -1817,7 +1854,8 @@ impl ShellCommand for GuardedCdCommand {
                 };
 
                 if !clean.is_dir() {
-                    let _ = stderr.write_line(&format!("cd: {}: Not a directory", target.display()));
+                    let _ =
+                        stderr.write_line(&format!("cd: {}: Not a directory", target.display()));
                     return ExecuteResult::from_exit_code(1);
                 }
                 if print_dir {
@@ -1864,7 +1902,9 @@ pub(super) fn run_mkdir_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32
             continue;
         }
         if !parents && raw_trailing_dot_or_space_component(&raw).is_some() {
-            err.push_str(&format!("mkdir: cannot create directory '{raw}': File exists\n"));
+            err.push_str(&format!(
+                "mkdir: cannot create directory '{raw}': File exists\n"
+            ));
             code = 1;
             continue;
         }
@@ -2101,7 +2141,11 @@ pub(super) fn run_cp_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
         return (1, String::new(), format!("cp: {dst_raw}: {e}\n"));
     }
     if paths.len() > 1 && !dst.is_dir() {
-        return (1, String::new(), format!("cp: target '{dst_raw}' is not a directory\n"));
+        return (
+            1,
+            String::new(),
+            format!("cp: target '{dst_raw}' is not a directory\n"),
+        );
     }
     let mut code = 0;
     let mut err = String::new();
@@ -2169,10 +2213,12 @@ pub(super) fn run_cp_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
         }
         if src.is_dir() {
             if let Ok(sc) = canonicalize_clean(&src) {
-                let tn =
-                    canonicalize_clean(&target).unwrap_or_else(|_| normalize_lexical_components(&target));
+                let tn = canonicalize_clean(&target)
+                    .unwrap_or_else(|_| normalize_lexical_components(&target));
                 if path_starts_with_ci(&tn, &sc) {
-                    err.push_str(&format!("cp: cannot copy directory '{src_raw}' into itself\n"));
+                    err.push_str(&format!(
+                        "cp: cannot copy directory '{src_raw}' into itself\n"
+                    ));
                     code = 1;
                     continue;
                 }
@@ -2192,7 +2238,10 @@ pub(super) fn run_cp_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
                 if is_reparse_or_symlink(&tmeta) {
                     if let Some(r) = ctx.root.as_deref() {
                         if check_path_within_clean_root(r, &target, PathAccess::Write).is_err() {
-                            Err(io::Error::new(io::ErrorKind::PermissionDenied, blocked_root_err()))
+                            Err(io::Error::new(
+                                io::ErrorKind::PermissionDenied,
+                                blocked_root_err(),
+                            ))
                         } else {
                             Err(io::Error::new(
                                 io::ErrorKind::PermissionDenied,
@@ -2279,7 +2328,10 @@ fn copy_dir_recursive(src: &Path, dst: &Path, root: Option<&Path>) -> io::Result
         if is_reparse_or_symlink(&dst_meta) {
             if let Some(r) = root {
                 if check_path_within_clean_root(r, dst, PathAccess::Write).is_err() {
-                    return Err(io::Error::new(io::ErrorKind::PermissionDenied, blocked_root_err()));
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        blocked_root_err(),
+                    ));
                 }
             }
             return Err(io::Error::new(
@@ -2296,9 +2348,13 @@ fn copy_dir_recursive(src: &Path, dst: &Path, root: Option<&Path>) -> io::Result
         if is_reparse_or_symlink(&meta) {
             if let Some(r) = root {
                 match canonicalize_clean(&entry_path) {
-                    Ok(canon) if check_path_within_clean_root(r, &canon, PathAccess::Read).is_ok() => {}
+                    Ok(canon)
+                        if check_path_within_clean_root(r, &canon, PathAccess::Read).is_ok() => {}
                     _ => {
-                        return Err(io::Error::new(io::ErrorKind::PermissionDenied, blocked_root_err()));
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            blocked_root_err(),
+                        ));
                     }
                 }
             }
@@ -2369,7 +2425,11 @@ pub(super) fn run_mv_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
         return (1, String::new(), format!("mv: {dst_raw}: {e}\n"));
     }
     if paths.len() > 1 && !dst.is_dir() {
-        return (1, String::new(), format!("mv: target '{dst_raw}' is not a directory\n"));
+        return (
+            1,
+            String::new(),
+            format!("mv: target '{dst_raw}' is not a directory\n"),
+        );
     }
     let mut code = 0;
     let mut err = String::new();
@@ -2395,7 +2455,9 @@ pub(super) fn run_mv_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
             }
         };
         if src.parent().is_none() {
-            err.push_str(&format!("mv: refusing to move root directory '{src_raw}'\n"));
+            err.push_str(&format!(
+                "mv: refusing to move root directory '{src_raw}'\n"
+            ));
             code = 1;
             continue;
         }
@@ -2416,8 +2478,7 @@ pub(super) fn run_mv_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
             .unwrap_or(false);
         let dst_entry_exists = fs::symlink_metadata(&dst).is_ok();
         if wants_dir && !dst.is_dir() && src_meta.is_ok() {
-            let src_is_real_dir =
-                src_meta.as_ref().is_ok_and(|m| m.is_dir()) && !src_is_sym;
+            let src_is_real_dir = src_meta.as_ref().is_ok_and(|m| m.is_dir()) && !src_is_sym;
             if dst_entry_exists || !src_is_real_dir {
                 err.push_str(&format!(
                     "mv: cannot move '{src_raw}' to '{dst_raw}': Not a directory\n"
@@ -2460,8 +2521,8 @@ pub(super) fn run_mv_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, S
         }
         if src.is_dir() && !src_is_sym {
             if let Ok(sc) = canonicalize_clean(&src) {
-                let tn =
-                    canonicalize_clean(&target).unwrap_or_else(|_| normalize_lexical_components(&target));
+                let tn = canonicalize_clean(&target)
+                    .unwrap_or_else(|_| normalize_lexical_components(&target));
                 if path_starts_with_ci(&tn, &sc) {
                     err.push_str(&format!(
                         "mv: cannot move '{src_raw}' into a subdirectory of itself\n"

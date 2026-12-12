@@ -8,7 +8,9 @@ use std::sync::atomic::Ordering;
 use deno_task_shell::{
     ExecuteResult, ShellCommand, ShellCommandContext, ShellPipeReader, ShellPipeWriter,
 };
-use encoding_rs::{CoderResult, DecoderResult, Encoder, EncoderResult, Encoding, UTF_16BE, UTF_16LE, UTF_8};
+use encoding_rs::{
+    CoderResult, DecoderResult, Encoder, EncoderResult, Encoding, UTF_16BE, UTF_16LE, UTF_8,
+};
 use futures::future::LocalBoxFuture;
 use futures::FutureExt;
 use grep_searcher::Encoding as GrepEncoding;
@@ -454,12 +456,8 @@ pub(crate) fn decode_bytes_with_system_fallback(
         FallbackPreference::Unset => {
             if !has_nul {
                 if let Some(sys_enc) = sys_fallback {
-                    if probe_needs_fallback(
-                        non_utf8_probe,
-                        tail_end >= bytes.len(),
-                        sys_enc,
-                        false,
-                    ) {
+                    if probe_needs_fallback(non_utf8_probe, tail_end >= bytes.len(), sys_enc, false)
+                    {
                         let (cow, had_errors) = sys_enc.decode_without_bom_handling(bytes);
                         return DecodedText {
                             text: cow.into_owned(),
@@ -613,12 +611,8 @@ fn decode_bytes_with_system_fallback_and_encoding(
         FallbackPreference::Unset => {
             if !has_nul {
                 if let Some(sys_enc) = sys_fallback {
-                    if probe_needs_fallback(
-                        non_utf8_probe,
-                        tail_end >= bytes.len(),
-                        sys_enc,
-                        false,
-                    ) {
+                    if probe_needs_fallback(non_utf8_probe, tail_end >= bytes.len(), sys_enc, false)
+                    {
                         let (cow, had_errors) = sys_enc.decode_without_bom_handling(bytes);
                         return (
                             DecodedText {
@@ -636,7 +630,10 @@ fn decode_bytes_with_system_fallback_and_encoding(
     }
 
     let report = !has_nul && !matches!(pref, FallbackPreference::Disabled);
-    (decode_utf8_lossy_counted(bytes, report, has_nul), SourceEncoding::Utf8)
+    (
+        decode_utf8_lossy_counted(bytes, report, has_nul),
+        SourceEncoding::Utf8,
+    )
 }
 
 /// Encodes edited text back into its detected `SourceEncoding` without silent lossy conversion.
@@ -937,8 +934,9 @@ fn plan_line_decoding(
                     skip_binary: !text_mode && memchr::memchr(0, body_probe).is_some(),
                 }
             } else {
-                let skip_binary =
-                    !text_mode && !is_utf16_encoding(enc) && memchr::memchr(0, body_probe).is_some();
+                let skip_binary = !text_mode
+                    && !is_utf16_encoding(enc)
+                    && memchr::memchr(0, body_probe).is_some();
                 LinePlan {
                     active_enc: Some(enc),
                     bom_skip,
@@ -1022,7 +1020,13 @@ pub(crate) fn for_each_decoded_slice_line<F>(
         return;
     }
     let probe = &slice[..slice.len().min(FALLBACK_PROBE_BYTES)];
-    let plan = plan_line_decoding(probe, slice.len() <= FALLBACK_PROBE_BYTES, mode, fallback, text_mode);
+    let plan = plan_line_decoding(
+        probe,
+        slice.len() <= FALLBACK_PROBE_BYTES,
+        mode,
+        fallback,
+        text_mode,
+    );
     if plan.skip_binary {
         return;
     }
@@ -1277,7 +1281,11 @@ fn encode_utf8_chunk<W: Write>(
             out_buf.clear();
             let be = to == UTF_16BE;
             for unit in text.encode_utf16() {
-                let pair = if be { unit.to_be_bytes() } else { unit.to_le_bytes() };
+                let pair = if be {
+                    unit.to_be_bytes()
+                } else {
+                    unit.to_le_bytes()
+                };
                 out_buf.extend_from_slice(&pair);
             }
             writer
@@ -1396,7 +1404,10 @@ fn transcode_reader_opts<R: Read, W: Write>(
                 DecoderResult::OutputFull => {
                     if read == 0 {
                         if decoded.capacity() >= 64 * 1024 {
-                            return Err(format!("iconv: decode buffer stalled for {}", from.name()));
+                            return Err(format!(
+                                "iconv: decode buffer stalled for {}",
+                                from.name()
+                            ));
                         }
                         decoded.reserve(64);
                     }
@@ -1480,7 +1491,13 @@ pub(crate) fn convert_bytes(
     discard_unmappable: bool,
 ) -> Result<Vec<u8>, String> {
     let mut out = Vec::with_capacity(bytes.len());
-    transcode_reader(io::Cursor::new(bytes), &mut out, from, to, discard_unmappable)?;
+    transcode_reader(
+        io::Cursor::new(bytes),
+        &mut out,
+        from,
+        to,
+        discard_unmappable,
+    )?;
     Ok(out)
 }
 
@@ -1622,14 +1639,13 @@ pub(crate) fn run_iconv_sync(
 
     if let Some(out_path) = out_resolved {
         let out_arg = output_path.as_deref().unwrap_or("");
-        let mut atomic_file =
-            match SafeAtomicFile::create(&out_path, ctx.root.as_deref(), true) {
-                Ok(f) => f,
-                Err(e) => {
-                    let _ = stderr.write_line(&format!("iconv: {out_arg}: {e}"));
-                    return 1;
-                }
-            };
+        let mut atomic_file = match SafeAtomicFile::create(&out_path, ctx.root.as_deref(), true) {
+            Ok(f) => f,
+            Err(e) => {
+                let _ = stderr.write_line(&format!("iconv: {out_arg}: {e}"));
+                return 1;
+            }
+        };
         let res = {
             let writer = match atomic_file.writer_mut() {
                 Ok(w) => w,
@@ -1714,8 +1730,7 @@ mod tests {
     #[test]
     fn convert_bytes_roundtrips_cp932_and_utf16le() {
         let sample = "こんにちは世界\n確定申告テスト\n";
-        let sjis =
-            convert_bytes(sample.as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).unwrap();
+        let sjis = convert_bytes(sample.as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).unwrap();
         assert!(std::str::from_utf8(&sjis).is_err());
         let back = convert_bytes(&sjis, encoding_rs::SHIFT_JIS, UTF_8, false).unwrap();
         assert_eq!(String::from_utf8(back).unwrap(), sample);
@@ -1728,7 +1743,9 @@ mod tests {
     #[test]
     fn convert_bytes_respects_discard_unmappable_and_invalid_input() {
         let with_emoji = "日本語🎉OK";
-        assert!(convert_bytes(with_emoji.as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).is_err());
+        assert!(
+            convert_bytes(with_emoji.as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).is_err()
+        );
         let sjis =
             convert_bytes(with_emoji.as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, true).unwrap();
         let back = convert_bytes(&sjis, encoding_rs::SHIFT_JIS, UTF_8, false).unwrap();
@@ -1744,23 +1761,46 @@ mod tests {
     #[test]
     fn probe_needs_fallback_handles_utf8_binary_and_utf16_bom() {
         let utf8 = "通常のUTF-8テキスト".as_bytes();
-        assert!(!probe_needs_fallback(utf8, true, encoding_rs::SHIFT_JIS, false));
+        assert!(!probe_needs_fallback(
+            utf8,
+            true,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
 
-        let sjis = convert_bytes("確定申告".as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).unwrap();
-        assert!(probe_needs_fallback(&sjis, true, encoding_rs::SHIFT_JIS, false));
+        let sjis =
+            convert_bytes("確定申告".as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).unwrap();
+        assert!(probe_needs_fallback(
+            &sjis,
+            true,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
 
         // Binary with NUL is skipped in fallback mode
         let mut bin = vec![0x89, 0x50, 0x4E, 0x47, 0x00];
         bin.extend_from_slice(&sjis);
-        assert!(!probe_needs_fallback(&bin, true, encoding_rs::SHIFT_JIS, false));
+        assert!(!probe_needs_fallback(
+            &bin,
+            true,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
 
         // Non-NUL invalid Shift_JIS bytes (0xFD, 0xFE, 0xFF) are not decoded into garbage
         let garbage = [0xFD, 0xFE, 0xFF, 0x80];
-        assert!(!probe_needs_fallback(&garbage, true, encoding_rs::SHIFT_JIS, false));
+        assert!(!probe_needs_fallback(
+            &garbage,
+            true,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
 
         // UTF-16LE with BOM is handled natively by SearcherBuilder::bom_sniffing(true)
         let mut bom_u16 = vec![0xFF, 0xFE];
-        bom_u16.extend_from_slice(&convert_bytes("テスト".as_bytes(), UTF_8, UTF_16LE, false).unwrap());
+        bom_u16.extend_from_slice(
+            &convert_bytes("テスト".as_bytes(), UTF_8, UTF_16LE, false).unwrap(),
+        );
         assert!(!probe_needs_fallback(&bom_u16, true, UTF_16LE, false));
 
         // Unified line decoder handles UTF-16LE BOM in both Auto and Explicit modes
@@ -1777,11 +1817,22 @@ mod tests {
         // Notice 0xF0 is also invalid in Shift_JIS (> 0xEF), testing both boundary and EOF handling.
         let mut trunc_utf8 = b"ascii ".to_vec();
         trunc_utf8.extend_from_slice(&[0xF0, 0x9F, 0x98]);
-        assert!(!probe_needs_fallback(&trunc_utf8, false, encoding_rs::SHIFT_JIS, false));
-        assert!(!probe_needs_fallback(&trunc_utf8, true, encoding_rs::SHIFT_JIS, false));
+        assert!(!probe_needs_fallback(
+            &trunc_utf8,
+            false,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
+        assert!(!probe_needs_fallback(
+            &trunc_utf8,
+            true,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
 
         // CP932 char '確' = 8A 6D, truncated after lead byte 0x8A when `!complete`
-        let sjis = convert_bytes("確定申告".as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).unwrap();
+        let sjis =
+            convert_bytes("確定申告".as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).unwrap();
         let truncated_sjis = &sjis[..sjis.len() - 1];
         assert!(probe_needs_fallback(
             truncated_sjis,
@@ -1821,7 +1872,9 @@ mod tests {
             }
         }
         let mut u16_bom = vec![0xFF, 0xFE];
-        u16_bom.extend_from_slice(&convert_bytes("テスト".as_bytes(), UTF_8, UTF_16LE, false).unwrap());
+        u16_bom.extend_from_slice(
+            &convert_bytes("テスト".as_bytes(), UTF_8, UTF_16LE, false).unwrap(),
+        );
         let mut out = Vec::new();
         transcode_reader(OneByteReader(&u16_bom), &mut out, UTF_16LE, UTF_8, false).unwrap();
         assert_eq!(String::from_utf8(out).unwrap(), "テスト");
@@ -1830,21 +1883,52 @@ mod tests {
     #[test]
     fn probe_needs_fallback_handles_tiny_1_to_3_byte_non_utf8_without_hanging() {
         // [P0-11] 2-byte CP932 "漢" ([0x8A, 0xBF]) expands to 3-byte UTF-8; previously spun forever.
-        let sjis_kanji = convert_bytes("漢".as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).unwrap();
+        let sjis_kanji =
+            convert_bytes("漢".as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).unwrap();
         assert_eq!(sjis_kanji.len(), 2);
-        assert!(probe_needs_fallback(&sjis_kanji, true, encoding_rs::SHIFT_JIS, false));
-        assert!(probe_needs_fallback(&sjis_kanji, false, encoding_rs::SHIFT_JIS, false));
+        assert!(probe_needs_fallback(
+            &sjis_kanji,
+            true,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
+        assert!(probe_needs_fallback(
+            &sjis_kanji,
+            false,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
 
         // 1-byte truncated Shift_JIS lead byte and 3-byte Shift_JIS ("漢a")
-        assert!(!probe_needs_fallback(&[0x8A], true, encoding_rs::SHIFT_JIS, false));
-        assert!(probe_needs_fallback(&[0x8A], false, encoding_rs::SHIFT_JIS, false));
+        assert!(!probe_needs_fallback(
+            &[0x8A],
+            true,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
+        assert!(probe_needs_fallback(
+            &[0x8A],
+            false,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
         let sjis_3 = [sjis_kanji[0], sjis_kanji[1], b'a'];
-        assert!(probe_needs_fallback(&sjis_3, true, encoding_rs::SHIFT_JIS, false));
+        assert!(probe_needs_fallback(
+            &sjis_3,
+            true,
+            encoding_rs::SHIFT_JIS,
+            false
+        ));
 
         // GBK / EUC-KR / EUC-JP 2-byte single-char probes
         let gbk_char = convert_bytes("汉".as_bytes(), UTF_8, encoding_rs::GBK, false).unwrap();
         assert_eq!(gbk_char.len(), 2);
-        assert!(probe_needs_fallback(&gbk_char, true, encoding_rs::GBK, false));
+        assert!(probe_needs_fallback(
+            &gbk_char,
+            true,
+            encoding_rs::GBK,
+            false
+        ));
     }
 
     #[test]
@@ -1858,8 +1942,18 @@ mod tests {
         assert!(probe_needs_fallback(&ascii_u16be, true, UTF_16BE, false));
 
         // Pure UTF-8 ASCII/CJK without NUL bytes must NOT be misidentified as BOM-less UTF-16
-        assert!(!probe_needs_fallback(b"utf8_needle\n", true, UTF_16LE, false));
-        assert!(!probe_needs_fallback("日本語テスト\n".as_bytes(), true, UTF_16LE, false));
+        assert!(!probe_needs_fallback(
+            b"utf8_needle\n",
+            true,
+            UTF_16LE,
+            false
+        ));
+        assert!(!probe_needs_fallback(
+            "日本語テスト\n".as_bytes(),
+            true,
+            UTF_16LE,
+            false
+        ));
 
         // Binary containing embedded UTF-16 NUL (0x0000) is still rejected when !text_mode
         let bin_u16 = [b'a', 0x00, 0x00, 0x00, b'b', 0x00];
@@ -1868,9 +1962,13 @@ mod tests {
 
         // End-to-end line decoding on BOM-less ASCII UTF-16LE and UTF-16BE
         let mut lines_le = Vec::new();
-        for_each_decoded_slice_line(&ascii_u16le, EncodingMode::Auto, Some(UTF_16LE), false, |l| {
-            lines_le.push(String::from_utf8_lossy(l).into_owned())
-        });
+        for_each_decoded_slice_line(
+            &ascii_u16le,
+            EncodingMode::Auto,
+            Some(UTF_16LE),
+            false,
+            |l| lines_le.push(String::from_utf8_lossy(l).into_owned()),
+        );
         assert_eq!(lines_le, vec!["hello", "world"]);
 
         let mut lines_be = Vec::new();
@@ -1890,21 +1988,30 @@ mod tests {
         // [P1] When Some(env_map) is passed without FASTSH_FALLBACK_ENCODING (e.g. after
         // `unset` or `env -i`), host process FASTSH_FALLBACK_ENCODING must NOT be resurrected.
         let empty: HashMap<OsString, OsString> = HashMap::new();
-        assert_eq!(fallback_encoding_from_env_with_host(Some(&empty), Some("cp932")), None);
+        assert_eq!(
+            fallback_encoding_from_env_with_host(Some(&empty), Some("cp932")),
+            None
+        );
         assert_eq!(
             fallback_encoding_from_env_with_host(None, Some("cp932")),
             Some(encoding_rs::SHIFT_JIS)
         );
 
         let mut with_unset_val: HashMap<OsString, OsString> = HashMap::new();
-        with_unset_val.insert(OsString::from("FASTSH_FALLBACK_ENCODING"), OsString::from(""));
+        with_unset_val.insert(
+            OsString::from("FASTSH_FALLBACK_ENCODING"),
+            OsString::from(""),
+        );
         assert_eq!(
             fallback_encoding_from_env_with_host(Some(&with_unset_val), Some("cp932")),
             None
         );
 
         let mut with_gbk: HashMap<OsString, OsString> = HashMap::new();
-        with_gbk.insert(OsString::from("fastsh_fallback_encoding"), OsString::from("gbk"));
+        with_gbk.insert(
+            OsString::from("fastsh_fallback_encoding"),
+            OsString::from("gbk"),
+        );
         assert_eq!(
             fallback_encoding_from_env_with_host(Some(&with_gbk), Some("cp932")),
             Some(encoding_rs::GBK)
@@ -1914,13 +2021,22 @@ mod tests {
     #[test]
     fn search_fallback_uses_system_codepage_only_when_unset() {
         let sjis = Some(encoding_rs::SHIFT_JIS);
-        assert_eq!(fallback_encoding_with_system(FallbackPreference::Unset, sjis), sjis);
-        assert_eq!(fallback_encoding_with_system(FallbackPreference::Unset, None), None);
+        assert_eq!(
+            fallback_encoding_with_system(FallbackPreference::Unset, sjis),
+            sjis
+        );
+        assert_eq!(
+            fallback_encoding_with_system(FallbackPreference::Unset, None),
+            None
+        );
         assert_eq!(
             fallback_encoding_with_system(FallbackPreference::Explicit(encoding_rs::GBK), sjis),
             Some(encoding_rs::GBK)
         );
-        assert_eq!(fallback_encoding_with_system(FallbackPreference::Disabled, sjis), None);
+        assert_eq!(
+            fallback_encoding_with_system(FallbackPreference::Disabled, sjis),
+            None
+        );
     }
 
     #[test]
@@ -1947,10 +2063,22 @@ mod tests {
             out
         };
 
-        assert_eq!(collect_slice(lf, EncodingMode::Auto, None), vec!["alpha", "", "beta"]);
-        assert_eq!(collect_slice(crlf, EncodingMode::Auto, None), vec!["alpha", "", "beta"]);
-        assert_eq!(collect_reader(lf, EncodingMode::Auto, None), vec!["alpha", "", "beta"]);
-        assert_eq!(collect_reader(crlf, EncodingMode::Auto, None), vec!["alpha", "", "beta"]);
+        assert_eq!(
+            collect_slice(lf, EncodingMode::Auto, None),
+            vec!["alpha", "", "beta"]
+        );
+        assert_eq!(
+            collect_slice(crlf, EncodingMode::Auto, None),
+            vec!["alpha", "", "beta"]
+        );
+        assert_eq!(
+            collect_reader(lf, EncodingMode::Auto, None),
+            vec!["alpha", "", "beta"]
+        );
+        assert_eq!(
+            collect_reader(crlf, EncodingMode::Auto, None),
+            vec!["alpha", "", "beta"]
+        );
 
         // Single empty line & completely empty input
         assert_eq!(collect_slice(b"\n", EncodingMode::Auto, None), vec![""]);
@@ -2002,16 +2130,15 @@ mod tests {
 
     #[tokio::test]
     async fn iconv_safe_atomic_and_suffixes_and_rg_regressions() {
-        let base = std::env::temp_dir().join(format!(
-            "fastsh_track_a_enc_test_{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_track_a_enc_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("sub")).unwrap();
         let cwd_str = base.to_string_lossy().into_owned();
 
         // 1. [P0-11] 2-byte CP932 "漢" file does not hang rg under fallback encoding
-        let kanji_sjis = convert_bytes("漢".as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).unwrap();
+        let kanji_sjis =
+            convert_bytes("漢".as_bytes(), UTF_8, encoding_rs::SHIFT_JIS, false).unwrap();
         std::fs::write(base.join("kanji.txt"), &kanji_sjis).unwrap();
         let r_kanji = crate::shell::run_command_with_root(
             "FASTSH_FALLBACK_ENCODING=cp932 rg '漢' kanji.txt",
@@ -2035,7 +2162,14 @@ mod tests {
         .unwrap();
         assert_ne!(r_dot_root.exit_code, 0);
         assert!(
-            !base.parent().unwrap().join(format!("{}.tmp", base.file_name().unwrap().to_string_lossy())).exists(),
+            !base
+                .parent()
+                .unwrap()
+                .join(format!(
+                    "{}.tmp",
+                    base.file_name().unwrap().to_string_lossy()
+                ))
+                .exists(),
             "must not escape --root"
         );
 
@@ -2078,7 +2212,10 @@ mod tests {
             .unwrap()
             .flatten()
             .any(|e| e.file_name().to_string_lossy().contains(".tmp."));
-        assert!(!has_tmp, "no leftover .tmp. files allowed after failed iconv");
+        assert!(
+            !has_tmp,
+            "no leftover .tmp. files allowed after failed iconv"
+        );
 
         // 3. [P1] `//IGNORE` and `//TRANSLIT` target suffixes
         let r_ignore = crate::shell::run_command_with_root(
@@ -2099,7 +2236,11 @@ mod tests {
         .unwrap();
         assert_eq!(String::from_utf8(back_ign).unwrap(), "日本語OK\n");
 
-        std::fs::write(base.join("translit_in.txt"), "hi\u{2192}\u{2260}\u{FF21}🎉!\n").unwrap();
+        std::fs::write(
+            base.join("translit_in.txt"),
+            "hi\u{2192}\u{2260}\u{FF21}🎉!\n",
+        )
+        .unwrap();
         let r_translit = crate::shell::run_command_with_root(
             "iconv -f utf-8 --to-code=windows-1252//TRANSLIT translit_in.txt -o translit.out",
             Some(&cwd_str),
@@ -2126,7 +2267,11 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(r_nobom.exit_code, 0, "stderr: {}", r_nobom.stderr);
-        assert!(r_nobom.stdout.contains("bomless_u16_hit"), "stdout: {}", r_nobom.stdout);
+        assert!(
+            r_nobom.stdout.contains("bomless_u16_hit"),
+            "stdout: {}",
+            r_nobom.stdout
+        );
 
         // 5. [P1] `unset FASTSH_FALLBACK_ENCODING` is respected by `rg`: the inline cp932 is
         //    dropped and only the host's system code page fallback applies.
@@ -2224,13 +2369,34 @@ mod tests {
     #[test]
     fn windows_codepage_detection_and_smart_decoding_cover_cjk_western_and_large_ascii_prefix() {
         // CJK consoles, detached MCP stdio (console_cp == 0), and UTF-8 WT consoles on CJK Windows
-        assert_eq!(detect_windows_codepage_encoding(936, 936, 936), Some(encoding_rs::GBK));
-        assert_eq!(detect_windows_codepage_encoding(0, 936, 936), Some(encoding_rs::GBK));
-        assert_eq!(detect_windows_codepage_encoding(65001, 936, 936), Some(encoding_rs::GBK));
-        assert_eq!(detect_windows_codepage_encoding(932, 932, 932), Some(encoding_rs::SHIFT_JIS));
-        assert_eq!(detect_windows_codepage_encoding(0, 949, 949), Some(encoding_rs::EUC_KR));
-        assert_eq!(detect_windows_codepage_encoding(0, 950, 950), Some(encoding_rs::BIG5));
-        assert_eq!(detect_windows_codepage_encoding(0, 866, 1251), Some(encoding_rs::IBM866));
+        assert_eq!(
+            detect_windows_codepage_encoding(936, 936, 936),
+            Some(encoding_rs::GBK)
+        );
+        assert_eq!(
+            detect_windows_codepage_encoding(0, 936, 936),
+            Some(encoding_rs::GBK)
+        );
+        assert_eq!(
+            detect_windows_codepage_encoding(65001, 936, 936),
+            Some(encoding_rs::GBK)
+        );
+        assert_eq!(
+            detect_windows_codepage_encoding(932, 932, 932),
+            Some(encoding_rs::SHIFT_JIS)
+        );
+        assert_eq!(
+            detect_windows_codepage_encoding(0, 949, 949),
+            Some(encoding_rs::EUC_KR)
+        );
+        assert_eq!(
+            detect_windows_codepage_encoding(0, 950, 950),
+            Some(encoding_rs::BIG5)
+        );
+        assert_eq!(
+            detect_windows_codepage_encoding(0, 866, 1251),
+            Some(encoding_rs::IBM866)
+        );
 
         // Western CP437/65001 hosts do NOT blindly guess Windows-1252 unless console_cp == 1252
         assert_eq!(detect_windows_codepage_encoding(0, 437, 1252), None);
@@ -2241,8 +2407,13 @@ mod tests {
             Some(encoding_rs::WINDOWS_1252)
         );
 
-        let gbk = convert_bytes("中文测试内容\r\n".as_bytes(), UTF_8, encoding_rs::GBK, false)
-            .unwrap();
+        let gbk = convert_bytes(
+            "中文测试内容\r\n".as_bytes(),
+            UTF_8,
+            encoding_rs::GBK,
+            false,
+        )
+        .unwrap();
         // Simulated CP936 console recovers text with zero replacements.
         let auto_ok = decode_bytes_with_system_fallback(
             &gbk,
@@ -2299,10 +2470,8 @@ mod tests {
 
     #[tokio::test]
     async fn gbk_fallback_works_across_builtins_child_stdout_and_preserves_raw_pipes() {
-        let base = std::env::temp_dir().join(format!(
-            "fastsh_issue37_gbk_test_{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_issue37_gbk_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
         let cwd_str = base.to_string_lossy().into_owned();
@@ -2327,9 +2496,10 @@ mod tests {
             "FASTSH_FALLBACK_ENCODING=gbk sed 's/测试/通过/' gbk.txt",
             "FASTSH_FALLBACK_ENCODING=gbk cmd /c type gbk.txt",
         ] {
-            let res = crate::shell::run_command_with_root(cmd, Some(&cwd_str), Some(5000), Some(&base))
-                .await
-                .unwrap();
+            let res =
+                crate::shell::run_command_with_root(cmd, Some(&cwd_str), Some(5000), Some(&base))
+                    .await
+                    .unwrap();
             assert_eq!(res.exit_code, 0, "cmd={cmd} stderr={}", res.stderr);
             assert!(
                 !res.stdout.contains('\u{FFFD}'),
@@ -2399,7 +2569,8 @@ mod tests {
             assert_eq!(r_warn.exit_code, 0);
             if r_warn.stdout.contains('\u{FFFD}') {
                 assert!(
-                    r_warn.stderr.contains("[encoding:") && r_warn.stderr.contains("FASTSH_FALLBACK_ENCODING="),
+                    r_warn.stderr.contains("[encoding:")
+                        && r_warn.stderr.contains("FASTSH_FALLBACK_ENCODING="),
                     "expected actionable encoding warning on stderr, got: {}",
                     r_warn.stderr
                 );

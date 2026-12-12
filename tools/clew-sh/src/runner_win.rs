@@ -22,10 +22,6 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_NORMAL, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, OPEN_EXISTING,
     PIPE_ACCESS_INBOUND,
 };
-use windows_sys::Win32::System::IO::{
-    CancelIoEx, CreateIoCompletionPort, GetOverlappedResult, GetQueuedCompletionStatus,
-    PostQueuedCompletionStatus, OVERLAPPED,
-};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectAssociateCompletionPortInformation,
     JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
@@ -45,6 +41,10 @@ use windows_sys::Win32::System::Threading::{
     LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
     PROC_THREAD_ATTRIBUTE_HANDLE_LIST, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW,
     WT_EXECUTEONLYONCE,
+};
+use windows_sys::Win32::System::IO::{
+    CancelIoEx, CreateIoCompletionPort, GetOverlappedResult, GetQueuedCompletionStatus,
+    PostQueuedCompletionStatus, OVERLAPPED,
 };
 
 const WAIT_TIMEOUT_WIN32: u32 = 0x0000_0102;
@@ -371,17 +371,73 @@ fn resolve_candidate_in_dir(candidate: &Path, exts: &[String]) -> Option<PathBuf
 }
 
 const PS_APPROVED_VERBS: &[&str] = &[
-    "get", "set", "new", "remove", "copy", "move", "rename", "test", "resolve", "join", "split",
-    "select", "where", "foreach", "measure", "sort", "group", "compare", "format", "out", "write",
-    "read", "clear", "add", "invoke", "start", "stop", "restart", "convertto", "convertfrom",
-    "export", "import", "expand", "compress", "enable", "disable",
+    "get",
+    "set",
+    "new",
+    "remove",
+    "copy",
+    "move",
+    "rename",
+    "test",
+    "resolve",
+    "join",
+    "split",
+    "select",
+    "where",
+    "foreach",
+    "measure",
+    "sort",
+    "group",
+    "compare",
+    "format",
+    "out",
+    "write",
+    "read",
+    "clear",
+    "add",
+    "invoke",
+    "start",
+    "stop",
+    "restart",
+    "convertto",
+    "convertfrom",
+    "export",
+    "import",
+    "expand",
+    "compress",
+    "enable",
+    "disable",
 ];
 
 const PS_COMMON_NOUNS: &[&str] = &[
-    "childitem", "content", "item", "itemproperty", "location", "process", "service",
-    "ciminstance", "wmiobject", "filehash", "command", "help", "date", "member", "object",
-    "string", "table", "list", "file", "null", "host", "output", "path", "webrequest",
-    "restmethod", "expression", "json", "csv",
+    "childitem",
+    "content",
+    "item",
+    "itemproperty",
+    "location",
+    "process",
+    "service",
+    "ciminstance",
+    "wmiobject",
+    "filehash",
+    "command",
+    "help",
+    "date",
+    "member",
+    "object",
+    "string",
+    "table",
+    "list",
+    "file",
+    "null",
+    "host",
+    "output",
+    "path",
+    "webrequest",
+    "restmethod",
+    "expression",
+    "json",
+    "csv",
 ];
 
 fn looks_like_powershell_cmdlet(raw: &str) -> bool {
@@ -391,7 +447,10 @@ fn looks_like_powershell_cmdlet(raw: &str) -> bool {
     if noun.is_empty() || !noun.bytes().all(|b| b.is_ascii_alphabetic()) {
         return false;
     }
-    if !PS_APPROVED_VERBS.iter().any(|v| verb.eq_ignore_ascii_case(v)) {
+    if !PS_APPROVED_VERBS
+        .iter()
+        .any(|v| verb.eq_ignore_ascii_case(v))
+    {
         return false;
     }
     // Match PascalCase `<Verb>-<UpperNoun>` (e.g. `Expand-Archive`, `Test-NetConnection`) OR
@@ -439,8 +498,7 @@ pub fn resolve_executable(
     let pathext_key = exts.join(";");
     let path_has_relative = path_var
         .map(|pv| {
-            std::env::split_paths(pv)
-                .any(|seg| !seg.as_os_str().is_empty() && seg.is_relative())
+            std::env::split_paths(pv).any(|seg| !seg.as_os_str().is_empty() && seg.is_relative())
         })
         .unwrap_or(false);
     let cwd_key = cwd.to_string_lossy().to_ascii_lowercase();
@@ -499,7 +557,11 @@ pub fn resolve_executable(
             if seg.as_os_str().is_empty() {
                 continue;
             }
-            let dir = if seg.is_absolute() { seg } else { cwd.join(seg) };
+            let dir = if seg.is_absolute() {
+                seg
+            } else {
+                cwd.join(seg)
+            };
             if !search_dirs.iter().any(|d| d == &dir) {
                 search_dirs.push(dir);
             }
@@ -562,7 +624,9 @@ pub fn resolve_all_executables(
     if has_sep {
         let p = PathBuf::from(raw.replace('/', "\\"));
         let candidate = if p.is_absolute() { p } else { cwd.join(p) };
-        return resolve_candidate_in_dir(&candidate, &exts).into_iter().collect();
+        return resolve_candidate_in_dir(&candidate, &exts)
+            .into_iter()
+            .collect();
     }
 
     let path_var = env
@@ -576,7 +640,11 @@ pub fn resolve_all_executables(
             if seg.as_os_str().is_empty() {
                 continue;
             }
-            let dir = if seg.is_absolute() { seg } else { cwd.join(seg) };
+            let dir = if seg.is_absolute() {
+                seg
+            } else {
+                cwd.join(seg)
+            };
             if !search_dirs.iter().any(|d| d == &dir) {
                 search_dirs.push(dir);
             }
@@ -810,10 +878,8 @@ fn build_env_block_cached(env: &HashMap<OsString, OsString>) -> Arc<Vec<u16>> {
         }
     }
     let built = Arc::new(build_env_block(env));
-    let snapshot: Vec<(OsString, OsString)> = env
-        .iter()
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
+    let snapshot: Vec<(OsString, OsString)> =
+        env.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     *cache.lock() = Some(CachedEnvBlock {
         snapshot,
         block: built.clone(),
@@ -955,11 +1021,13 @@ fn create_overlapped_pipe_pair() -> Result<(OwnedHandle, OwnedHandle, String), S
 }
 
 fn set_inheritable(handle: &OwnedHandle) -> Result<(), String> {
-    let ok = unsafe { SetHandleInformation(handle.raw(), HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
+    let ok =
+        unsafe { SetHandleInformation(handle.raw(), HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
     if ok == 0 {
-        return Err(format!("SetHandleInformation failed: OS error {}", unsafe {
-            GetLastError()
-        }));
+        return Err(format!(
+            "SetHandleInformation failed: OS error {}",
+            unsafe { GetLastError() }
+        ));
     }
     Ok(())
 }
@@ -1198,9 +1266,10 @@ fn create_kill_on_close_job() -> Result<OwnedHandle, String> {
         )
     };
     if ok == 0 {
-        return Err(format!("SetInformationJobObject failed: OS error {}", unsafe {
-            GetLastError()
-        }));
+        return Err(format!(
+            "SetInformationJobObject failed: OS error {}",
+            unsafe { GetLastError() }
+        ));
     }
     Ok(job)
 }
@@ -1406,7 +1475,10 @@ impl PipeReadSlot {
     fn cancel_io(&mut self) {
         if self.pending && self.handle.is_valid() {
             unsafe {
-                CancelIoEx(self.handle.raw(), self.overlapped.as_mut() as *mut OVERLAPPED);
+                CancelIoEx(
+                    self.handle.raw(),
+                    self.overlapped.as_mut() as *mut OVERLAPPED,
+                );
             }
         }
     }
@@ -1416,7 +1488,10 @@ impl Drop for PipeReadSlot {
     fn drop(&mut self) {
         if self.pending && self.handle.is_valid() {
             unsafe {
-                CancelIoEx(self.handle.raw(), self.overlapped.as_mut() as *mut OVERLAPPED);
+                CancelIoEx(
+                    self.handle.raw(),
+                    self.overlapped.as_mut() as *mut OVERLAPPED,
+                );
                 let mut transferred: u32 = 0;
                 GetOverlappedResult(
                     self.handle.raw(),
@@ -1671,8 +1746,7 @@ impl ManagedChild {
                 break;
             }
 
-            if abort_flag.load(Ordering::Acquire)
-                || deadline.is_some_and(|dl| Instant::now() >= dl)
+            if abort_flag.load(Ordering::Acquire) || deadline.is_some_and(|dl| Instant::now() >= dl)
             {
                 timed_out = true;
                 break;
@@ -1680,8 +1754,8 @@ impl ManagedChild {
 
             if mode == ChildMode::OneShot && primary_exited && !job_zero && !reaped_done {
                 if !helper_pids.is_empty() {
-                    let should_reap = pipes_done
-                        || reap_deadline.is_some_and(|rdl| Instant::now() >= rdl);
+                    let should_reap =
+                        pipes_done || reap_deadline.is_some_and(|rdl| Instant::now() >= rdl);
                     if should_reap {
                         reaped_helpers = count_non_console_helpers(&helper_pids);
                         reaped_done = true;
@@ -1782,7 +1856,15 @@ impl ManagedChild {
                     } else {
                         (&mut stderr_slot, &mut *stderr_sink)
                     };
-                    handle_pipe_packet(ok, bytes_transferred, is_stdout, slot, sink, &mut hooks, true);
+                    handle_pipe_packet(
+                        ok,
+                        bytes_transferred,
+                        is_stdout,
+                        slot,
+                        sink,
+                        &mut hooks,
+                        true,
+                    );
                 }
                 _ => {}
             }
@@ -1828,7 +1910,15 @@ impl ManagedChild {
                     } else {
                         (&mut stderr_slot, &mut *stderr_sink)
                     };
-                    handle_pipe_packet(ok, bytes_transferred, is_stdout, slot, sink, &mut hooks, false);
+                    handle_pipe_packet(
+                        ok,
+                        bytes_transferred,
+                        is_stdout,
+                        slot,
+                        sink,
+                        &mut hooks,
+                        false,
+                    );
                 }
             }
         }
@@ -1982,15 +2072,7 @@ pub fn write_all_handle(handle: &OwnedHandle, mut data: &[u8]) -> Result<(), Str
     while !data.is_empty() {
         let mut written: u32 = 0;
         let chunk = data.len().min(u32::MAX as usize) as u32;
-        let ok = unsafe {
-            WriteFile(
-                handle.raw(),
-                data.as_ptr(),
-                chunk,
-                &mut written,
-                null_mut(),
-            )
-        };
+        let ok = unsafe { WriteFile(handle.raw(), data.as_ptr(), chunk, &mut written, null_mut()) };
         if ok == 0 {
             return Err(format!("WriteFile failed: OS error {}", unsafe {
                 GetLastError()
@@ -2105,11 +2187,15 @@ fn run_external_with_cap<R: Read + Send + 'static>(
 pub fn inspect_volume(path: &Path) -> Option<(String, String, bool)> {
     let wide = to_wide_null(path.as_os_str());
     let mut root_buf = [0u16; 260];
-    let ok = unsafe { GetVolumePathNameW(wide.as_ptr(), root_buf.as_mut_ptr(), root_buf.len() as u32) };
+    let ok =
+        unsafe { GetVolumePathNameW(wide.as_ptr(), root_buf.as_mut_ptr(), root_buf.len() as u32) };
     if ok == 0 {
         return None;
     }
-    let root_len = root_buf.iter().position(|&c| c == 0).unwrap_or(root_buf.len());
+    let root_len = root_buf
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(root_buf.len());
     let root_str = OsString::from_wide(&root_buf[..root_len])
         .to_string_lossy()
         .into_owned();
@@ -2205,7 +2291,13 @@ mod tests {
         let block = build_env_block(&env);
         let decoded = String::from_utf16_lossy(&block);
         let entries: Vec<&str> = decoded.split('\0').filter(|s| !s.is_empty()).collect();
-        assert_eq!(entries.iter().filter(|e| e.to_ascii_uppercase().starts_with("PATH=")).count(), 1);
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|e| e.to_ascii_uppercase().starts_with("PATH="))
+                .count(),
+            1
+        );
         assert!(entries.contains(&"=C:=C:\\"));
         assert!(!entries.iter().any(|e| e.contains("BAD=KEY")));
     }
@@ -2223,7 +2315,11 @@ mod tests {
         env.insert(OsString::from("PATHEXT"), OsString::from(".EXE;.CMD"));
         let resolved = resolve_executable(OsStr::new("bin/tool"), &base, &env).unwrap();
         assert_eq!(
-            resolved.file_name().unwrap().to_string_lossy().to_ascii_lowercase(),
+            resolved
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_ascii_lowercase(),
             "tool.cmd"
         );
         let _ = std::fs::remove_dir_all(&base);
@@ -2250,7 +2346,9 @@ mod tests {
         // Embedded NUL rejected in both batch and regular command lines.
         let mut nul_os = OsString::from("abc");
         nul_os.push("\0def");
-        assert!(build_cmd_batch_command_line(comspec, script, std::slice::from_ref(&nul_os)).is_err());
+        assert!(
+            build_cmd_batch_command_line(comspec, script, std::slice::from_ref(&nul_os)).is_err()
+        );
         assert!(build_command_line(Path::new(r"C:\Windows\System32\cmd.exe"), &[nul_os]).is_err());
 
         // Neutralize %VAR% expansion inside cmd.exe /d /s /c.
@@ -2258,7 +2356,10 @@ mod tests {
         let wide = build_cmd_batch_command_line(comspec, script, &pct_args).unwrap();
         let text = String::from_utf16_lossy(&wide[..wide.len() - 1]);
         assert!(!text.contains("\"%OS%\""), "unneutralized %OS% in {text}");
-        assert!(text.contains("%%cd:~,%OS%%cd:~,%"), "expected %%cd:~,% neutralization in {text}");
+        assert!(
+            text.contains("%%cd:~,%OS%%cd:~,%"),
+            "expected %%cd:~,% neutralization in {text}"
+        );
 
         // Enforce cmd.exe 8,191-char bound and Win32 32,767 UTF-16 bound.
         let too_long_cmd = vec![OsString::from("a".repeat(8_200))];
@@ -2322,7 +2423,9 @@ mod tests {
             drop(write_h);
         });
         let captured = read_pipe_to_end_with_cap(read_h, 1024);
-        writer.join().expect("writer should finish draining without broken pipe");
+        writer
+            .join()
+            .expect("writer should finish draining without broken pipe");
         assert_eq!(captured.len(), 1024);
         assert!(captured.iter().all(|&b| b == b'Z'));
     }
@@ -2351,21 +2454,50 @@ mod tests {
         let path_val = std::env::join_paths([&dir1, &dir2]).unwrap();
         let mut env = HashMap::new();
         env.insert(OsString::from("PATH"), path_val.clone());
-        env.insert(OsString::from("PATHEXT"), OsString::from(".JS;.VBS;.CMD;.EXE"));
+        env.insert(
+            OsString::from("PATHEXT"),
+            OsString::from(".JS;.VBS;.CMD;.EXE"),
+        );
 
         let w = resolve_executable(OsStr::new("widget"), &base, &env).unwrap();
-        assert_eq!(w.file_name().unwrap().to_string_lossy().to_ascii_lowercase(), "widget.cmd");
+        assert_eq!(
+            w.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_ascii_lowercase(),
+            "widget.cmd"
+        );
 
         let d = resolve_executable(OsStr::new("foo.bar"), &base, &env).unwrap();
-        assert_eq!(d.file_name().unwrap().to_string_lossy().to_ascii_lowercase(), "foo.bar.cmd");
+        assert_eq!(
+            d.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_ascii_lowercase(),
+            "foo.bar.cmd"
+        );
 
         let dual_cmd = resolve_executable(OsStr::new("dual"), &base, &env).unwrap();
-        assert_eq!(dual_cmd.file_name().unwrap().to_string_lossy().to_ascii_lowercase(), "dual.cmd");
+        assert_eq!(
+            dual_cmd
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_ascii_lowercase(),
+            "dual.cmd"
+        );
 
         // Flip per-command PATHEXT to .EXE;.CMD -> must resolve dual.exe instead of dual.cmd
         env.insert(OsString::from("PATHEXT"), OsString::from(".EXE;.CMD"));
         let dual_exe = resolve_executable(OsStr::new("dual"), &base, &env).unwrap();
-        assert_eq!(dual_exe.file_name().unwrap().to_string_lossy().to_ascii_lowercase(), "dual.exe");
+        assert_eq!(
+            dual_exe
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_ascii_lowercase(),
+            "dual.exe"
+        );
 
         // Now shadow widget.cmd in earlier PATH dir1 and ensure stale PATH_CACHE is invalidated.
         thread::sleep(Duration::from_millis(20));
@@ -2518,7 +2650,11 @@ mod tests {
         .unwrap();
         assert!(res1.timed_out);
         assert_eq!(res1.exit_code, 124);
-        assert!(t0.elapsed() < Duration::from_secs(2), "timeout took {:?}", t0.elapsed());
+        assert!(
+            t0.elapsed() < Duration::from_secs(2),
+            "timeout took {:?}",
+            t0.elapsed()
+        );
 
         // 2. abort_event wakes IOCP loop immediately with deadline = None.
         let abort2 = Arc::new(AtomicBool::new(false));
@@ -2549,7 +2685,11 @@ mod tests {
         trigger.join().unwrap();
         assert!(res2.timed_out);
         assert_eq!(res2.exit_code, 124);
-        assert!(t1.elapsed() < Duration::from_secs(2), "abort took {:?}", t1.elapsed());
+        assert!(
+            t1.elapsed() < Duration::from_secs(2),
+            "abort took {:?}",
+            t1.elapsed()
+        );
     }
 
     #[test]
@@ -2585,7 +2725,11 @@ mod tests {
             "expected >=1 reaped helper, got {}",
             res.reaped_helpers
         );
-        assert!(t0.elapsed() < Duration::from_secs(2), "orphan reap took {:?}", t0.elapsed());
+        assert!(
+            t0.elapsed() < Duration::from_secs(2),
+            "orphan reap took {:?}",
+            t0.elapsed()
+        );
     }
 
     #[test]
@@ -2596,10 +2740,16 @@ mod tests {
 
         let b1 = build_env_block_cached(&env1);
         let b2 = build_env_block_cached(&env1);
-        assert!(Arc::ptr_eq(&b1, &b2), "identical env map should reuse Arc block");
+        assert!(
+            Arc::ptr_eq(&b1, &b2),
+            "identical env map should reuse Arc block"
+        );
 
         let mut env2 = env1.clone();
-        env2.insert(OsString::from("FASTSH_ENV_TEST_B"), OsString::from("changed"));
+        env2.insert(
+            OsString::from("FASTSH_ENV_TEST_B"),
+            OsString::from("changed"),
+        );
         let b3 = build_env_block_cached(&env2);
         assert!(!Arc::ptr_eq(&b1, &b3), "mutated env map must rebuild block");
         assert_ne!(*b1, *b3);
@@ -2607,10 +2757,7 @@ mod tests {
 
     #[test]
     fn path_cache_local_cwd_shadows_global_hit() {
-        let base = std::env::temp_dir().join(format!(
-            "fastsh_path_shadow_{}",
-            std::process::id()
-        ));
+        let base = std::env::temp_dir().join(format!("fastsh_path_shadow_{}", std::process::id()));
         let dir_global = base.join("global_bin");
         let dir_cwd1 = base.join("cwd1");
         let dir_cwd2 = base.join("cwd2");
@@ -2626,7 +2773,10 @@ mod tests {
         std::fs::write(&local_cmd, "@echo local\r\n").unwrap();
 
         let mut env = HashMap::new();
-        env.insert(OsString::from("PATH"), dir_global.as_os_str().to_os_string());
+        env.insert(
+            OsString::from("PATH"),
+            dir_global.as_os_str().to_os_string(),
+        );
         env.insert(OsString::from("PATHEXT"), OsString::from(".CMD;.EXE"));
 
         // First lookup from cwd1 caches the global hit under store_cwd == "".

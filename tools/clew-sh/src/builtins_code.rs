@@ -4,7 +4,9 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use deno_task_shell::{ExecuteResult, ShellCommand, ShellCommandContext, ShellPipeReader, ShellPipeWriter};
+use deno_task_shell::{
+    ExecuteResult, ShellCommand, ShellCommandContext, ShellPipeReader, ShellPipeWriter,
+};
 use futures::future::LocalBoxFuture;
 use futures::FutureExt;
 use grep_matcher::Matcher;
@@ -75,10 +77,7 @@ impl JqMap {
         if let Some(ref idx) = self.index {
             return idx.get(key).map(|&pos| &self.entries[pos].1);
         }
-        self.entries
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v)
+        self.entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 
     fn contains_key(&self, key: &str) -> bool {
@@ -222,7 +221,9 @@ impl<'de> Deserialize<'de> for Value {
             }
 
             fn visit_f64<E: de::Error>(self, v: f64) -> Result<Value, E> {
-                Ok(Number::from_f64(v).map(Value::Number).unwrap_or(Value::Null))
+                Ok(Number::from_f64(v)
+                    .map(Value::Number)
+                    .unwrap_or(Value::Null))
             }
 
             fn visit_str<E: de::Error>(self, v: &str) -> Result<Value, E> {
@@ -389,7 +390,11 @@ pub(crate) fn run_jq_sync(
     let _monochrome = parsed.has("monochrome");
     let pos = parsed.into_positionals();
     let expr_str = pos.first().cloned().unwrap_or_else(|| ".".to_string());
-    let files = if pos.len() > 1 { pos[1..].to_vec() } else { Vec::new() };
+    let files = if pos.len() > 1 {
+        pos[1..].to_vec()
+    } else {
+        Vec::new()
+    };
     let ast = match parse_jq_expr(&expr_str) {
         Ok(a) => a,
         Err(e) => {
@@ -694,7 +699,9 @@ fn tokenize_jq(src: &str) -> Result<Vec<JqTok>, String> {
             continue;
         }
 
-        if ch.is_ascii_digit() || (ch == '.' && bytes.get(i + 1).is_some_and(|b| b.is_ascii_digit())) {
+        if ch.is_ascii_digit()
+            || (ch == '.' && bytes.get(i + 1).is_some_and(|b| b.is_ascii_digit()))
+        {
             let start = i;
             let mut is_float = false;
             if ch == '.' {
@@ -704,7 +711,10 @@ fn tokenize_jq(src: &str) -> Result<Vec<JqTok>, String> {
             while i < bytes.len() && bytes[i].is_ascii_digit() {
                 i += 1;
             }
-            if i < bytes.len() && bytes[i] == b'.' && bytes.get(i + 1).is_some_and(|b| b.is_ascii_digit()) {
+            if i < bytes.len()
+                && bytes[i] == b'.'
+                && bytes.get(i + 1).is_some_and(|b| b.is_ascii_digit())
+            {
                 is_float = true;
                 i += 1;
                 while i < bytes.len() && bytes[i].is_ascii_digit() {
@@ -975,7 +985,10 @@ impl JqParser {
                     JqTokKind::LParen => {
                         let (k_expr, k_h) = self.parse_expr(0, true, depth + 1)?;
                         self.expect(&JqTokKind::RParen, "jq: unmatched '(' in object key")?;
-                        self.expect(&JqTokKind::Colon, "jq: expected ':' after dynamic object key")?;
+                        self.expect(
+                            &JqTokKind::Colon,
+                            "jq: expected ':' after dynamic object key",
+                        )?;
                         let (v_expr, v_h) = self.parse_expr(0, false, depth + 1)?;
                         max_child_h = max_child_h.max(k_h).max(v_h);
                         (JqKey::Dynamic(k_expr), v_expr)
@@ -1022,7 +1035,10 @@ impl JqParser {
             }
             let (then_br, t_h) = self.parse_expr(0, true, depth + 1)?;
             branches.push((cond, c_h, then_br, t_h));
-            if self.peek().is_some_and(|t| matches!(&t.kind, JqTokKind::Ident(s) if s == "elif")) {
+            if self
+                .peek()
+                .is_some_and(|t| matches!(&t.kind, JqTokKind::Ident(s) if s == "elif"))
+            {
                 self.pos += 1;
                 continue;
             }
@@ -1057,14 +1073,17 @@ impl JqParser {
             "empty" => Ok((JqExpr::Empty, 1)),
             "if" => self.parse_if_expr(depth),
             "length" | "keys" | "keys_unsorted" | "values" | "type" | "reverse" | "unique"
-            | "add" | "min" | "max" | "to_entries" | "from_entries"
-            | "tonumber" | "tostring" | "not" | "sort" | "ascii_downcase" | "ascii_upcase" => {
+            | "add" | "min" | "max" | "to_entries" | "from_entries" | "tonumber" | "tostring"
+            | "not" | "sort" | "ascii_downcase" | "ascii_upcase" => {
                 Ok((JqExpr::Builtin(name, None), 1))
             }
             "first" | "last" | "any" | "all" | "flatten" => {
                 if self.eat(&JqTokKind::LParen) {
                     let (arg, arg_h) = self.parse_expr(0, true, depth + 1)?;
-                    self.expect(&JqTokKind::RParen, &format!("jq: unmatched '(' in '{name}'"))?;
+                    self.expect(
+                        &JqTokKind::RParen,
+                        &format!("jq: unmatched '(' in '{name}'"),
+                    )?;
                     Ok((
                         JqExpr::Builtin(name, Some(Box::new(arg))),
                         Self::check_height(1 + arg_h)?,
@@ -1073,11 +1092,17 @@ impl JqParser {
                     Ok((JqExpr::Builtin(name, None), 1))
                 }
             }
-            "select" | "map" | "sort_by" | "group_by" | "has" | "contains"
-            | "startswith" | "endswith" | "test" | "split" | "join" => {
-                self.expect(&JqTokKind::LParen, &format!("jq: '{name}' requires '(...)' argument"))?;
+            "select" | "map" | "sort_by" | "group_by" | "has" | "contains" | "startswith"
+            | "endswith" | "test" | "split" | "join" => {
+                self.expect(
+                    &JqTokKind::LParen,
+                    &format!("jq: '{name}' requires '(...)' argument"),
+                )?;
                 let (arg, arg_h) = self.parse_expr(0, true, depth + 1)?;
-                self.expect(&JqTokKind::RParen, &format!("jq: unmatched '(' in '{name}'"))?;
+                self.expect(
+                    &JqTokKind::RParen,
+                    &format!("jq: unmatched '(' in '{name}'"),
+                )?;
                 Ok((
                     JqExpr::Builtin(name, Some(Box::new(arg))),
                     Self::check_height(1 + arg_h)?,
@@ -1101,7 +1126,10 @@ impl JqParser {
             };
             self.expect(&JqTokKind::RBrack, "jq: unmatched '['")?;
             let opt = self.eat(&JqTokKind::Question);
-            Ok((JqExpr::Slice(None, end_e, opt), Self::check_height(1 + end_h)?))
+            Ok((
+                JqExpr::Slice(None, end_e, opt),
+                Self::check_height(1 + end_h)?,
+            ))
         } else {
             let (idx_e, idx_h) = self.parse_expr(0, true, depth + 1)?;
             if self.eat(&JqTokKind::Colon) {
@@ -1120,14 +1148,19 @@ impl JqParser {
             } else {
                 self.expect(&JqTokKind::RBrack, "jq: unmatched '['")?;
                 let opt = self.eat(&JqTokKind::Question);
-                Ok((JqExpr::Index(Box::new(idx_e), opt), Self::check_height(1 + idx_h)?))
+                Ok((
+                    JqExpr::Index(Box::new(idx_e), opt),
+                    Self::check_height(1 + idx_h)?,
+                ))
             }
         }
     }
 
     #[inline(never)]
     fn parse_postfix_dot(&mut self) -> Result<JqExpr, String> {
-        let field_tok = self.next().ok_or_else(|| "jq: trailing '.' in path".to_string())?;
+        let field_tok = self
+            .next()
+            .ok_or_else(|| "jq: trailing '.' in path".to_string())?;
         if field_tok.ws_before {
             return Err("jq: unexpected whitespace after '.'".into());
         }
@@ -1141,7 +1174,9 @@ impl JqParser {
 
     #[inline(never)]
     fn parse_non_paren(&mut self, depth: usize) -> Result<(JqExpr, usize), String> {
-        let tok = self.next().ok_or_else(|| "jq: unexpected end of filter".to_string())?;
+        let tok = self
+            .next()
+            .ok_or_else(|| "jq: unexpected end of filter".to_string())?;
         match tok.kind {
             JqTokKind::Dot => Ok(self.parse_dot()),
             JqTokKind::Minus => self.parse_neg(depth),
@@ -1414,8 +1449,12 @@ fn jq_eval_binop(op: &str, lv: &Value, rv: &Value) -> Result<Value, String> {
         "==" => Ok(Value::Bool(jq_eq(lv, rv))),
         "!=" => Ok(Value::Bool(!jq_eq(lv, rv))),
         "<" => Ok(Value::Bool(jq_val_cmp(lv, rv) == std::cmp::Ordering::Less)),
-        "<=" => Ok(Value::Bool(jq_val_cmp(lv, rv) != std::cmp::Ordering::Greater)),
-        ">" => Ok(Value::Bool(jq_val_cmp(lv, rv) == std::cmp::Ordering::Greater)),
+        "<=" => Ok(Value::Bool(
+            jq_val_cmp(lv, rv) != std::cmp::Ordering::Greater,
+        )),
+        ">" => Ok(Value::Bool(
+            jq_val_cmp(lv, rv) == std::cmp::Ordering::Greater,
+        )),
         ">=" => Ok(Value::Bool(jq_val_cmp(lv, rv) != std::cmp::Ordering::Less)),
         "+" => match (lv, rv) {
             (Value::Number(a), Value::Number(b)) => {
@@ -1424,9 +1463,11 @@ fn jq_eval_binop(op: &str, lv: &Value, rv: &Value) -> Result<Value, String> {
                         return Ok(jq_i128_to_number(s));
                     }
                 }
-                Ok(Number::from_f64(a.as_f64().unwrap_or(0.0) + b.as_f64().unwrap_or(0.0))
-                    .map(Value::Number)
-                    .unwrap_or(Value::Null))
+                Ok(
+                    Number::from_f64(a.as_f64().unwrap_or(0.0) + b.as_f64().unwrap_or(0.0))
+                        .map(Value::Number)
+                        .unwrap_or(Value::Null),
+                )
             }
             (Value::String(a), Value::String(b)) => Ok(Value::String(format!("{a}{b}"))),
             (Value::Array(a), Value::Array(b)) => {
@@ -1455,9 +1496,11 @@ fn jq_eval_binop(op: &str, lv: &Value, rv: &Value) -> Result<Value, String> {
                         return Ok(jq_i128_to_number(s));
                     }
                 }
-                Ok(Number::from_f64(a.as_f64().unwrap_or(0.0) - b.as_f64().unwrap_or(0.0))
-                    .map(Value::Number)
-                    .unwrap_or(Value::Null))
+                Ok(
+                    Number::from_f64(a.as_f64().unwrap_or(0.0) - b.as_f64().unwrap_or(0.0))
+                        .map(Value::Number)
+                        .unwrap_or(Value::Null),
+                )
             }
             (Value::Array(a), Value::Array(b)) => Ok(Value::Array(
                 a.iter()
@@ -1478,9 +1521,11 @@ fn jq_eval_binop(op: &str, lv: &Value, rv: &Value) -> Result<Value, String> {
                         return Ok(jq_i128_to_number(s));
                     }
                 }
-                Ok(Number::from_f64(a.as_f64().unwrap_or(0.0) * b.as_f64().unwrap_or(0.0))
-                    .map(Value::Number)
-                    .unwrap_or(Value::Null))
+                Ok(
+                    Number::from_f64(a.as_f64().unwrap_or(0.0) * b.as_f64().unwrap_or(0.0))
+                        .map(Value::Number)
+                        .unwrap_or(Value::Null),
+                )
             }
             (Value::String(s), Value::Number(n)) | (Value::Number(n), Value::String(s)) => {
                 let count = n.as_i64().unwrap_or(0);
@@ -1734,7 +1779,12 @@ fn eval_jq_depth(
             let Some(sub) = inner else {
                 return Ok(vec![Value::Array(Vec::new())]);
             };
-            Ok(vec![Value::Array(eval_jq_depth(sub, input, depth + 1, abort)?)])
+            Ok(vec![Value::Array(eval_jq_depth(
+                sub,
+                input,
+                depth + 1,
+                abort,
+            )?)])
         }
         JqExpr::ObjCtor(fields) => {
             let mut objs: Vec<JqMap> = vec![JqMap::new()];
@@ -1771,7 +1821,10 @@ fn eval_jq_depth(
                 }
                 objs = next_objs;
             }
-            Ok(objs.into_iter().map(|m| Value::Object(Box::new(m))).collect())
+            Ok(objs
+                .into_iter()
+                .map(|m| Value::Object(Box::new(m)))
+                .collect())
         }
         JqExpr::BinOp(op, l, r) => {
             if op == "//" {
@@ -1838,23 +1891,33 @@ fn eval_jq_depth(
                 Value::Object(m) => {
                     let mut ks: Vec<String> = m.keys().cloned().collect();
                     ks.sort();
-                    Ok(vec![Value::Array(ks.into_iter().map(Value::String).collect())])
+                    Ok(vec![Value::Array(
+                        ks.into_iter().map(Value::String).collect(),
+                    )])
                 }
                 Value::Array(a) => Ok(vec![Value::Array(
-                    (0..a.len()).map(|i| Value::Number(Number::from(i))).collect(),
+                    (0..a.len())
+                        .map(|i| Value::Number(Number::from(i)))
+                        .collect(),
                 )]),
                 _ => Err("jq: keys requires array or object".into()),
             },
             "keys_unsorted" => match input {
-                Value::Object(m) => {
-                    Ok(vec![Value::Array(m.keys().cloned().map(Value::String).collect())])
-                }
+                Value::Object(m) => Ok(vec![Value::Array(
+                    m.keys().cloned().map(Value::String).collect(),
+                )]),
                 Value::Array(a) => Ok(vec![Value::Array(
-                    (0..a.len()).map(|i| Value::Number(Number::from(i))).collect(),
+                    (0..a.len())
+                        .map(|i| Value::Number(Number::from(i)))
+                        .collect(),
                 )]),
                 _ => Err("jq: keys_unsorted requires array or object".into()),
             },
-            "values" => Ok(if input.is_null() { Vec::new() } else { vec![input.clone()] }),
+            "values" => Ok(if input.is_null() {
+                Vec::new()
+            } else {
+                vec![input.clone()]
+            }),
             "type" => Ok(vec![Value::String(jq_type_name(input).into())]),
             "not" => Ok(vec![Value::Bool(!jq_truthy(input))]),
             "tostring" => Ok(vec![Value::String(match input {
@@ -1929,11 +1992,8 @@ fn eval_jq_depth(
                 let mut results = Vec::with_capacity(depths.len());
                 for max_d in depths {
                     let mut out = Vec::new();
-                    let mut stack: Vec<(usize, &Value)> = arr
-                        .iter()
-                        .rev()
-                        .map(|v| (0usize, v))
-                        .collect();
+                    let mut stack: Vec<(usize, &Value)> =
+                        arr.iter().rev().map(|v| (0usize, v)).collect();
                     while let Some((cur_d, item)) = stack.pop() {
                         if abort.load(Ordering::Relaxed) {
                             return Err("jq: aborted".into());
@@ -2152,7 +2212,10 @@ fn eval_jq_depth(
                 } else {
                     s.to_ascii_uppercase()
                 })]),
-                _ => Err(format!("jq: {name} requires string, got {}", jq_type_name(input))),
+                _ => Err(format!(
+                    "jq: {name} requires string, got {}",
+                    jq_type_name(input)
+                )),
             },
             "first" | "last" => {
                 let is_first = name == "first";
@@ -2164,7 +2227,10 @@ fn eval_jq_depth(
                     let picked = if is_first { arr.first() } else { arr.last() };
                     Ok(vec![picked.cloned().unwrap_or(Value::Null)])
                 } else {
-                    Err(format!("jq: {name} requires array, got {}", jq_type_name(input)))
+                    Err(format!(
+                        "jq: {name} requires array, got {}",
+                        jq_type_name(input)
+                    ))
                 }
             }
             "split" | "join" => {
@@ -2180,7 +2246,10 @@ fn eval_jq_depth(
                     .collect::<Result<_, _>>()?;
                 if name == "split" {
                     let Value::String(s) = input else {
-                        return Err(format!("jq: split requires string input, got {}", jq_type_name(input)));
+                        return Err(format!(
+                            "jq: split requires string input, got {}",
+                            jq_type_name(input)
+                        ));
                     };
                     Ok(seps
                         .into_iter()
@@ -2188,14 +2257,19 @@ fn eval_jq_depth(
                             let parts: Vec<Value> = if sep.is_empty() {
                                 s.chars().map(|c| Value::String(c.to_string())).collect()
                             } else {
-                                s.split(&sep).map(|p| Value::String(p.to_string())).collect()
+                                s.split(&sep)
+                                    .map(|p| Value::String(p.to_string()))
+                                    .collect()
                             };
                             Value::Array(parts)
                         })
                         .collect())
                 } else {
                     let Value::Array(arr) = input else {
-                        return Err(format!("jq: join requires array input, got {}", jq_type_name(input)));
+                        return Err(format!(
+                            "jq: join requires array input, got {}",
+                            jq_type_name(input)
+                        ));
                     };
                     let pieces: Vec<String> = arr
                         .iter()
@@ -2204,7 +2278,9 @@ fn eval_jq_depth(
                             Value::String(s) => Ok(s.clone()),
                             Value::Bool(b) => Ok(b.to_string()),
                             Value::Number(n) => Ok(n.to_string()),
-                            other => Err(format!("jq: cannot join {} element", jq_type_name(other))),
+                            other => {
+                                Err(format!("jq: cannot join {} element", jq_type_name(other)))
+                            }
                         })
                         .collect::<Result<_, _>>()?;
                     Ok(seps
@@ -2492,11 +2568,26 @@ fn cs_delegate_parameter_list(s: &str) -> Option<&str> {
 
 fn is_cs_declaration(line: &str, known_csharp: bool) -> bool {
     const CS_MODS: &[&str] = &[
-        "public", "internal", "protected", "private", "static", "sealed", "abstract", "partial",
-        "readonly", "unsafe", "file", "new", "ref",
+        "public",
+        "internal",
+        "protected",
+        "private",
+        "static",
+        "sealed",
+        "abstract",
+        "partial",
+        "readonly",
+        "unsafe",
+        "file",
+        "new",
+        "ref",
     ];
     let trimmed = line.trim_start();
-    if trimmed.is_empty() || trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with("/*") {
+    if trimmed.is_empty()
+        || trimmed.starts_with("//")
+        || trimmed.starts_with('#')
+        || trimmed.starts_with("/*")
+    {
         return false;
     }
     if line.len() - trimmed.len() > 8 {
@@ -2549,11 +2640,25 @@ fn is_cs_declaration(line: &str, known_csharp: bool) -> bool {
 
 fn is_java_declaration(line: &str) -> bool {
     const JAVA_MODS: &[&str] = &[
-        "public", "protected", "private", "static", "final", "abstract", "sealed", "non-sealed",
-        "strictfp", "synchronized", "native", "default",
+        "public",
+        "protected",
+        "private",
+        "static",
+        "final",
+        "abstract",
+        "sealed",
+        "non-sealed",
+        "strictfp",
+        "synchronized",
+        "native",
+        "default",
     ];
     let trimmed = line.trim_start();
-    if trimmed.is_empty() || trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with('*') {
+    if trimmed.is_empty()
+        || trimmed.starts_with("//")
+        || trimmed.starts_with("/*")
+        || trimmed.starts_with('*')
+    {
         return false;
     }
     if line.len() - trimmed.len() > 8 {
@@ -2586,12 +2691,36 @@ fn is_java_declaration(line: &str) -> bool {
 
 fn is_kotlin_declaration(line: &str) -> bool {
     const KT_MODS: &[&str] = &[
-        "public", "private", "protected", "internal", "open", "final", "abstract", "sealed",
-        "data", "enum", "inner", "value", "annotation", "expect", "actual", "external", "inline",
-        "suspend", "override", "operator", "infix", "tailrec", "companion",
+        "public",
+        "private",
+        "protected",
+        "internal",
+        "open",
+        "final",
+        "abstract",
+        "sealed",
+        "data",
+        "enum",
+        "inner",
+        "value",
+        "annotation",
+        "expect",
+        "actual",
+        "external",
+        "inline",
+        "suspend",
+        "override",
+        "operator",
+        "infix",
+        "tailrec",
+        "companion",
     ];
     let trimmed = line.trim_start();
-    if trimmed.is_empty() || trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with('*') {
+    if trimmed.is_empty()
+        || trimmed.starts_with("//")
+        || trimmed.starts_with("/*")
+        || trimmed.starts_with('*')
+    {
         return false;
     }
     if line.len() - trimmed.len() > 8 {
@@ -2645,7 +2774,11 @@ pub(crate) fn is_outline_line(ext: &str, line: &str) -> bool {
         return is_kotlin_declaration(line);
     }
     let trimmed = line.trim_start();
-    if trimmed.is_empty() || trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with("--") {
+    if trimmed.is_empty()
+        || trimmed.starts_with("//")
+        || trimmed.starts_with('#')
+        || trimmed.starts_with("--")
+    {
         return false;
     }
     let indent = line.len() - trimmed.len();
@@ -2701,16 +2834,16 @@ pub(crate) fn is_outline_line(ext: &str, line: &str) -> bool {
                     || trimmed.starts_with("export type ")
                     || trimmed.starts_with("type "))
         }
-        "go" => {
-            indent == 0 && (trimmed.starts_with("func ") || trimmed.starts_with("type "))
-        }
+        "go" => indent == 0 && (trimmed.starts_with("func ") || trimmed.starts_with("type ")),
         "c" | "cpp" | "cc" | "h" | "hpp" => {
             indent == 0
                 && (trimmed.starts_with("class ")
                     || trimmed.starts_with("struct ")
                     || trimmed.starts_with("enum ")
                     || trimmed.starts_with("namespace ")
-                    || (!trimmed.starts_with('#') && trimmed.contains('(') && (trimmed.ends_with('{') || trimmed.ends_with(')'))))
+                    || (!trimmed.starts_with('#')
+                        && trimmed.contains('(')
+                        && (trimmed.ends_with('{') || trimmed.ends_with(')'))))
         }
         _ => {
             indent == 0
@@ -2744,10 +2877,11 @@ pub(crate) fn run_outline_sync(
     cwd: &Path,
     ctx: &ExecCtx,
 ) -> (i32, String, String) {
-    let parsed = match PosixArgParser::parse("outline", OUTLINE_SPECS, args, ParseOptions::default()) {
-        Ok(p) => p,
-        Err(e) => return (1, String::new(), format!("{e}\n")),
-    };
+    let parsed =
+        match PosixArgParser::parse("outline", OUTLINE_SPECS, args, ParseOptions::default()) {
+            Ok(p) => p,
+            Err(e) => return (1, String::new(), format!("{e}\n")),
+        };
     if parsed.has("help") {
         return (
             0,
@@ -2886,7 +3020,10 @@ pub(crate) fn run_outline_sync(
         }
         let decoded = crate::encoding::decode_bytes_smart(&bytes, ctx.fallback_preference(), true);
         ctx.record_lossy_replacements(decoded.invalid_sequences);
-        let text = decoded.text.strip_prefix('\u{feff}').unwrap_or(&decoded.text);
+        let text = decoded
+            .text
+            .strip_prefix('\u{feff}')
+            .unwrap_or(&decoded.text);
         let disp = format_path_display(cwd, &file);
         let mut file_matched_outline = false;
         let is_md = is_markdown_ext(&ext);
@@ -2953,7 +3090,10 @@ pub(crate) fn run_outline_sync(
         }
     }
     if truncated {
-        let _ = writeln!(out, "... [truncated at {max_lines} outline lines — pass --max-lines 0 for all]");
+        let _ = writeln!(
+            out,
+            "... [truncated at {max_lines} outline lines — pass --max-lines 0 for all]"
+        );
     }
     for label in &explicit_unsupported {
         let _ = writeln!(err, "outline: no outline rules for {label}");
@@ -3041,11 +3181,7 @@ const SLICE_SPECS: &[FlagSpec] = &[
     FlagSpec::flag("help", Some('h'), Some("help")),
 ];
 
-pub(crate) fn run_slice_sync(
-    args: &[String],
-    cwd: &Path,
-    ctx: &ExecCtx,
-) -> (i32, String, String) {
+pub(crate) fn run_slice_sync(args: &[String], cwd: &Path, ctx: &ExecCtx) -> (i32, String, String) {
     let parsed = match PosixArgParser::parse("slice", SLICE_SPECS, args, ParseOptions::default()) {
         Ok(p) => p,
         Err(e) => return (1, String::new(), format!("{e}\n")),
@@ -3112,7 +3248,10 @@ pub(crate) fn run_slice_sync(
                 }
                 let s = start_l;
                 let e = end_l.min(lines.len());
-                out.push_str(&format!("==> {file_str}:{s}-{e} (of {}) <==\n", lines.len()));
+                out.push_str(&format!(
+                    "==> {file_str}:{s}-{e} (of {}) <==\n",
+                    lines.len()
+                ));
                 for lnum in s..=e {
                     let line = lines[lnum - 1].trim_end_matches('\r');
                     if show_nums {
@@ -3143,13 +3282,22 @@ mod tests {
 
         let no_abort = AtomicBool::new(false);
         let mul_mod = parse_jq_expr("10 * 2 % 6").unwrap();
-        assert_eq!(eval_jq(&mul_mod, &doc, &no_abort).unwrap(), vec![serde_json::json!(2)]);
+        assert_eq!(
+            eval_jq(&mul_mod, &doc, &no_abort).unwrap(),
+            vec![serde_json::json!(2)]
+        );
 
         let sub_add = parse_jq_expr("10 - 3 + 2").unwrap();
-        assert_eq!(eval_jq(&sub_add, &doc, &no_abort).unwrap(), vec![serde_json::json!(9)]);
+        assert_eq!(
+            eval_jq(&sub_add, &doc, &no_abort).unwrap(),
+            vec![serde_json::json!(9)]
+        );
 
         let neg_field = parse_jq_expr("-.a").unwrap();
-        assert_eq!(eval_jq(&neg_field, &doc, &no_abort).unwrap(), vec![serde_json::json!(-5)]);
+        assert_eq!(
+            eval_jq(&neg_field, &doc, &no_abort).unwrap(),
+            vec![serde_json::json!(-5)]
+        );
 
         let sci = parse_jq_expr("1e-5").unwrap();
         let sci_res = eval_jq(&sci, &doc, &no_abort).unwrap();
@@ -3209,7 +3357,10 @@ mod tests {
 
         // jq i64::MIN % -1 must not panic
         let mod_expr = parse_jq_expr("-9223372036854775808 % -1").unwrap();
-        assert_eq!(eval_jq(&mod_expr, &Value::Null, &AtomicBool::new(false)).unwrap(), vec![serde_json::json!(0)]);
+        assert_eq!(
+            eval_jq(&mod_expr, &Value::Null, &AtomicBool::new(false)).unwrap(),
+            vec![serde_json::json!(0)]
+        );
 
         // outline includes Rust pub(crate), pub(super), unsafe fn, const fn, but still excludes pub use
         assert!(is_outline_line("rs", "pub(crate) fn helper() {}"));
@@ -3223,11 +3374,14 @@ mod tests {
 
     #[test]
     fn outline_match_filters_declarations_before_the_line_limit() {
-        let base = std::env::temp_dir().join(format!("fastsh_outline_match_{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_outline_match_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
         let file = "path_only.rs";
-        let mut source: String = (0..200).map(|i| format!("fn filler_{i}() {{}}\n")).collect();
+        let mut source: String = (0..200)
+            .map(|i| format!("fn filler_{i}() {{}}\n"))
+            .collect();
         source.push_str("pub fn pick_one() {\n    body_only();\n}\npub fn pick_two() {}\n");
         fs::write(base.join(file), source).unwrap();
         let ctx = ExecCtx {
@@ -3249,7 +3403,10 @@ mod tests {
         let pattern = r"^pub fn pick_(one|two)\(\)";
         let (code, out, err) = run(&["--match", pattern, "-n", "1", file]);
         assert_eq!(code, 0, "{err}");
-        assert_eq!(out.lines().next(), Some("path_only.rs:201: pub fn pick_one()"));
+        assert_eq!(
+            out.lines().next(),
+            Some("path_only.rs:201: pub fn pick_one()")
+        );
         assert!(out.contains("truncated at 1") && !out.contains("pick_two"));
 
         let (code, out, err) = run(&["-n", "0", "--match", pattern, file]);
@@ -3275,11 +3432,16 @@ mod tests {
 
     #[test]
     fn outline_strips_utf8_bom_on_line_one_and_jq_respects_abort() {
-        let base = std::env::temp_dir().join(format!("fastsh_code_bom_abort_{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_code_bom_abort_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
         let rs = base.join("bom.rs");
-        fs::write(&rs, "\u{FEFF}pub fn bom_first_line() {}\npub fn second_line() {}\n").unwrap();
+        fs::write(
+            &rs,
+            "\u{FEFF}pub fn bom_first_line() {}\npub fn second_line() {}\n",
+        )
+        .unwrap();
 
         let ctx = ExecCtx {
             stats: Arc::new(crate::shell::ExecStats::default()),
@@ -3289,7 +3451,10 @@ mod tests {
         };
         let (c, out, err) = run_outline_sync(&["bom.rs".into()], &base, &ctx);
         assert_eq!(c, 0, "err: {err}");
-        assert!(out.contains("bom.rs:1: pub fn bom_first_line()"), "out: {out}");
+        assert!(
+            out.contains("bom.rs:1: pub fn bom_first_line()"),
+            "out: {out}"
+        );
         assert!(out.contains("bom.rs:2: pub fn second_line()"), "out: {out}");
         assert!(!out.contains('\u{FEFF}'));
 
@@ -3307,13 +3472,22 @@ mod tests {
 
         // 1. Exact 64-bit integer equality & arithmetic (9007199254740992 != 9007199254740993)
         let neq = parse_jq_expr("9007199254740992 != 9007199254740993").unwrap();
-        assert_eq!(eval_jq(&neq, &Value::Null, &no_abort).unwrap(), vec![serde_json::json!(true)]);
+        assert_eq!(
+            eval_jq(&neq, &Value::Null, &no_abort).unwrap(),
+            vec![serde_json::json!(true)]
+        );
 
         let eq = parse_jq_expr("9007199254740992 == 9007199254740993").unwrap();
-        assert_eq!(eval_jq(&eq, &Value::Null, &no_abort).unwrap(), vec![serde_json::json!(false)]);
+        assert_eq!(
+            eval_jq(&eq, &Value::Null, &no_abort).unwrap(),
+            vec![serde_json::json!(false)]
+        );
 
         let add64 = parse_jq_expr("9007199254740992 + 1 == 9007199254740993").unwrap();
-        assert_eq!(eval_jq(&add64, &Value::Null, &no_abort).unwrap(), vec![serde_json::json!(true)]);
+        assert_eq!(
+            eval_jq(&add64, &Value::Null, &no_abort).unwrap(),
+            vec![serde_json::json!(true)]
+        );
 
         // 2. [1,2,3] | add -> 6 (exact integer, not 6.0)
         let add_expr = parse_jq_expr("[1,2,3] | add").unwrap();
@@ -3353,7 +3527,14 @@ mod tests {
         );
 
         // 5. Fail-closed jq syntax errors (exit 3)
-        for bad in ["", "1 +", "((1)", "unknown_func", "\"unterminated", "select()"] {
+        for bad in [
+            "",
+            "1 +",
+            "((1)",
+            "unknown_func",
+            "\"unterminated",
+            "select()",
+        ] {
             assert!(parse_jq_expr(bad).is_err(), "expected error for `{bad}`");
         }
         let bad_cli = crate::shell::run_command("printf '{}' | jq '1 +'", None, None)
@@ -3372,11 +3553,16 @@ mod tests {
         assert_eq!(jq_rcs.exit_code, 0, "stderr: {}", jq_rcs.stderr);
         assert_eq!(jq_rcs.stdout.trim(), "b");
 
-        let base = std::env::temp_dir().join(format!("fastsh_code_t2_flags_{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("fastsh_code_t2_flags_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
         let file = base.join("sample.rs");
-        fs::write(&file, "fn f1() {}\nfn f2() {}\nfn f3() {}\nfn f4() {}\nfn f5() {}\n").unwrap();
+        fs::write(
+            &file,
+            "fn f1() {}\nfn f2() {}\nfn f3() {}\nfn f4() {}\nfn f5() {}\n",
+        )
+        .unwrap();
         let cwd_str = base.to_string_lossy().into_owned();
 
         let slice_c5 = crate::shell::run_command("slice -C1 sample.rs:3", Some(&cwd_str), None)
@@ -3387,9 +3573,10 @@ mod tests {
         assert!(slice_c5.stdout.contains("4: fn f4()"));
         assert!(!slice_c5.stdout.contains("5: fn f5()"));
 
-        let slice_eq = crate::shell::run_command("slice --context=1 sample.rs:3", Some(&cwd_str), None)
-            .await
-            .unwrap();
+        let slice_eq =
+            crate::shell::run_command("slice --context=1 sample.rs:3", Some(&cwd_str), None)
+                .await
+                .unwrap();
         assert_eq!(slice_eq.exit_code, 0, "stderr: {}", slice_eq.stderr);
         assert!(slice_eq.stdout.contains("2: fn f2()"));
 
@@ -3446,28 +3633,48 @@ mod tests {
         );
 
         let repo_str = repo.to_string_lossy().into_owned();
-        let cold = crate::shell::run_command_with_root("outline .", Some(&repo_str), None, Some(&repo))
-            .await
-            .unwrap();
+        let cold =
+            crate::shell::run_command_with_root("outline .", Some(&repo_str), None, Some(&repo))
+                .await
+                .unwrap();
         assert_eq!(cold.exit_code, 0, "stderr: {}", cold.stderr);
         assert!(cold.stdout.contains("visible_api"), "cold: {}", cold.stdout);
-        assert!(!cold.stdout.contains("ignored_dir_api"), "cold: {}", cold.stdout);
-        assert!(!cold.stdout.contains("ignored_sub_api"), "cold: {}", cold.stdout);
-        assert!(!cold.stdout.contains("hidden_api"), "cold: {}", cold.stdout);
-        assert!(!cold.stdout.contains("outside_secret"), "cold: {}", cold.stdout);
         assert!(
-            cold.hint.as_deref().unwrap_or("").contains("hidden/ignored skipped"),
+            !cold.stdout.contains("ignored_dir_api"),
+            "cold: {}",
+            cold.stdout
+        );
+        assert!(
+            !cold.stdout.contains("ignored_sub_api"),
+            "cold: {}",
+            cold.stdout
+        );
+        assert!(!cold.stdout.contains("hidden_api"), "cold: {}", cold.stdout);
+        assert!(
+            !cold.stdout.contains("outside_secret"),
+            "cold: {}",
+            cold.stdout
+        );
+        assert!(
+            cold.hint
+                .as_deref()
+                .unwrap_or("")
+                .contains("hidden/ignored skipped"),
             "hint: {:?}",
             cold.hint
         );
 
-        let warm = crate::shell::run_command_with_root("outline .", Some(&repo_str), None, Some(&repo))
-            .await
-            .unwrap();
+        let warm =
+            crate::shell::run_command_with_root("outline .", Some(&repo_str), None, Some(&repo))
+                .await
+                .unwrap();
         assert_eq!(warm.exit_code, 0, "stderr: {}", warm.stderr);
         assert_eq!(warm.stdout, cold.stdout);
         assert!(
-            warm.hint.as_deref().unwrap_or("").contains("hidden/ignored skipped"),
+            warm.hint
+                .as_deref()
+                .unwrap_or("")
+                .contains("hidden/ignored skipped"),
             "warm hint: {:?}",
             warm.hint
         );
@@ -3479,7 +3686,11 @@ mod tests {
             .unwrap();
         assert_eq!(sub.exit_code, 0, "stderr: {}", sub.stderr);
         assert!(sub.stdout.contains("visible_api"), "sub: {}", sub.stdout);
-        assert!(!sub.stdout.contains("ignored_sub_api"), "sub: {}", sub.stdout);
+        assert!(
+            !sub.stdout.contains("ignored_sub_api"),
+            "sub: {}",
+            sub.stdout
+        );
 
         crate::workspace_cache::global().unwatch_root(&repo);
         crate::workspace_cache::global().unwatch_root(&repo.join("src"));
@@ -3504,29 +3715,50 @@ mod tests {
             (r#".flag // "none""#, vec![serde_json::json!("none")]),
             (r#".zero // "none""#, vec![serde_json::json!(0)]),
             (r#".empty_str // "none""#, vec![serde_json::json!("")]),
-            (r#".hooks // .flag // .nested.b // "fb""#, vec![serde_json::json!("val")]),
-            (r#"empty // "fallback""#, vec![serde_json::json!("fallback")]),
-            (r#"(null, 1, false, 2) // 9"#, vec![serde_json::json!(1), serde_json::json!(2)]),
+            (
+                r#".hooks // .flag // .nested.b // "fb""#,
+                vec![serde_json::json!("val")],
+            ),
+            (
+                r#"empty // "fallback""#,
+                vec![serde_json::json!("fallback")],
+            ),
+            (
+                r#"(null, 1, false, 2) // 9"#,
+                vec![serde_json::json!(1), serde_json::json!(2)],
+            ),
             (r#"(null, false) // 9"#, vec![serde_json::json!(9)]),
             (r#"1 // (1 / 0)"#, vec![serde_json::json!(1)]),
-            (r#"{h: (.hooks // "none"), z: .zero // 99}"#, vec![serde_json::json!({"h": "none", "z": 0})]),
-            (r#"1, null // 2"#, vec![serde_json::json!(1), serde_json::json!(2)]),
+            (
+                r#"{h: (.hooks // "none"), z: .zero // 99}"#,
+                vec![serde_json::json!({"h": "none", "z": 0})],
+            ),
+            (
+                r#"1, null // 2"#,
+                vec![serde_json::json!(1), serde_json::json!(2)],
+            ),
         ] {
             let ast = parse_jq_expr(expr).unwrap();
-            assert_eq!(eval_jq(&ast, &doc, &no_abort).unwrap(), expected, "expr: {expr}");
+            assert_eq!(
+                eval_jq(&ast, &doc, &no_abort).unwrap(),
+                expected,
+                "expr: {expr}"
+            );
         }
 
         // 2. jq -n / --null-input via CLI without stdin
-        let jq_n = crate::shell::run_command(r#"jq -n '{"a": 1, "b": (null // "fb")}'"#, None, None)
-            .await
-            .unwrap();
+        let jq_n =
+            crate::shell::run_command(r#"jq -n '{"a": 1, "b": (null // "fb")}'"#, None, None)
+                .await
+                .unwrap();
         assert_eq!(jq_n.exit_code, 0, "stderr: {}", jq_n.stderr);
         let parsed_val: Value = serde_json::from_str(&jq_n.stdout).unwrap();
         assert_eq!(parsed_val, serde_json::json!({"a": 1, "b": "fb"}));
 
-        let jq_long_n = crate::shell::run_command(r#"jq --null-input -c '{x: (2 + 3)}'"#, None, None)
-            .await
-            .unwrap();
+        let jq_long_n =
+            crate::shell::run_command(r#"jq --null-input -c '{x: (2 + 3)}'"#, None, None)
+                .await
+                .unwrap();
         assert_eq!(jq_long_n.exit_code, 0, "stderr: {}", jq_long_n.stderr);
         assert_eq!(jq_long_n.stdout.trim(), r#"{"x":5}"#);
 
@@ -3541,7 +3773,11 @@ mod tests {
         ] {
             let r = crate::shell::run_command(cmd, None, None).await.unwrap();
             assert_eq!(r.exit_code, 0, "cmd={cmd} stderr={}", r.stderr);
-            assert!(r.stdout.starts_with("usage: "), "cmd={cmd} out={}", r.stdout);
+            assert!(
+                r.stdout.starts_with("usage: "),
+                "cmd={cmd} out={}",
+                r.stdout
+            );
             assert!(r.stderr.is_empty(), "cmd={cmd} stderr={}", r.stderr);
         }
     }
@@ -3563,7 +3799,11 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r_plus.exit_code, 3, "stderr={}", r_plus.stderr);
-        assert!(r_plus.stderr.contains("maximum depth"), "stderr={}", r_plus.stderr);
+        assert!(
+            r_plus.stderr.contains("maximum depth"),
+            "stderr={}",
+            r_plus.stderr
+        );
 
         let dot_13k = ".a".repeat(13_000);
         assert!(parse_jq_expr(&dot_13k).is_err());
@@ -3578,11 +3818,7 @@ mod tests {
         assert!(parse_jq_expr(&elif_5k).is_err());
 
         // Cross-precedence stacking (40 `*` + 40 `+` = height > MAX_JQ_DEPTH) must not bypass height limit
-        let cross_prec = format!(
-            "{}+{}",
-            vec!["1"; 41].join("*"),
-            vec!["1"; 40].join("+")
-        );
+        let cross_prec = format!("{}+{}", vec!["1"; 41].join("*"), vec!["1"; 40].join("+"));
         assert!(parse_jq_expr(&cross_prec).is_err());
 
         // 3. Tight-stack guard (512 KiB in debug -> guarantees wide ARM64 2 MiB headroom)
@@ -3731,22 +3967,54 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r_cs.exit_code, 0);
-        assert!(r_cs.stdout.contains("namespace App.Core;"), "out={}", r_cs.stdout);
+        assert!(
+            r_cs.stdout.contains("namespace App.Core;"),
+            "out={}",
+            r_cs.stdout
+        );
         assert!(r_cs.stdout.contains("class Engine"), "out={}", r_cs.stdout);
-        assert!(r_cs.stdout.contains("record struct Point"), "out={}", r_cs.stdout);
-        assert!(r_cs.stdout.contains("delegate Task<int> Handler"), "out={}", r_cs.stdout);
+        assert!(
+            r_cs.stdout.contains("record struct Point"),
+            "out={}",
+            r_cs.stdout
+        );
+        assert!(
+            r_cs.stdout.contains("delegate Task<int> Handler"),
+            "out={}",
+            r_cs.stdout
+        );
 
-        let r_jv = crate::shell::run_command("outline App.java Main.kt GUIDE.md", Some(&cwd_s), None)
-            .await
-            .unwrap();
+        let r_jv =
+            crate::shell::run_command("outline App.java Main.kt GUIDE.md", Some(&cwd_s), None)
+                .await
+                .unwrap();
         assert_eq!(r_jv.exit_code, 0);
         assert!(r_jv.stdout.contains("record User"), "out={}", r_jv.stdout);
-        assert!(r_jv.stdout.contains("data class Item"), "out={}", r_jv.stdout);
-        assert!(r_jv.stdout.contains("suspend fun <T> load"), "out={}", r_jv.stdout);
+        assert!(
+            r_jv.stdout.contains("data class Item"),
+            "out={}",
+            r_jv.stdout
+        );
+        assert!(
+            r_jv.stdout.contains("suspend fun <T> load"),
+            "out={}",
+            r_jv.stdout
+        );
         assert!(r_jv.stdout.contains("# Title"), "out={}", r_jv.stdout);
-        assert!(r_jv.stdout.contains("## Section Two"), "out={}", r_jv.stdout);
-        assert!(!r_jv.stdout.contains("# not a heading"), "fenced comment leaked: {}", r_jv.stdout);
-        assert!(!looks_like_code_symbol("# Title"), "Markdown heading must not pollute looks_like_code_symbol");
+        assert!(
+            r_jv.stdout.contains("## Section Two"),
+            "out={}",
+            r_jv.stdout
+        );
+        assert!(
+            !r_jv.stdout.contains("# not a heading"),
+            "fenced comment leaked: {}",
+            r_jv.stdout
+        );
+        assert!(
+            !looks_like_code_symbol("# Title"),
+            "Markdown heading must not pollute looks_like_code_symbol"
+        );
 
         let r_unsup = crate::shell::run_command("outline notes.xyz", Some(&cwd_s), None)
             .await
@@ -3754,7 +4022,9 @@ mod tests {
         assert_eq!(r_unsup.exit_code, 0);
         assert!(r_unsup.stdout.is_empty());
         assert!(
-            r_unsup.stderr.contains("outline: no outline rules for .xyz"),
+            r_unsup
+                .stderr
+                .contains("outline: no outline rules for .xyz"),
             "stderr={}",
             r_unsup.stderr
         );

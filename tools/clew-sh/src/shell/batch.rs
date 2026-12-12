@@ -120,9 +120,7 @@ fn validate_batch_dag(jobs: &[BatchJob]) -> Result<(), String> {
     for (i, job) in jobs.iter().enumerate() {
         if let Some(ref id) = job.id {
             if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-                return Err(format!(
-                    "invalid job id '{id}' (must match [A-Za-z0-9_]+)"
-                ));
+                return Err(format!("invalid job id '{id}' (must match [A-Za-z0-9_]+)"));
             }
             if !id_lower.insert(id.to_ascii_lowercase()) {
                 return Err(format!(
@@ -389,7 +387,11 @@ pub async fn run_batch_with_opts_cancel(
                         job.cwd.as_deref(),
                         job.timeout_ms,
                         root,
-                        if dep_env.is_empty() { None } else { Some(&dep_env) },
+                        if dep_env.is_empty() {
+                            None
+                        } else {
+                            Some(&dep_env)
+                        },
                         dep_allowed_files,
                         job_cancel.clone(),
                     )

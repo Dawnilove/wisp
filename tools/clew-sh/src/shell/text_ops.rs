@@ -98,7 +98,11 @@ fn parse_human_sort_num(s: &str) -> f64 {
         return 0.0;
     }
     let base = trimmed[..end].parse::<f64>().unwrap_or(0.0);
-    let mul = match trimmed[end..].chars().next().map(|c| c.to_ascii_uppercase()) {
+    let mul = match trimmed[end..]
+        .chars()
+        .next()
+        .map(|c| c.to_ascii_uppercase())
+    {
         Some('K') => 1024.0,
         Some('M') => 1024.0 * 1024.0,
         Some('G') => 1024.0 * 1024.0 * 1024.0,
@@ -133,7 +137,11 @@ struct SortItem {
     keys: Vec<SortKeyVal>,
 }
 
-fn find_field_bounds(line: &str, field_sep: Option<char>, target_1based: usize) -> Option<(usize, usize)> {
+fn find_field_bounds(
+    line: &str,
+    field_sep: Option<char>,
+    target_1based: usize,
+) -> Option<(usize, usize)> {
     if target_1based == 0 {
         return None;
     }
@@ -242,7 +250,10 @@ fn sort_key_span(line: &str, spec: SortKeySpec, field_sep: Option<char>) -> (usi
     }
 }
 
-fn parse_key_endpoint<'a>(part: &'a str, full_spec: &str) -> Result<(usize, Option<usize>, &'a str), String> {
+fn parse_key_endpoint<'a>(
+    part: &'a str,
+    full_spec: &str,
+) -> Result<(usize, Option<usize>, &'a str), String> {
     let digits_end = part
         .find(|c: char| !c.is_ascii_digit())
         .unwrap_or(part.len());
@@ -394,9 +405,7 @@ pub(super) fn run_sort_sync(
         ignore_blanks: parsed.has("ignore_blanks"),
     };
     let unique = parsed.has("unique");
-    let field_sep = parsed
-        .last_str("field_sep")
-        .and_then(|v| v.chars().next());
+    let field_sep = parsed.last_str("field_sep").and_then(|v| v.chars().next());
 
     let mut key_specs: Vec<SortKeySpec> = Vec::new();
     for k in parsed.strs("key") {
@@ -610,7 +619,11 @@ pub(super) fn run_uniq_sync(
         }
         if let Err(e) = write_atomic_safe(&resolved, out.as_bytes(), ctx.root.as_deref(), true) {
             let _ = stderr.write_line(&format!("uniq: {out_raw}: {e}"));
-            return if e.kind() == std::io::ErrorKind::PermissionDenied { 1 } else { 2 };
+            return if e.kind() == std::io::ErrorKind::PermissionDenied {
+                1
+            } else {
+                2
+            };
         }
     } else if !out.is_empty() {
         let _ = stdout.write_all(out.as_bytes());
@@ -878,7 +891,10 @@ fn parse_sed_endpoint<'a>(
         let n: usize = trimmed[..num_end]
             .parse()
             .map_err(|_| "sed: invalid line number".to_string())?;
-        return Ok(Some((SedEndpoint::Line(n), trimmed[num_end..].trim_start())));
+        return Ok(Some((
+            SedEndpoint::Line(n),
+            trimmed[num_end..].trim_start(),
+        )));
     }
     Ok(None)
 }
@@ -949,7 +965,9 @@ fn bre_to_ere_parens(pat: &str) -> String {
     while let Some(ch) = chars.next() {
         if ch == '\\' {
             match chars.next() {
-                Some(esc @ ('(' | ')' | '{' | '}' | '+' | '?' | '|')) if !class_state.in_class() => {
+                Some(esc @ ('(' | ')' | '{' | '}' | '+' | '?' | '|'))
+                    if !class_state.in_class() =>
+                {
                     out.push(esc)
                 }
                 Some(next) => {
@@ -1029,7 +1047,9 @@ fn parse_sed_script(
                 for f in flags.chars() {
                     if f.is_ascii_digit() {
                         if digits_closed {
-                            return Err(format!("sed: multiple occurrence counts in s-flags '{flags}'"));
+                            return Err(format!(
+                                "sed: multiple occurrence counts in s-flags '{flags}'"
+                            ));
                         }
                         nth_digits.push(f);
                     } else {
@@ -1183,7 +1203,11 @@ pub(super) fn run_sed_sync(
     let suppress_default = parsed.has("quiet");
     let extended = parsed.has("extended");
     let in_place = parsed.last_str("in_place").map(str::to_string);
-    let mut scripts: Vec<String> = parsed.strs("expression").into_iter().map(str::to_string).collect();
+    let mut scripts: Vec<String> = parsed
+        .strs("expression")
+        .into_iter()
+        .map(str::to_string)
+        .collect();
     let mut pos_vec = parsed.into_positionals();
     // BSD `sed -i '' 's/a/b/' file` passes an empty string token as backup suffix after bare `-i`.
     if in_place.as_deref() == Some("") && pos_vec.first().is_some_and(|s| s.is_empty()) {
@@ -1318,9 +1342,7 @@ pub(super) fn run_sed_sync(
                         true,
                     );
                     if let Err(msg) = crate::encoding::verify_lossless_source_roundtrip(
-                        &raw_bytes,
-                        &decoded,
-                        src_enc,
+                        &raw_bytes, &decoded, src_enc,
                     ) {
                         let _ = stderr.write_line(&format!("sed: {f}: {msg}"));
                         code = 2;
@@ -1345,7 +1367,8 @@ pub(super) fn run_sed_sync(
                         let bak_cand = PathBuf::from(bak_os);
                         let bak_path = match ctx.root {
                             Some(ref r) => {
-                                match check_path_within_root_access(r, &bak_cand, PathAccess::Write) {
+                                match check_path_within_root_access(r, &bak_cand, PathAccess::Write)
+                                {
                                     Ok(b) => b,
                                     Err(msg) => {
                                         let _ = stderr.write_line(&msg);
@@ -1364,11 +1387,13 @@ pub(super) fn run_sed_sync(
                             continue;
                         }
                     }
-                    if let Err(e) =
-                        write_atomic_safe(&clean, &encoded, ctx.root.as_deref(), true)
-                    {
+                    if let Err(e) = write_atomic_safe(&clean, &encoded, ctx.root.as_deref(), true) {
                         let _ = stderr.write_line(&format!("sed: {f}: {e}"));
-                        code = if e.kind() == std::io::ErrorKind::PermissionDenied { 1 } else { 2 };
+                        code = if e.kind() == std::io::ErrorKind::PermissionDenied {
+                            1
+                        } else {
+                            2
+                        };
                     }
                 }
                 Err(e) => {
@@ -1401,7 +1426,11 @@ pub(super) const DIFF_FLAGS: &[FlagSpec] = &[
     FlagSpec::flag("new_file", Some('N'), Some("new-file")),
     FlagSpec::flag("brief", Some('q'), Some("brief")),
     FlagSpec::flag("ignore_case", Some('i'), Some("ignore-case")),
-    FlagSpec::flag("ignore_space_change", Some('b'), Some("ignore-space-change")),
+    FlagSpec::flag(
+        "ignore_space_change",
+        Some('b'),
+        Some("ignore-space-change"),
+    ),
     FlagSpec::flag("ignore_all_space", Some('w'), Some("ignore-all-space")),
     FlagSpec::flag("strip_trailing_cr", None, Some("strip-trailing-cr")),
     FlagSpec::usize_range("context", Some('U'), None, 0, usize::MAX),
@@ -1645,7 +1674,8 @@ pub(super) fn run_diff_sync(
     let files = parsed.into_positionals();
 
     if files.len() != 2 {
-        let _ = stderr.write_line("diff: expected 2 file arguments (usage: diff [-u] <file1> <file2>)");
+        let _ =
+            stderr.write_line("diff: expected 2 file arguments (usage: diff [-u] <file1> <file2>)");
         return 2;
     }
 

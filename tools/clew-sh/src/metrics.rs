@@ -150,8 +150,7 @@ impl NaiveDate {
         let day: u8 = s[8..10]
             .parse()
             .map_err(|_| format!("invalid date '{s}': expected YYYY-MM-DD"))?;
-        Self::from_ymd_opt(year, month, day)
-            .ok_or_else(|| format!("invalid calendar date '{s}'"))
+        Self::from_ymd_opt(year, month, day).ok_or_else(|| format!("invalid calendar date '{s}'"))
     }
 
     pub fn add_days(self, delta: i64) -> Self {
@@ -506,8 +505,13 @@ impl SavingsConfig {
                     min_rate = min_rate.min(p.rate);
                     max_rate = max_rate.max(p.rate);
                 }
-                let (mut denom, mut weighted, mut weighted_low, mut weighted_high, mut mapped_tokens) =
-                    (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
+                let (
+                    mut denom,
+                    mut weighted,
+                    mut weighted_low,
+                    mut weighted_high,
+                    mut mapped_tokens,
+                ) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
                 let mut distinct: Vec<&'static str> = Vec::new();
                 for c in by_client {
                     let tok = (c.shell_trimmed_b as f64) / self.shell_bytes_per_token.max(1.0)
@@ -536,7 +540,14 @@ impl SavingsConfig {
                 }
                 if denom <= 0.0 {
                     let money = (total_f / 1_000_000.0) * self.rate_per_m;
-                    (self.rate_per_m, label_of(self.preset), false, 0.0, money, money)
+                    (
+                        self.rate_per_m,
+                        label_of(self.preset),
+                        false,
+                        0.0,
+                        money,
+                        money,
+                    )
                 } else {
                     let mapped_share = (mapped_tokens / denom).clamp(0.0, 1.0);
                     let single_mapped = mapped_share >= 1.0 - 1e-9 && distinct.len() == 1;
@@ -620,7 +631,10 @@ pub fn metrics_enabled() -> bool {
         // Privacy-by-default for clew: opt-in via CLEW_SH_METRICS=1 (or legacy FASTSH_METRICS=1).
         let enabled = |name: &str| {
             std::env::var(name).ok().is_some_and(|v| {
-                matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+                matches!(
+                    v.trim().to_ascii_lowercase().as_str(),
+                    "1" | "true" | "yes" | "on"
+                )
             })
         };
         enabled("CLEW_SH_METRICS") || enabled("FASTSH_METRICS")
@@ -869,8 +883,12 @@ fn acquire_ledger_lock_with_timeout(
         .ok()?;
     #[cfg(windows)]
     {
-        let flags =
-            LOCKFILE_FAIL_IMMEDIATELY | if exclusive { LOCKFILE_EXCLUSIVE_LOCK } else { 0 };
+        let flags = LOCKFILE_FAIL_IMMEDIATELY
+            | if exclusive {
+                LOCKFILE_EXCLUSIVE_LOCK
+            } else {
+                0
+            };
         let deadline = Instant::now() + timeout;
         let mut backoff_ms = 2u64;
         loop {
@@ -1188,10 +1206,7 @@ fn is_user_profile_root_shape(norm_lower: &str) -> bool {
         .filter(|seg| !seg.is_empty())
         .collect();
     // `c:\users\<name>` (3 parts) or `\users\<name>` / `\home\<name>` (2 parts)
-    (parts.len() == 3
-        && parts[0].len() == 2
-        && parts[0].ends_with(':')
-        && parts[1] == "users")
+    (parts.len() == 3 && parts[0].len() == 2 && parts[0].ends_with(':') && parts[1] == "users")
         || (parts.len() == 2 && (parts[0] == "users" || parts[0] == "home"))
 }
 
@@ -1264,9 +1279,7 @@ fn is_env_assignment_tok(tok: &str) -> bool {
     if let Some((name, _)) = tok.split_once('=') {
         !name.is_empty()
             && !name.starts_with('-')
-            && name
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
     } else {
         false
     }
@@ -1514,7 +1527,7 @@ fn is_known_op_verb(verb: &str) -> bool {
             | "yq"
             | "zip"
             | "zsh"
-    )
+        )
 }
 
 fn clean_verb(raw: &str) -> Option<String> {
@@ -1783,7 +1796,10 @@ fn is_command_wrapper(verb: &str) -> bool {
 /// Whether `flag` of `wrapper` consumes the following token as its value.
 fn wrapper_flag_takes_value(wrapper: &str, flag: &str) -> bool {
     match wrapper {
-        "env" => matches!(flag, "-u" | "-C" | "-S" | "--unset" | "--chdir" | "--split-string"),
+        "env" => matches!(
+            flag,
+            "-u" | "-C" | "-S" | "--unset" | "--chdir" | "--split-string"
+        ),
         "nice" => matches!(flag, "-n" | "--adjustment"),
         "timeout" => matches!(flag, "-s" | "-k" | "--signal" | "--kill-after"),
         "exec" => flag == "-a",
@@ -1854,11 +1870,7 @@ fn segment_primary_verb(seg: &str) -> Option<String> {
                 skip_value = needs_target;
                 continue;
             }
-            if tok.ends_with(')')
-                && tok != ")"
-                && !tok.starts_with('(')
-                && !tok.starts_with('$')
-            {
+            if tok.ends_with(')') && tok != ")" && !tok.starts_with('(') && !tok.starts_with('$') {
                 // Case arm pattern like `win*)` or `*)`.
                 continue;
             }
@@ -2071,15 +2083,17 @@ pub fn build_batch_event(
     let op_sig = match first_fail_sig_src {
         Some((ref fp, cmd)) => hash_op_sig(fp, cmd),
         None => {
-            let joined: String = jobs.iter().map(|j| j.cmd.trim()).collect::<Vec<_>>().join(";");
+            let joined: String = jobs
+                .iter()
+                .map(|j| j.cmd.trim())
+                .collect::<Vec<_>>()
+                .join(";");
             hash_op_sig(&project, &joined)
         }
     };
 
     let sent_b = formatted.sent_bytes as u64;
-    let effective_raw_b = per_job_raw_sum
-        .max(formatted.raw_bytes as u64)
-        .max(sent_b);
+    let effective_raw_b = per_job_raw_sum.max(formatted.raw_bytes as u64).max(sent_b);
 
     MetricEvent {
         v: SCHEMA_VERSION,
@@ -2164,7 +2178,15 @@ pub fn aggregate(
     agents: Vec<AgentStatus>,
     now_ms: u64,
 ) -> DashboardSnapshot {
-    aggregate_with_alerts_since(events, window, client_filter, project_filter, agents, now_ms, 0)
+    aggregate_with_alerts_since(
+        events,
+        window,
+        client_filter,
+        project_filter,
+        agents,
+        now_ms,
+        0,
+    )
 }
 
 #[cfg(test)]
@@ -2371,8 +2393,7 @@ pub fn aggregate_with_date_range(
         ent.failed += e.failed as u64;
         ent.last_seen = Some(ent.last_seen.map_or(e.ts, |prev| prev.max(e.ts)));
     }
-    let agent_lookup: HashMap<&str, &AgentStatus> =
-        agents.iter().map(|a| (a.id, a)).collect();
+    let agent_lookup: HashMap<&str, &AgentStatus> = agents.iter().map(|a| (a.id, a)).collect();
 
     let mut all_row_ids: HashSet<String> = client_map.keys().cloned().collect();
     for a in &agents {
@@ -2495,8 +2516,7 @@ pub fn aggregate_with_date_range(
     recent.sort_by_key(|a| std::cmp::Reverse(a.ts));
     recent.truncate(50);
 
-    let savings_estimate =
-        DEFAULT_SAVINGS_CONFIG.estimate_for(&totals, &agents, &by_client, None);
+    let savings_estimate = DEFAULT_SAVINGS_CONFIG.estimate_for(&totals, &agents, &by_client, None);
 
     DashboardSnapshot {
         window: if date_range.is_empty() {
@@ -2751,7 +2771,10 @@ fn detect_alerts(
             params.insert("total".to_string(), serde_json::json!(total));
             params.insert("verbs".to_string(), serde_json::json!(verbs));
             params.insert("client".to_string(), serde_json::json!(best_sample.client));
-            params.insert("project".to_string(), serde_json::json!(best_sample.project));
+            params.insert(
+                "project".to_string(),
+                serde_json::json!(best_sample.project),
+            );
             params.insert("sig".to_string(), serde_json::json!(sig_short));
             let client_disp = client_display_name(&best_sample.client);
             let detail = if total > best_streak {
@@ -2969,7 +2992,10 @@ fn build_host_spill_alert(risks: &[&MetricEvent], is_antigravity: bool) -> Diagn
     params.insert("antigravity".to_string(), serde_json::json!(is_antigravity));
     params.insert("project".to_string(), serde_json::json!(sample.project));
     params.insert("top_op".to_string(), serde_json::json!(top_op));
-    params.insert("top_ops".to_string(), serde_json::Value::Array(top_ops_json));
+    params.insert(
+        "top_ops".to_string(),
+        serde_json::Value::Array(top_ops_json),
+    );
     params.insert("top_ops_fmt".to_string(), serde_json::json!(top_ops_fmt));
     if !is_antigravity {
         params.insert("client".to_string(), serde_json::json!(sample.client));
@@ -3116,7 +3142,12 @@ pub fn format_stats_cli(snap: &DashboardSnapshot) -> String {
     if !snap.alerts.is_empty() {
         out.push_str("\nDiagnostics Alerts:\n");
         for a in &snap.alerts {
-            out.push_str(&format!("  [{}] {}: {}\n", a.severity.to_ascii_uppercase(), a.title, a.detail));
+            out.push_str(&format!(
+                "  [{}] {}: {}\n",
+                a.severity.to_ascii_uppercase(),
+                a.title,
+                a.detail
+            ));
         }
     }
     out
@@ -3126,7 +3157,13 @@ pub fn format_stats_cli(snap: &DashboardSnapshot) -> String {
 mod tests {
     use super::*;
 
-    fn mk_run_out(stdout: &str, used_ext: bool, exit_code: i32, web_raw: usize, cached: usize) -> RunOutput {
+    fn mk_run_out(
+        stdout: &str,
+        used_ext: bool,
+        exit_code: i32,
+        web_raw: usize,
+        cached: usize,
+    ) -> RunOutput {
         RunOutput {
             stdout: stdout.to_string(),
             raw_stdout_bytes: None,
@@ -3138,7 +3175,11 @@ mod tests {
             used_external: used_ext,
             reaped_helpers: 0,
             timed_out: false,
-            web_tag: if web_raw > 0 { Some("web · cached".into()) } else { None },
+            web_tag: if web_raw > 0 {
+                Some("web · cached".into())
+            } else {
+                None
+            },
             hint: None,
             source_ref: None,
             web_raw_bytes: web_raw,
@@ -3157,14 +3198,31 @@ mod tests {
             sent_bytes: 2_420,
             spilled: false,
         };
-        let ev = build_run_event("antigravity", "run", "fetch https://secret.example.com/private?token=abc", Some("C:\\my\\repos\\fastsh"), &out, &fmt);
+        let ev = build_run_event(
+            "antigravity",
+            "run",
+            "fetch https://secret.example.com/private?token=abc",
+            Some("C:\\my\\repos\\fastsh"),
+            &out,
+            &fmt,
+        );
         assert_eq!(ev.web_raw_b, 146_000);
-        assert_eq!(ev.effective_raw_b, 146_000, "must not add web_raw_b + raw_bytes");
+        assert_eq!(
+            ev.effective_raw_b, 146_000,
+            "must not add web_raw_b + raw_bytes"
+        );
         assert_eq!(ev.sent_b, 2_420);
         assert_eq!(ev.web_hits, 1);
         assert_eq!(ev.web_cached, 1);
 
-        let snap = aggregate(&[ev], TimeWindow::H24, None, None, Vec::new(), now_unix_ms());
+        let snap = aggregate(
+            &[ev],
+            TimeWindow::H24,
+            None,
+            None,
+            Vec::new(),
+            now_unix_ms(),
+        );
         assert_eq!(snap.totals.bytes_saved, 146_000 - 2_420);
         assert_eq!(snap.totals.web_trimmed_b, 146_000 - 2_420);
         assert_eq!(snap.totals.shell_trimmed_b, 0);
@@ -3172,7 +3230,8 @@ mod tests {
 
     #[test]
     fn privacy_scrub_strips_full_paths_and_raw_command_args() {
-        let project = sanitize_project(Some(concat!("C:\\Us", "ers\\AliceSecret\\repos\\my_app\\")));
+        let project =
+            sanitize_project(Some(concat!("C:\\Us", "ers\\AliceSecret\\repos\\my_app\\")));
         assert_eq!(project, "my_app");
         assert!(!project.contains("AliceSecret"));
         assert!(!project.contains("Users"));
@@ -3213,7 +3272,10 @@ mod tests {
 
     #[test]
     fn reader_skips_torn_or_corrupt_jsonl_lines() {
-        let tmp = std::env::temp_dir().join(format!("fastsh-metrics-corrupt-{}.jsonl", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!(
+            "fastsh-metrics-corrupt-{}.jsonl",
+            std::process::id()
+        ));
         let _ = fs::remove_file(&tmp);
 
         let out = mk_run_out("ok", false, 0, 0, 0);
@@ -3224,7 +3286,14 @@ mod tests {
             spilled: false,
         };
         let ev1 = build_run_event("cli", "cli", "echo ok", Some("F:\\repo\\demo"), &out, &fmt);
-        let ev2 = build_run_event("claude-code", "run", "rg foo", Some("F:\\repo\\demo"), &out, &fmt);
+        let ev2 = build_run_event(
+            "claude-code",
+            "run",
+            "rg foo",
+            Some("F:\\repo\\demo"),
+            &out,
+            &fmt,
+        );
 
         let content = format!(
             "{}\n{{\"v\":1,\"broken_torn_write\":\nnot json at all\n{}\n",
@@ -3255,27 +3324,61 @@ mod tests {
 
         // Fail twice inside different batches + once in `run` with the exact same failing sub-command!
         let batch_jobs_1 = vec![
-            BatchJob { id: None, cmd: "echo ok".into(), cwd: Some("F:\\w\\projA".into()), timeout_ms: None, after: vec![], after_any: vec![] },
-            BatchJob { id: None, cmd: "cargo test --locked".into(), cwd: Some("F:\\w\\projA".into()), timeout_ms: None, after: vec![], after_any: vec![] },
+            BatchJob {
+                id: None,
+                cmd: "echo ok".into(),
+                cwd: Some("F:\\w\\projA".into()),
+                timeout_ms: None,
+                after: vec![],
+                after_any: vec![],
+            },
+            BatchJob {
+                id: None,
+                cmd: "cargo test --locked".into(),
+                cwd: Some("F:\\w\\projA".into()),
+                timeout_ms: None,
+                after: vec![],
+                after_any: vec![],
+            },
         ];
         let mut e1 = build_batch_event(
             "antigravity",
             "batch",
             &batch_jobs_1,
-            &BatchOutput { results: vec![Ok(ok_out.clone()), Ok(fail_out.clone())], total_elapsed_ms: 50 },
+            &BatchOutput {
+                results: vec![Ok(ok_out.clone()), Ok(fail_out.clone())],
+                total_elapsed_ms: 50,
+            },
             &fmt_fail,
         );
         e1.ts = base_ts;
 
         let batch_jobs_2 = vec![
-            BatchJob { id: None, cmd: "git status".into(), cwd: Some("F:\\w\\projA".into()), timeout_ms: None, after: vec![], after_any: vec![] },
-            BatchJob { id: None, cmd: "cargo test --locked".into(), cwd: Some("F:\\w\\projA".into()), timeout_ms: None, after: vec![], after_any: vec![] },
+            BatchJob {
+                id: None,
+                cmd: "git status".into(),
+                cwd: Some("F:\\w\\projA".into()),
+                timeout_ms: None,
+                after: vec![],
+                after_any: vec![],
+            },
+            BatchJob {
+                id: None,
+                cmd: "cargo test --locked".into(),
+                cwd: Some("F:\\w\\projA".into()),
+                timeout_ms: None,
+                after: vec![],
+                after_any: vec![],
+            },
         ];
         let mut e2 = build_batch_event(
             "antigravity",
             "batch",
             &batch_jobs_2,
-            &BatchOutput { results: vec![Ok(ok_out), Ok(fail_out.clone())], total_elapsed_ms: 60 },
+            &BatchOutput {
+                results: vec![Ok(ok_out), Ok(fail_out.clone())],
+                total_elapsed_ms: 60,
+            },
             &fmt_fail,
         );
         e2.ts = base_ts + 30_000;
@@ -3293,9 +3396,18 @@ mod tests {
         assert_eq!(e1.op_sig, e2.op_sig);
         assert_eq!(e2.op_sig, e3.op_sig);
 
-        let snap = aggregate(&[e1, e2, e3], TimeWindow::H24, None, None, Vec::new(), base_ts + 90_000);
+        let snap = aggregate(
+            &[e1, e2, e3],
+            TimeWindow::H24,
+            None,
+            None,
+            Vec::new(),
+            base_ts + 90_000,
+        );
         assert!(
-            snap.alerts.iter().any(|a| a.kind == "failure_loop" && a.severity == "error"),
+            snap.alerts
+                .iter()
+                .any(|a| a.kind == "failure_loop" && a.severity == "error"),
             "expected failure_loop alert, got {:?}",
             snap.alerts
         );
@@ -3311,7 +3423,14 @@ mod tests {
             sent_bytes: 12_500,
             spilled: false,
         };
-        let mut ev = build_run_event("antigravity", "run", "cat big.txt", Some("F:\\w\\projB"), &out, &fmt);
+        let mut ev = build_run_event(
+            "antigravity",
+            "run",
+            "cat big.txt",
+            Some("F:\\w\\projB"),
+            &out,
+            &fmt,
+        );
         ev.ts = now - 5_000;
         assert!(ev.host_spill_risk);
         assert!(!ev.spilled);
@@ -3335,13 +3454,28 @@ mod tests {
             spilled: false,
         };
 
-        let mut old_ev = build_run_event("cli", "cli", "echo old", Some("F:\\r\\alpha"), &out, &fmt);
+        let mut old_ev =
+            build_run_event("cli", "cli", "echo old", Some("F:\\r\\alpha"), &out, &fmt);
         old_ev.ts = now - (3 * 24 * 60 * 60 * 1_000); // 3 days ago (outside 24h, inside 7d)
 
-        let mut recent_agy = build_run_event("antigravity", "run", "rg foo", Some("F:\\r\\beta"), &out, &fmt);
+        let mut recent_agy = build_run_event(
+            "antigravity",
+            "run",
+            "rg foo",
+            Some("F:\\r\\beta"),
+            &out,
+            &fmt,
+        );
         recent_agy.ts = now - 60_000;
 
-        let mut recent_cc = build_run_event("claude-code", "run", "fd .", Some("F:\\r\\alpha"), &out, &fmt);
+        let mut recent_cc = build_run_event(
+            "claude-code",
+            "run",
+            "fd .",
+            Some("F:\\r\\alpha"),
+            &out,
+            &fmt,
+        );
         recent_cc.ts = now - 30_000;
 
         let events = vec![old_ev, recent_agy, recent_cc];
@@ -3349,19 +3483,38 @@ mod tests {
         let h24 = aggregate(&events, TimeWindow::H24, None, None, Vec::new(), now);
         assert_eq!(h24.totals.events, 2);
         assert_eq!(h24.buckets.len(), 24);
-        assert_eq!(h24.buckets.iter().map(|b| b.bytes_saved).sum::<u64>(), h24.totals.bytes_saved);
+        assert_eq!(
+            h24.buckets.iter().map(|b| b.bytes_saved).sum::<u64>(),
+            h24.totals.bytes_saved
+        );
 
         let d7 = aggregate(&events, TimeWindow::D7, None, None, Vec::new(), now);
         assert_eq!(d7.totals.events, 3);
         assert_eq!(d7.buckets.len(), 7);
 
-        let filt_agy = aggregate(&events, TimeWindow::D7, Some("antigravity"), None, Vec::new(), now);
+        let filt_agy = aggregate(
+            &events,
+            TimeWindow::D7,
+            Some("antigravity"),
+            None,
+            Vec::new(),
+            now,
+        );
         assert_eq!(filt_agy.totals.events, 1);
         assert_eq!(filt_agy.totals.bytes_saved, 800);
         // Pills keep all active hosts visible even when filtered
-        assert!(filt_agy.available_clients.contains(&"claude-code".to_string()));
+        assert!(filt_agy
+            .available_clients
+            .contains(&"claude-code".to_string()));
 
-        let filt_proj = aggregate(&events, TimeWindow::D7, None, Some("alpha"), Vec::new(), now);
+        let filt_proj = aggregate(
+            &events,
+            TimeWindow::D7,
+            None,
+            Some("alpha"),
+            Vec::new(),
+            now,
+        );
         assert_eq!(filt_proj.totals.events, 2);
         assert!(filt_proj.totals.p95_ms >= filt_proj.totals.median_ms);
     }
@@ -3372,7 +3525,10 @@ mod tests {
             "AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP".to_string(),
             "1".to_string(),
         )];
-        assert_eq!(resolve_mcp_client_with_env("", agy_env.clone()), "antigravity");
+        assert_eq!(
+            resolve_mcp_client_with_env("", agy_env.clone()),
+            "antigravity"
+        );
         assert_eq!(
             resolve_mcp_client_with_env("mcp-client", agy_env.clone()),
             "antigravity"
@@ -3404,7 +3560,10 @@ mod tests {
             ("HERMES_HOME", concat!("C:\\Us", "ers\\demo\\.hermes")),
             ("OPENCODE_CONFIG", "C:\\cfg\\opencode.json"),
             ("MUSE_HOME", concat!("C:\\Us", "ers\\demo\\.muse")),
-            ("PI_CODING_AGENT_DIR", concat!("C:\\Us", "ers\\demo\\.pi\\agent")),
+            (
+                "PI_CODING_AGENT_DIR",
+                concat!("C:\\Us", "ers\\demo\\.pi\\agent"),
+            ),
             ("GROK_API_KEY", "xai-secret"),
             ("CODEX_HOME", concat!("C:\\Us", "ers\\demo\\.codex")),
             ("CLAUDE_CODE_API_KEY", "sk-secret"),
@@ -3460,9 +3619,10 @@ mod tests {
     #[test]
     fn extract_primary_ops_respects_quotes_in_paths_regex_and_inline_scripts() {
         assert_eq!(
-            extract_primary_ops(
-                concat!("\"C:/Us", "ers/Demo User/.cargo/bin/cargo.exe\" build --release --offline")
-            ),
+            extract_primary_ops(concat!(
+                "\"C:/Us",
+                "ers/Demo User/.cargo/bin/cargo.exe\" build --release --offline"
+            )),
             vec!["cargo"]
         );
         assert_eq!(
@@ -3510,7 +3670,10 @@ mod tests {
             sanitize_project_with_home(Some(concat!("/c/Us", "ers/AliceUser")), Some(alice_win)),
             "~"
         );
-        assert_eq!(sanitize_project_with_home(Some(concat!("C:\\Us", "ers\\OtherUser")), None), "~");
+        assert_eq!(
+            sanitize_project_with_home(Some(concat!("C:\\Us", "ers\\OtherUser")), None),
+            "~"
+        );
         assert_eq!(
             sanitize_project_with_home(
                 Some(concat!("C:\\Us", "ers\\AliceUser\\repos\\fastsh")),
@@ -3522,7 +3685,14 @@ mod tests {
 
     #[test]
     fn session_event_and_p1_aggregation_and_alert_invariants_hold() {
-        let sev = build_session_event("claude_code", "read", Some(concat!("C:\\Us", "ers\\AliceUser")), 12, 240, false);
+        let sev = build_session_event(
+            "claude_code",
+            "read",
+            Some(concat!("C:\\Us", "ers\\AliceUser")),
+            12,
+            240,
+            false,
+        );
         assert_eq!(sev.builtin, 0, "session event must record builtin == 0");
         assert_eq!(sev.external, 0);
         assert_eq!(sev.jobs, 0);
@@ -3538,11 +3708,20 @@ mod tests {
             sent_bytes: 200,
             spilled: false,
         };
-        let mut oldest = build_run_event("cli", "cli", "echo old", Some("F:\\r\\alpha"), &out, &fmt);
+        let mut oldest =
+            build_run_event("cli", "cli", "echo old", Some("F:\\r\\alpha"), &out, &fmt);
         oldest.ts = now - 86_400_000; // 86_400_000 % 14 == 8
-        let mut newest = build_run_event("cli", "cli", "echo new", Some("F:\\r\\alpha"), &out, &fmt);
+        let mut newest =
+            build_run_event("cli", "cli", "echo new", Some("F:\\r\\alpha"), &out, &fmt);
         newest.ts = now - 100;
-        let all_snap = aggregate(&[oldest, newest], TimeWindow::All, None, None, Vec::new(), now);
+        let all_snap = aggregate(
+            &[oldest, newest],
+            TimeWindow::All,
+            None,
+            None,
+            Vec::new(),
+            now,
+        );
         assert_eq!(all_snap.buckets.len(), 14);
         assert_eq!(all_snap.buckets.iter().map(|b| b.events).sum::<u64>(), 2);
         assert_eq!(
@@ -3552,8 +3731,22 @@ mod tests {
 
         // Mixed batch where sent_b > web_raw_b still attributes proportional web_trimmed_b
         let mixed_jobs = vec![
-            BatchJob { id: None, cmd: "fetch https://example.com".into(), cwd: Some("F:\\r\\alpha".into()), timeout_ms: None, after: vec![], after_any: vec![] },
-            BatchJob { id: None, cmd: "rg foo".into(), cwd: Some("F:\\r\\alpha".into()), timeout_ms: None, after: vec![], after_any: vec![] },
+            BatchJob {
+                id: None,
+                cmd: "fetch https://example.com".into(),
+                cwd: Some("F:\\r\\alpha".into()),
+                timeout_ms: None,
+                after: vec![],
+                after_any: vec![],
+            },
+            BatchJob {
+                id: None,
+                cmd: "rg foo".into(),
+                cwd: Some("F:\\r\\alpha".into()),
+                timeout_ms: None,
+                after: vec![],
+                after_any: vec![],
+            },
         ];
         let mixed_web_out = mk_run_out(&"w".repeat(1_000), false, 0, 10_000, 0);
         let mixed_rg_out = mk_run_out(&"s".repeat(10_000), false, 0, 0, 0);
@@ -3567,7 +3760,10 @@ mod tests {
             "antigravity",
             "batch",
             &mixed_jobs,
-            &BatchOutput { results: vec![Ok(mixed_web_out), Ok(mixed_rg_out)], total_elapsed_ms: 20 },
+            &BatchOutput {
+                results: vec![Ok(mixed_web_out), Ok(mixed_rg_out)],
+                total_elapsed_ms: 20,
+            },
             &mixed_fmt,
         );
         mixed_ev.ts = now - 500;
@@ -3580,10 +3776,22 @@ mod tests {
 
         // Failure loop reports max 5m streak (5x, not early-break 3x), and host_spill_risk reports max sent_b
         let fail_out = mk_run_out("", true, 1, 0, 0);
-        let fail_fmt = FormattedOutput { text: "err".into(), raw_bytes: 3, sent_bytes: 3, spilled: false };
+        let fail_fmt = FormattedOutput {
+            text: "err".into(),
+            raw_bytes: 3,
+            sent_bytes: 3,
+            spilled: false,
+        };
         let mut loop_evs = Vec::new();
         for i in 0..5u64 {
-            let mut ev = build_run_event("antigravity", "run", "cargo test", Some("F:\\r\\alpha"), &fail_out, &fail_fmt);
+            let mut ev = build_run_event(
+                "antigravity",
+                "run",
+                "cargo test",
+                Some("F:\\r\\alpha"),
+                &fail_out,
+                &fail_fmt,
+            );
             ev.ts = now - (5 - i) * 10_000;
             loop_evs.push(ev);
         }
@@ -3594,7 +3802,12 @@ mod tests {
             "cat big.txt",
             Some("F:\\r\\alpha"),
             &big_out,
-            &FormattedOutput { text: "x".repeat(50_000), raw_bytes: 50_000, sent_bytes: 50_000, spilled: false },
+            &FormattedOutput {
+                text: "x".repeat(50_000),
+                raw_bytes: 50_000,
+                sent_bytes: 50_000,
+                spilled: false,
+            },
         );
         big_ev.ts = now - 2_000;
         let small_out = mk_run_out(&"x".repeat(11_000), false, 0, 0, 0);
@@ -3604,22 +3817,61 @@ mod tests {
             "cat mid.txt",
             Some("F:\\r\\alpha"),
             &small_out,
-            &FormattedOutput { text: "x".repeat(11_000), raw_bytes: 11_000, sent_bytes: 11_000, spilled: false },
+            &FormattedOutput {
+                text: "x".repeat(11_000),
+                raw_bytes: 11_000,
+                sent_bytes: 11_000,
+                spilled: false,
+            },
         );
         small_ev.ts = now - 1_000;
         loop_evs.push(big_ev);
         loop_evs.push(small_ev);
 
         let alert_snap = aggregate(&loop_evs, TimeWindow::H24, None, None, Vec::new(), now);
-        let loop_alert = alert_snap.alerts.iter().find(|a| a.kind == "failure_loop").unwrap();
-        assert!(loop_alert.title.contains("(5x in 5m)"), "got {}", loop_alert.title);
-        assert_eq!(loop_alert.params.get("streak").and_then(|v| v.as_u64()), Some(5));
-        assert_eq!(loop_alert.params.get("total").and_then(|v| v.as_u64()), Some(5));
-        assert_eq!(loop_alert.params.get("client").and_then(|v| v.as_str()), Some("antigravity"));
-        let spill_alert = alert_snap.alerts.iter().find(|a| a.kind == "host_spill_risk").unwrap();
-        assert!(spill_alert.detail.contains(&fmt_bytes(50_000)), "got {}", spill_alert.detail);
-        assert_eq!(spill_alert.params.get("max_bytes").and_then(|v| v.as_u64()), Some(50_000));
-        assert_eq!(spill_alert.params.get("antigravity").and_then(|v| v.as_bool()), Some(true));
+        let loop_alert = alert_snap
+            .alerts
+            .iter()
+            .find(|a| a.kind == "failure_loop")
+            .unwrap();
+        assert!(
+            loop_alert.title.contains("(5x in 5m)"),
+            "got {}",
+            loop_alert.title
+        );
+        assert_eq!(
+            loop_alert.params.get("streak").and_then(|v| v.as_u64()),
+            Some(5)
+        );
+        assert_eq!(
+            loop_alert.params.get("total").and_then(|v| v.as_u64()),
+            Some(5)
+        );
+        assert_eq!(
+            loop_alert.params.get("client").and_then(|v| v.as_str()),
+            Some("antigravity")
+        );
+        let spill_alert = alert_snap
+            .alerts
+            .iter()
+            .find(|a| a.kind == "host_spill_risk")
+            .unwrap();
+        assert!(
+            spill_alert.detail.contains(&fmt_bytes(50_000)),
+            "got {}",
+            spill_alert.detail
+        );
+        assert_eq!(
+            spill_alert.params.get("max_bytes").and_then(|v| v.as_u64()),
+            Some(50_000)
+        );
+        assert_eq!(
+            spill_alert
+                .params
+                .get("antigravity")
+                .and_then(|v| v.as_bool()),
+            Some(true)
+        );
     }
 
     #[test]
@@ -3632,7 +3884,14 @@ mod tests {
             sent_bytes: 0,
             spilled: false,
         };
-        let mut ev1 = build_run_event("claude-code", "run", "rg foo", Some("F:\\r\\alpha"), &out, &fmt);
+        let mut ev1 = build_run_event(
+            "claude-code",
+            "run",
+            "rg foo",
+            Some("F:\\r\\alpha"),
+            &out,
+            &fmt,
+        );
         ev1.ts = now - 10_000;
         ev1.jobs = 3; // 2 turns avoided
 
@@ -3656,11 +3915,21 @@ mod tests {
         assert!((est.time_sec - 5.3).abs() < 1e-9); // 2 * 2.5 + 1 * 0.3
 
         let cli = format_stats_cli(&snap);
-        assert!(cli.contains("Claude @ $3.00/M, 300ms/spawn, 2.5s/turn, 10K tok/turn"), "cli:\n{cli}");
+        assert!(
+            cli.contains("Claude @ $3.00/M, 300ms/spawn, 2.5s/turn, 10K tok/turn"),
+            "cli:\n{cli}"
+        );
         assert!(cli.contains("~$0.06"), "cli:\n{cli}");
 
-        let idle_alert = snap.alerts.iter().find(|a| a.kind == "configured_idle").unwrap();
-        assert_eq!(idle_alert.params.get("name").and_then(|v| v.as_str()), Some("Codex CLI"));
+        let idle_alert = snap
+            .alerts
+            .iter()
+            .find(|a| a.kind == "configured_idle")
+            .unwrap();
+        assert_eq!(
+            idle_alert.params.get("name").and_then(|v| v.as_str()),
+            Some("Codex CLI")
+        );
     }
 
     #[test]
@@ -3692,7 +3961,13 @@ mod tests {
         ];
         let est = cfg.estimate_for(&totals, &[], &clients, None);
         assert_eq!(
-            (est.shell_tokens, est.web_tokens, est.trimmed_tokens, est.turn_tokens, est.total_tokens),
+            (
+                est.shell_tokens,
+                est.web_tokens,
+                est.trimmed_tokens,
+                est.turn_tokens,
+                est.total_tokens
+            ),
             (3_000, 1_000, 4_000, 10_000, 14_000)
         );
         assert!((est.rate_per_m - 1.5).abs() < 1e-9);
@@ -3705,8 +3980,19 @@ mod tests {
         assert!((est.time_sec - 2.8).abs() < 1e-9);
 
         let zero = cfg.estimate_for(&MeasuredTotals::default(), &[], &[], None);
-        assert_eq!((zero.total_tokens, zero.preset_label, zero.blended), (0, "Gemini", false));
-        let custom = cfg.estimate_for(&MeasuredTotals { shell_trimmed_b: 3_300, ..Default::default() }, &[], &[], Some(2.0));
+        assert_eq!(
+            (zero.total_tokens, zero.preset_label, zero.blended),
+            (0, "Gemini", false)
+        );
+        let custom = cfg.estimate_for(
+            &MeasuredTotals {
+                shell_trimmed_b: 3_300,
+                ..Default::default()
+            },
+            &[],
+            &[],
+            Some(2.0),
+        );
         assert_eq!((custom.preset_label, custom.blended), ("Custom", false));
         assert!((custom.money_usd - 0.002).abs() < 1e-9);
         assert!((custom.low_usd - custom.high_usd).abs() < 1e-9);
@@ -3727,7 +4013,14 @@ mod tests {
             sent_bytes: 3,
             spilled: false,
         };
-        let base_ev = build_run_event("antigravity", "run", "rg foo src/", Some(r"C:\r\demo"), &out, &fmt);
+        let base_ev = build_run_event(
+            "antigravity",
+            "run",
+            "rg foo src/",
+            Some(r"C:\r\demo"),
+            &out,
+            &fmt,
+        );
 
         let writer = MetricsWriter::new();
         for i in 0..10u64 {
@@ -3799,7 +4092,8 @@ mod tests {
 
     #[tokio::test]
     async fn metrics_writer_rotates_large_ledger_via_reverse_tail_preserving_newest_events() {
-        let dir = std::env::temp_dir().join(format!("fastsh-metrics-rotate-dir-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("fastsh-metrics-rotate-dir-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let tmp = dir.join("metrics.jsonl");
@@ -3961,7 +4255,8 @@ mod tests {
     }
 
     #[test]
-    fn non_agy_clients_do_not_trigger_spill_risk_under_16kb_and_emit_independent_actionable_alerts() {
+    fn non_agy_clients_do_not_trigger_spill_risk_under_16kb_and_emit_independent_actionable_alerts()
+    {
         let now = now_unix_ms();
 
         // 1. Non-Antigravity clients stay clear up to the 16,384 B run cap when unspilled
@@ -3972,7 +4267,14 @@ mod tests {
             sent_bytes: 12_500,
             spilled: false,
         };
-        let mut ok_cc = build_run_event("claude-code", "run", "cat mid.txt", Some("F:\\w\\projA"), &ok_cc_out, &ok_cc_fmt);
+        let mut ok_cc = build_run_event(
+            "claude-code",
+            "run",
+            "cat mid.txt",
+            Some("F:\\w\\projA"),
+            &ok_cc_out,
+            &ok_cc_fmt,
+        );
         ok_cc.ts = now - 5_000;
 
         let ok_pi_out = mk_run_out(&"x".repeat(16_384), false, 0, 0, 0);
@@ -3982,14 +4284,31 @@ mod tests {
             sent_bytes: 16_384,
             spilled: false,
         };
-        let mut ok_pi = build_run_event("pi", "run", "rg foo", Some("F:\\w\\projA"), &ok_pi_out, &ok_pi_fmt);
+        let mut ok_pi = build_run_event(
+            "pi",
+            "run",
+            "rg foo",
+            Some("F:\\w\\projA"),
+            &ok_pi_out,
+            &ok_pi_fmt,
+        );
         ok_pi.ts = now - 4_000;
 
         assert!(!ok_cc.host_spill_risk);
         assert!(!ok_pi.host_spill_risk);
-        let clear_snap = aggregate(&[ok_cc, ok_pi], TimeWindow::H24, None, None, Vec::new(), now);
+        let clear_snap = aggregate(
+            &[ok_cc, ok_pi],
+            TimeWindow::H24,
+            None,
+            None,
+            Vec::new(),
+            now,
+        );
         assert_eq!(clear_snap.totals.host_spill_risks, 0);
-        assert!(!clear_snap.alerts.iter().any(|a| a.kind == "host_spill_risk"));
+        assert!(!clear_snap
+            .alerts
+            .iter()
+            .any(|a| a.kind == "host_spill_risk"));
 
         // 2. When both Antigravity (>10 KB) and non-Antigravity (>16 KB) emit oversized outputs,
         //    BOTH emit independent alerts carrying project, max_bytes, and ranked offending ops
@@ -4042,21 +4361,38 @@ mod tests {
         assert!(big_cc.host_spill_risk);
         assert!(big_pi.host_spill_risk);
 
-        let snap = aggregate(&[agy_ev, big_cc, big_pi], TimeWindow::H24, None, None, Vec::new(), now);
+        let snap = aggregate(
+            &[agy_ev, big_cc, big_pi],
+            TimeWindow::H24,
+            None,
+            None,
+            Vec::new(),
+            now,
+        );
         let spill_alerts: Vec<&DiagnosticAlert> = snap
             .alerts
             .iter()
             .filter(|a| a.kind == "host_spill_risk")
             .collect();
-        assert_eq!(spill_alerts.len(), 2, "expected independent agy + non-agy alerts");
+        assert_eq!(
+            spill_alerts.len(),
+            2,
+            "expected independent agy + non-agy alerts"
+        );
 
         let other = spill_alerts
             .iter()
             .find(|a| a.params.get("antigravity").and_then(|v| v.as_bool()) == Some(false))
             .unwrap();
         assert_eq!(other.params.get("count").and_then(|v| v.as_u64()), Some(2));
-        assert_eq!(other.params.get("max_bytes").and_then(|v| v.as_u64()), Some(24_000));
-        assert_eq!(other.params.get("top_op").and_then(|v| v.as_str()), Some("cat"));
+        assert_eq!(
+            other.params.get("max_bytes").and_then(|v| v.as_u64()),
+            Some(24_000)
+        );
+        assert_eq!(
+            other.params.get("top_op").and_then(|v| v.as_str()),
+            Some("cat")
+        );
         assert_eq!(other.project.as_deref(), Some("projX"));
         assert!(other.title.contains(">16 KB"), "{}", other.title);
         assert!(other.detail.contains("projX"), "{}", other.detail);
@@ -4092,15 +4428,39 @@ mod tests {
 
         // Real errors (stderr on exit 1, exit >= 2, or other commands like cargo/echo) STILL count.
         assert_eq!(
-            build_run_event("cli", "run", "rg x ../outside", Some("F:\\r\\alpha"), &exit1_stderr, &fmt).failed,
+            build_run_event(
+                "cli",
+                "run",
+                "rg x ../outside",
+                Some("F:\\r\\alpha"),
+                &exit1_stderr,
+                &fmt
+            )
+            .failed,
             1
         );
         assert_eq!(
-            build_run_event("cli", "run", "diff missing1 missing2", Some("F:\\r\\alpha"), &exit2, &fmt).failed,
+            build_run_event(
+                "cli",
+                "run",
+                "diff missing1 missing2",
+                Some("F:\\r\\alpha"),
+                &exit2,
+                &fmt
+            )
+            .failed,
             1
         );
         assert_eq!(
-            build_run_event("cli", "run", "cargo check", Some("F:\\r\\alpha"), &exit1_clean, &fmt).failed,
+            build_run_event(
+                "cli",
+                "run",
+                "cargo check",
+                Some("F:\\r\\alpha"),
+                &exit1_clean,
+                &fmt
+            )
+            .failed,
             1
         );
 
@@ -4112,7 +4472,14 @@ mod tests {
             let base_ts = now - (8 - g) * 600_000;
             // Create 3 failures within 5m + 1 earlier failure outside the 5m window (total=4, streak=3)
             for offset in [400_000u64, 30_000, 20_000, 10_000] {
-                let mut ev = build_run_event("antigravity", "run", &cmd, Some("F:\\r\\alpha"), &exit2, &fmt);
+                let mut ev = build_run_event(
+                    "antigravity",
+                    "run",
+                    &cmd,
+                    Some("F:\\r\\alpha"),
+                    &exit2,
+                    &fmt,
+                );
                 ev.ts = base_ts.saturating_sub(offset);
                 events.push(ev);
             }
@@ -4153,7 +4520,14 @@ mod tests {
         let mut events = Vec::new();
         // 10 external failing/large events before clear -> triggers failure_loop, host_spill_risk, external_drag
         for i in 0..10u64 {
-            let mut ev = build_run_event("antigravity", "run", "cargo check", Some("F:\\r\\alpha"), &fail_out, &big_fmt);
+            let mut ev = build_run_event(
+                "antigravity",
+                "run",
+                "cargo check",
+                Some("F:\\r\\alpha"),
+                &fail_out,
+                &big_fmt,
+            );
             ev.ts = now - 60_000 + i * 1_000;
             events.push(ev);
         }
@@ -4192,14 +4566,25 @@ mod tests {
             now + 5_000,
             read_alerts_cleared_ms(&tmp),
         );
-        assert!(cleared.alerts.is_empty(), "expected 0 alerts after clear, got: {:?}", cleared.alerts);
+        assert!(
+            cleared.alerts.is_empty(),
+            "expected 0 alerts after clear, got: {:?}",
+            cleared.alerts
+        );
         assert_eq!(cleared.total_ledger_events, before.total_ledger_events);
         assert_eq!(cleared.totals.commands, before.totals.commands);
         assert_eq!(cleared.totals.bytes_saved, before.totals.bytes_saved);
 
         // New failing loop after clear timestamp must still appear.
         for i in 1..=3u64 {
-            let mut ev = build_run_event("antigravity", "run", "python train.py", Some("F:\\r\\alpha"), &fail_out, &big_fmt);
+            let mut ev = build_run_event(
+                "antigravity",
+                "run",
+                "python train.py",
+                Some("F:\\r\\alpha"),
+                &fail_out,
+                &big_fmt,
+            );
             ev.ts = now + i * 1_000;
             events.push(ev);
         }
@@ -4377,15 +4762,27 @@ mod tests {
             "detail: {}",
             ext_alert.detail
         );
-        assert!(!ext_alert.detail.contains("`export`"), "detail: {}", ext_alert.detail);
+        assert!(
+            !ext_alert.detail.contains("`export`"),
+            "detail: {}",
+            ext_alert.detail
+        );
 
         let spill_alert = snap
             .alerts
             .iter()
             .find(|a| a.kind == "host_spill_risk")
             .expect("expected host_spill_risk alert");
-        assert!(spill_alert.detail.contains("cargo ("), "detail: {}", spill_alert.detail);
-        assert!(!spill_alert.detail.contains("export ("), "detail: {}", spill_alert.detail);
+        assert!(
+            spill_alert.detail.contains("cargo ("),
+            "detail: {}",
+            spill_alert.detail
+        );
+        assert!(
+            !spill_alert.detail.contains("export ("),
+            "detail: {}",
+            spill_alert.detail
+        );
         let top_ops = spill_alert.params["top_ops"].as_array().unwrap();
         assert_eq!(top_ops.len(), 1);
         assert_eq!(top_ops[0]["op"].as_str(), Some("cargo"));
@@ -4430,19 +4827,32 @@ mod tests {
             .iter()
             .find(|a| a.kind == "host_spill_risk")
             .expect("expected solo host_spill_risk");
-        assert!(solo_spill.detail.contains("cd ("), "detail: {}", solo_spill.detail);
+        assert!(
+            solo_spill.detail.contains("cd ("),
+            "detail: {}",
+            solo_spill.detail
+        );
     }
 
     #[test]
     fn extract_primary_ops_handles_wrappers_redirects_comments_loops_and_guards() {
-        assert_eq!(extract_primary_ops("env RUST_LOG=debug cargo test"), vec!["cargo"]);
-        assert_eq!(extract_primary_ops("env -u HOME -C sub -- cargo build"), vec!["cargo"]);
+        assert_eq!(
+            extract_primary_ops("env RUST_LOG=debug cargo test"),
+            vec!["cargo"]
+        );
+        assert_eq!(
+            extract_primary_ops("env -u HOME -C sub -- cargo build"),
+            vec!["cargo"]
+        );
         assert_eq!(extract_primary_ops("timeout 300 cargo test"), vec!["cargo"]);
         assert_eq!(
             extract_primary_ops("timeout -k 5s --signal=KILL 1m npm test"),
             vec!["npm"]
         );
-        assert_eq!(extract_primary_ops("nohup nice -n 10 python train.py"), vec!["python"]);
+        assert_eq!(
+            extract_primary_ops("nohup nice -n 10 python train.py"),
+            vec!["python"]
+        );
         assert_eq!(
             extract_primary_ops("sudo -u builder env FOO=1 git status"),
             vec!["git"]
@@ -4450,21 +4860,36 @@ mod tests {
         // Transparent shell wrappers with flags
         assert_eq!(extract_primary_ops("command -v cargo"), vec!["cargo"]);
         assert_eq!(extract_primary_ops("time -p cargo test"), vec!["cargo"]);
-        assert_eq!(extract_primary_ops("exec -a app python main.py"), vec!["python"]);
-        assert_eq!(extract_primary_ops("builtin cd /tmp && rg foo"), vec!["cd", "rg"]);
+        assert_eq!(
+            extract_primary_ops("exec -a app python main.py"),
+            vec!["python"]
+        );
+        assert_eq!(
+            extract_primary_ops("builtin cd /tmp && rg foo"),
+            vec!["cd", "rg"]
+        );
         // Bare wrappers still record themselves when known
         assert_eq!(extract_primary_ops("env"), vec!["env"]);
         assert_eq!(extract_primary_ops("env FOO=1"), vec!["env"]);
         assert_eq!(extract_primary_ops("timeout 5"), vec!["timeout"]);
         // Wrapper flag values never leak; unknown wrapped binary stays anonymized
-        assert_eq!(extract_primary_ops("sudo -u alice ./secret-tool --x"), vec!["cmd"]);
+        assert_eq!(
+            extract_primary_ops("sudo -u alice ./secret-tool --x"),
+            vec!["cmd"]
+        );
         // Leading redirections never masquerade as commands
         assert_eq!(extract_primary_ops("2>&1 cargo test"), vec!["cargo"]);
         assert_eq!(extract_primary_ops("> /dev/null rg needle src"), vec!["rg"]);
         assert_eq!(extract_primary_ops("</tmp/secret.txt wc -l"), vec!["wc"]);
         // `#` comments (leading, inline with `;`, and trailing) never create bogus `cmd` verbs
-        assert_eq!(extract_primary_ops("# allow-shell\ncargo test"), vec!["cargo"]);
-        assert_eq!(extract_primary_ops("rg foo src # note; bar | baz"), vec!["rg"]);
+        assert_eq!(
+            extract_primary_ops("# allow-shell\ncargo test"),
+            vec!["cargo"]
+        );
+        assert_eq!(
+            extract_primary_ops("rg foo src # note; bar | baz"),
+            vec!["rg"]
+        );
         assert!(extract_primary_ops("# comment only").is_empty());
         // Compound `for` and `case` headers do not leak loop variable names as `cmd`
         assert_eq!(
@@ -4484,7 +4909,10 @@ mod tests {
             extract_primary_ops("[ -f Cargo.toml ] && cargo build"),
             vec!["test", "cargo"]
         );
-        assert_eq!(extract_primary_ops("[[ -d target ]] && rg foo"), vec!["test", "rg"]);
+        assert_eq!(
+            extract_primary_ops("[[ -d target ]] && rg foo"),
+            vec!["test", "rg"]
+        );
         assert_eq!(
             extract_primary_ops("source .venv/bin/activate && pytest -q"),
             vec!["source", "pytest"]
@@ -4493,7 +4921,10 @@ mod tests {
             extract_primary_ops(". ~/.cargo/env && cargo build"),
             vec!["source", "cargo"]
         );
-        assert_eq!(extract_primary_ops(": && sha256sum file.bin"), vec![":", "sha256sum"]);
+        assert_eq!(
+            extract_primary_ops(": && sha256sum file.bin"),
+            vec![":", "sha256sum"]
+        );
     }
 
     #[test]
@@ -4501,12 +4932,30 @@ mod tests {
         fn owned(v: &[&str]) -> Vec<String> {
             v.iter().map(|s| s.to_string()).collect()
         }
-        assert_eq!(select_primary_op(&owned(&["cmd", "cargo"]), true).as_deref(), Some("cargo"));
-        assert_eq!(select_primary_op(&owned(&["rg", "cmd"]), true).as_deref(), Some("cmd"));
-        assert_eq!(select_primary_op(&owned(&["source", "pytest"]), true).as_deref(), Some("pytest"));
-        assert_eq!(select_primary_op(&owned(&["test", "rg"]), false).as_deref(), Some("rg"));
-        assert_eq!(select_primary_op(&owned(&[":", "sha256sum"]), false).as_deref(), Some("sha256sum"));
-        assert_eq!(select_primary_op(&owned(&["source"]), true).as_deref(), Some("source"));
+        assert_eq!(
+            select_primary_op(&owned(&["cmd", "cargo"]), true).as_deref(),
+            Some("cargo")
+        );
+        assert_eq!(
+            select_primary_op(&owned(&["rg", "cmd"]), true).as_deref(),
+            Some("cmd")
+        );
+        assert_eq!(
+            select_primary_op(&owned(&["source", "pytest"]), true).as_deref(),
+            Some("pytest")
+        );
+        assert_eq!(
+            select_primary_op(&owned(&["test", "rg"]), false).as_deref(),
+            Some("rg")
+        );
+        assert_eq!(
+            select_primary_op(&owned(&[":", "sha256sum"]), false).as_deref(),
+            Some("sha256sum")
+        );
+        assert_eq!(
+            select_primary_op(&owned(&["source"]), true).as_deref(),
+            Some("source")
+        );
         assert_eq!(select_primary_op(&[], true), None);
 
         let fmt = FormattedOutput {
@@ -4532,7 +4981,10 @@ mod tests {
         let no_match = mk_run_out("", false, 1, 0, 0);
         assert!(!is_command_failure("timeout 30 rg needle src", &no_match));
         assert!(!is_command_failure("env LC_ALL=C grep -q x f", &no_match));
-        assert!(!is_command_failure("rg needle src\n# trailing comment", &no_match));
+        assert!(!is_command_failure(
+            "rg needle src\n# trailing comment",
+            &no_match
+        ));
         assert!(!is_command_failure("[[ -f missing ]]", &no_match));
         assert!(is_command_failure("timeout 30 cargo test", &no_match));
     }

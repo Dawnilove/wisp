@@ -26,6 +26,13 @@ class ClewShIntegrationTest(unittest.TestCase):
             rendered = mcp.render_catalog(servers, agent)
             self.assertIn("clew-sh", rendered)
 
+    def test_apply_rejects_unresolved_placeholder(self) -> None:
+        catalog = adapters.repo_root() / "docs" / "core" / "clew-sh.mcp.json"
+        servers = mcp.load_catalog(catalog)
+        with self.assertRaises(mcp.McpError) as ctx:
+            mcp.build_apply_commands(servers)
+        self.assertIn("<CLEW_SH_EXE>", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

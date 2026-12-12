@@ -79,7 +79,14 @@ pub fn preview_toggle(item: &HarnessItem) -> String {
     }
     let path = item.source_path.display();
     let change = match &item.action {
-        ToggleAction::ClewExtra { .. } | ToggleAction::Privacy { .. } => match cli_args(item) {
+        ToggleAction::ClewExtra { .. } => match cli_args(item) {
+            Ok(args) => format!(
+                "`clew {}` 실행 (모든 에이전트 규칙·훅 전체 동기화 포함)",
+                args.join(" ")
+            ),
+            Err(guide) => guide,
+        },
+        ToggleAction::Privacy { .. } => match cli_args(item) {
             Ok(args) => format!("`clew {}` 실행", args.join(" ")),
             Err(guide) => guide,
         },

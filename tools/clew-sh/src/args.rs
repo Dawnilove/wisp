@@ -357,9 +357,7 @@ impl PosixArgParser {
             for (byte_idx, ch) in rest.char_indices() {
                 let Some(spec) = find_short_spec(specs, ch) else {
                     if is_cluster {
-                        return Err(format!(
-                            "{cmd_name}: unsupported flag '-{ch}' in '-{rest}'"
-                        ));
+                        return Err(format!("{cmd_name}: unsupported flag '-{ch}' in '-{rest}'"));
                     }
                     return Err(format!("{cmd_name}: unsupported flag '-{ch}'"));
                 };
@@ -383,9 +381,9 @@ impl PosixArgParser {
                             &rest[next_byte_offset..]
                         } else {
                             i += 1;
-                            args.get(i).map(|s| s.as_str()).ok_or_else(|| {
-                                format!("{cmd_name}: '-{ch}' requires a value")
-                            })?
+                            args.get(i)
+                                .map(|s| s.as_str())
+                                .ok_or_else(|| format!("{cmd_name}: '-{ch}' requires a value"))?
                         };
                         let parsed = parse_value(cmd_name, &flag_label, spec.arg_type, val)?;
                         occurrences.push((spec.id, parsed));
@@ -487,21 +485,37 @@ mod tests {
             FlagSpec::str("f", Some('f'), None),
         ];
 
-        let p = PosixArgParser::parse("test", &specs, &s(&["-abc", "file"]), ParseOptions::default())
-            .unwrap();
+        let p = PosixArgParser::parse(
+            "test",
+            &specs,
+            &s(&["-abc", "file"]),
+            ParseOptions::default(),
+        )
+        .unwrap();
         assert!(p.has("a") && p.has("b") && p.has("c"));
         assert_eq!(p.positionals(), &["file"]);
 
-        let p = PosixArgParser::parse("xargs", &specs, &s(&["-0r"]), ParseOptions::default()).unwrap();
+        let p =
+            PosixArgParser::parse("xargs", &specs, &s(&["-0r"]), ParseOptions::default()).unwrap();
         assert!(p.has("zero") && p.has("r"));
 
-        let p = PosixArgParser::parse("cp", &specs, &s(&["-ai", "src", "dst"]), ParseOptions::default())
-            .unwrap();
+        let p = PosixArgParser::parse(
+            "cp",
+            &specs,
+            &s(&["-ai", "src", "dst"]),
+            ParseOptions::default(),
+        )
+        .unwrap();
         assert!(p.has("a") && p.has("i"));
         assert_eq!(p.positionals(), &["src", "dst"]);
 
-        let p = PosixArgParser::parse("cut", &specs, &s(&["-sf1", "data.txt"]), ParseOptions::default())
-            .unwrap();
+        let p = PosixArgParser::parse(
+            "cut",
+            &specs,
+            &s(&["-sf1", "data.txt"]),
+            ParseOptions::default(),
+        )
+        .unwrap();
         assert!(p.has("s"));
         assert_eq!(p.last_str("f"), Some("1"));
         assert_eq!(p.positionals(), &["data.txt"]);
@@ -516,26 +530,41 @@ mod tests {
             FlagSpec::str("v", Some('v'), None),
         ];
 
-        let p = PosixArgParser::parse("head", &specs, &s(&["-n5"]), ParseOptions::default()).unwrap();
+        let p =
+            PosixArgParser::parse("head", &specs, &s(&["-n5"]), ParseOptions::default()).unwrap();
         assert_eq!(p.last_usize("n"), Some(5));
 
-        let p = PosixArgParser::parse("head", &specs, &s(&["-n", "5"]), ParseOptions::default()).unwrap();
+        let p = PosixArgParser::parse("head", &specs, &s(&["-n", "5"]), ParseOptions::default())
+            .unwrap();
         assert_eq!(p.last_usize("n"), Some(5));
 
-        let p = PosixArgParser::parse("cut", &specs, &s(&["-b1-5"]), ParseOptions::default()).unwrap();
+        let p =
+            PosixArgParser::parse("cut", &specs, &s(&["-b1-5"]), ParseOptions::default()).unwrap();
         assert_eq!(p.last_str("b"), Some("1-5"));
 
-        let p = PosixArgParser::parse("slice", &specs, &s(&["-C5"]), ParseOptions::default()).unwrap();
+        let p =
+            PosixArgParser::parse("slice", &specs, &s(&["-C5"]), ParseOptions::default()).unwrap();
         assert_eq!(p.last_usize("C"), Some(5));
 
         let p = PosixArgParser::parse("nl", &specs, &s(&["-ba"]), ParseOptions::default()).unwrap();
         assert_eq!(p.last_str("b"), Some("a"));
 
-        let p = PosixArgParser::parse("awk", &specs, &s(&["-v", "OFS=\t"]), ParseOptions::default()).unwrap();
+        let p = PosixArgParser::parse(
+            "awk",
+            &specs,
+            &s(&["-v", "OFS=\t"]),
+            ParseOptions::default(),
+        )
+        .unwrap();
         assert_eq!(p.last_str("v"), Some("OFS=\t"));
 
-        let p = PosixArgParser::parse("awk", &specs, &s(&["-vOFS=\t", "-vX=1"]), ParseOptions::default())
-            .unwrap();
+        let p = PosixArgParser::parse(
+            "awk",
+            &specs,
+            &s(&["-vOFS=\t", "-vX=1"]),
+            ParseOptions::default(),
+        )
+        .unwrap();
         assert_eq!(p.strs("v"), vec!["OFS=\t", "X=1"]);
     }
 
@@ -547,8 +576,13 @@ mod tests {
             FlagSpec::opt_str("color", None, Some("color")),
         ];
 
-        let p = PosixArgParser::parse("sed", &specs, &s(&["-i", "s/a/b/", "file.txt"]), ParseOptions::default())
-            .unwrap();
+        let p = PosixArgParser::parse(
+            "sed",
+            &specs,
+            &s(&["-i", "s/a/b/", "file.txt"]),
+            ParseOptions::default(),
+        )
+        .unwrap();
         assert_eq!(p.last_str("in_place"), Some(""));
         assert_eq!(p.positionals(), &["s/a/b/", "file.txt"]);
 
@@ -593,13 +627,23 @@ mod tests {
         assert_eq!(p.last_str("in_place"), Some(".bak"));
         assert_eq!(p.positionals(), &["s/a/b/", "file.txt"]);
 
-        let p = PosixArgParser::parse("rg", &specs, &s(&["--color", "pat"]), ParseOptions::default())
-            .unwrap();
+        let p = PosixArgParser::parse(
+            "rg",
+            &specs,
+            &s(&["--color", "pat"]),
+            ParseOptions::default(),
+        )
+        .unwrap();
         assert_eq!(p.last_str("color"), Some(""));
         assert_eq!(p.positionals(), &["pat"]);
 
-        let p = PosixArgParser::parse("rg", &specs, &s(&["--color=never", "pat"]), ParseOptions::default())
-            .unwrap();
+        let p = PosixArgParser::parse(
+            "rg",
+            &specs,
+            &s(&["--color=never", "pat"]),
+            ParseOptions::default(),
+        )
+        .unwrap();
         assert_eq!(p.last_str("color"), Some("never"));
         assert_eq!(p.positionals(), &["pat"]);
     }
@@ -769,13 +813,15 @@ mod tests {
             FlagSpec::flag("smart_case", Some('S'), Some("smart-case")),
         ];
 
-        let p1 = PosixArgParser::parse("rg", &specs, &s(&["-i", "-s"]), ParseOptions::default()).unwrap();
+        let p1 = PosixArgParser::parse("rg", &specs, &s(&["-i", "-s"]), ParseOptions::default())
+            .unwrap();
         assert_eq!(
             p1.last_of(&["ignore_case", "case_sensitive", "smart_case"]),
             Some("case_sensitive")
         );
 
-        let p2 = PosixArgParser::parse("rg", &specs, &s(&["-s", "-i"]), ParseOptions::default()).unwrap();
+        let p2 = PosixArgParser::parse("rg", &specs, &s(&["-s", "-i"]), ParseOptions::default())
+            .unwrap();
         assert_eq!(
             p2.last_of(&["ignore_case", "case_sensitive", "smart_case"]),
             Some("ignore_case")
@@ -800,7 +846,8 @@ mod tests {
             "cmd: unsupported flag '-x'"
         );
         assert_eq!(
-            PosixArgParser::parse("cmd", &specs, &s(&["--nope"]), ParseOptions::default()).unwrap_err(),
+            PosixArgParser::parse("cmd", &specs, &s(&["--nope"]), ParseOptions::default())
+                .unwrap_err(),
             "cmd: unsupported flag '--nope'"
         );
         assert_eq!(
@@ -813,7 +860,8 @@ mod tests {
             "cmd: '-f' requires a value"
         );
         assert_eq!(
-            PosixArgParser::parse("cmd", &specs, &s(&["--file"]), ParseOptions::default()).unwrap_err(),
+            PosixArgParser::parse("cmd", &specs, &s(&["--file"]), ParseOptions::default())
+                .unwrap_err(),
             "cmd: '--file' requires a value"
         );
     }
@@ -825,9 +873,20 @@ mod tests {
             FlagSpec::u64_range("timeout", None, Some("timeout"), 10, 5000),
         ];
 
-        for bad in ["+5", "-1", "abc", " 5", "5 ", "", "0", "101", "99999999999999999999999"] {
-            let err = PosixArgParser::parse("fold", &specs, &s(&["-w", bad]), ParseOptions::default())
-                .unwrap_err();
+        for bad in [
+            "+5",
+            "-1",
+            "abc",
+            " 5",
+            "5 ",
+            "",
+            "0",
+            "101",
+            "99999999999999999999999",
+        ] {
+            let err =
+                PosixArgParser::parse("fold", &specs, &s(&["-w", bad]), ParseOptions::default())
+                    .unwrap_err();
             assert_eq!(err, format!("fold: invalid -w '{bad}' (expected 1..=100)"));
         }
 
@@ -868,8 +927,8 @@ mod tests {
         assert_eq!(err, "cmd: unsupported flag '-é' in '-aé'");
 
         // Single non-ASCII unknown flag does not repeat itself as a cluster
-        let err_single = PosixArgParser::parse("cmd", &specs, &s(&["-é"]), ParseOptions::default())
-            .unwrap_err();
+        let err_single =
+            PosixArgParser::parse("cmd", &specs, &s(&["-é"]), ParseOptions::default()).unwrap_err();
         assert_eq!(err_single, "cmd: unsupported flag '-é'");
 
         // Non-ASCII attached value after short Str flag is preserved verbatim
@@ -893,7 +952,9 @@ mod tests {
             "Demo command summary.",
             &specs,
         );
-        assert!(usage.starts_with("usage: demo [OPTIONS] [FILE...]\nDemo command summary.\noptions:\n"));
+        assert!(
+            usage.starts_with("usage: demo [OPTIONS] [FILE...]\nDemo command summary.\noptions:\n")
+        );
         assert!(usage.contains("  -r, --raw\n"));
         assert!(usage.contains("  -f, --file <val> (aliases: --prog-file)\n"));
         assert!(usage.contains("  -i, --in-place[=<val>]\n"));

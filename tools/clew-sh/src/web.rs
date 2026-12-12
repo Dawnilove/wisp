@@ -77,7 +77,11 @@ impl IpCidr {
             Some((a, p)) => (a.trim(), Some(p.trim())),
             None => (s, None),
         };
-        let ip: IpAddr = addr_s.trim_start_matches('[').trim_end_matches(']').parse().ok()?;
+        let ip: IpAddr = addr_s
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .parse()
+            .ok()?;
         match ip {
             IpAddr::V4(v4) => {
                 let prefix: u32 = match prefix_opt {
@@ -87,7 +91,11 @@ impl IpCidr {
                 if prefix > 32 {
                     return None;
                 }
-                let mask = if prefix == 0 { 0 } else { !0u32 << (32 - prefix) };
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    !0u32 << (32 - prefix)
+                };
                 Some(Self::V4 {
                     net: u32::from(v4) & mask,
                     mask,
@@ -101,7 +109,11 @@ impl IpCidr {
                 if prefix > 128 {
                     return None;
                 }
-                let mask = if prefix == 0 { 0 } else { !0u128 << (128 - prefix) };
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    !0u128 << (128 - prefix)
+                };
                 Some(Self::V6 {
                     net: u128::from(v6) & mask,
                     mask,
@@ -370,7 +382,9 @@ fn matches_no_proxy_rule(rule: &str, host_lower: &str, host_ip: Option<IpAddr>, 
     // Split optional `:port` (skipping bracketed IPv6 unless followed by `]:port`)
     let (pattern, req_port) = if let Some(rest) = r.strip_prefix('[') {
         if let Some((ip_part, after)) = rest.split_once(']') {
-            let p = after.strip_prefix(':').and_then(|ps| ps.parse::<u16>().ok());
+            let p = after
+                .strip_prefix(':')
+                .and_then(|ps| ps.parse::<u16>().ok());
             (ip_part, p)
         } else {
             (r.as_str(), None)
@@ -446,7 +460,8 @@ impl reqwest::dns::Resolve for SsrfSafeResolver {
                 return Err(Box::new(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
                     format!("[blocked by SSRF guard: host '{host}' is not allowed]"),
-                )) as Box<dyn std::error::Error + Send + Sync>);
+                ))
+                    as Box<dyn std::error::Error + Send + Sync>);
             }
             let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), 0))
                 .await
@@ -461,7 +476,8 @@ impl reqwest::dns::Resolve for SsrfSafeResolver {
                 return Err(Box::new(std::io::Error::new(
                     std::io::ErrorKind::AddrNotAvailable,
                     format!("[blocked by SSRF guard: DNS returned no addresses for '{host}']"),
-                )) as Box<dyn std::error::Error + Send + Sync>);
+                ))
+                    as Box<dyn std::error::Error + Send + Sync>);
             }
             for addr in &addrs {
                 if !is_ip_allowed_with_allowlist(addr.ip(), policy, &allow_cidrs) {
@@ -542,8 +558,8 @@ fn build_http_client(
         ))
         .default_headers(headers);
     if let Some(p_uri) = proxy_uri {
-        let proxy = reqwest::Proxy::all(p_uri)
-            .map_err(|e| format!("invalid proxy URL '{p_uri}': {e}"))?;
+        let proxy =
+            reqwest::Proxy::all(p_uri).map_err(|e| format!("invalid proxy URL '{p_uri}': {e}"))?;
         builder = builder.proxy(proxy);
     }
     if let Some(res) = resolver {
@@ -608,7 +624,10 @@ fn web_runtime() -> Result<&'static WebRuntime, String> {
 fn default_cache_dir() -> PathBuf {
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
         if !local.trim().is_empty() {
-            return PathBuf::from(local).join("fastsh").join("cache").join("web");
+            return PathBuf::from(local)
+                .join("fastsh")
+                .join("cache")
+                .join("web");
         }
     }
     std::env::temp_dir().join("fastsh-web-cache")
@@ -772,7 +791,11 @@ fn read_cache_status(rt: &WebRuntime, url: &str, raw: bool) -> CacheLookup {
     }
 }
 
-fn read_cached_body_by_path(url: &str, raw: bool, cache_path: Option<&Path>) -> Option<Arc<String>> {
+fn read_cached_body_by_path(
+    url: &str,
+    raw: bool,
+    cache_path: Option<&Path>,
+) -> Option<Arc<String>> {
     if let Ok(rt) = web_runtime() {
         let key = cache_key(url, raw);
         if let Ok(mem) = rt.mem_cache.lock() {
@@ -796,7 +819,12 @@ pub(crate) fn read_cached_display_body(
     }
     let base = Url::parse(url).ok();
     let hub = is_link_hub(url, &body);
-    Some(strip_doc_links_for_display(&body, base.as_ref(), hub, keep_links))
+    Some(strip_doc_links_for_display(
+        &body,
+        base.as_ref(),
+        hub,
+        keep_links,
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1035,7 +1063,11 @@ fn gc_web_cache_with_limits(
     }
 
     if total_bytes > max_total_bytes {
-        survivors.sort_by(|a, b| a.1.mtime_secs.cmp(&b.1.mtime_secs).then_with(|| a.0.cmp(&b.0)));
+        survivors.sort_by(|a, b| {
+            a.1.mtime_secs
+                .cmp(&b.1.mtime_secs)
+                .then_with(|| a.0.cmp(&b.0))
+        });
         for (key, grp) in survivors {
             if total_bytes <= max_total_bytes {
                 break;
@@ -1211,9 +1243,7 @@ async fn validate_hop_and_route(
     let clean_ip_host = host_str.trim_start_matches('[').trim_end_matches(']');
     let is_ip_lit = if let Ok(ip) = clean_ip_host.parse::<IpAddr>() {
         if !is_ip_allowed_with_allowlist(ip, policy, &proxy_cfg.allow_cidrs) {
-            return Err(format!(
-                "[blocked by SSRF guard: IP '{ip}' is not allowed]"
-            ));
+            return Err(format!("[blocked by SSRF guard: IP '{ip}' is not allowed]"));
         }
         true
     } else {
@@ -1237,9 +1267,7 @@ async fn validate_hop_and_route(
     let port = parsed.port_or_known_default().unwrap_or(80);
     let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host_str, port))
         .await
-        .map_err(|e| {
-            format!("[blocked by SSRF guard: DNS lookup failed for '{host_str}': {e}]")
-        })?
+        .map_err(|e| format!("[blocked by SSRF guard: DNS lookup failed for '{host_str}': {e}]"))?
         .collect();
     if addrs.is_empty() {
         return Err(format!(
@@ -1330,7 +1358,10 @@ fn validate_out_target_pre_request(dst: &Path, root: Option<&Path>) -> Result<()
         || raw.ends_with("/..")
         || raw.ends_with("\\..")
     {
-        return Err(format!("fetch: output target '{}' is a directory", dst.display()));
+        return Err(format!(
+            "fetch: output target '{}' is a directory",
+            dst.display()
+        ));
     }
     if let Some(r) = root {
         let checked = crate::shell::check_path_within_root(r, dst)?;
@@ -1338,13 +1369,19 @@ fn validate_out_target_pre_request(dst: &Path, root: Option<&Path>) -> Result<()
             || checked.is_dir()
             || fs::symlink_metadata(&checked).is_ok_and(|m| m.is_dir())
         {
-            return Err(format!("fetch: output target '{}' is a directory", dst.display()));
+            return Err(format!(
+                "fetch: output target '{}' is a directory",
+                dst.display()
+            ));
         }
     } else if dst.file_name().is_none()
         || dst.is_dir()
         || fs::symlink_metadata(dst).is_ok_and(|m| m.is_dir())
     {
-        return Err(format!("fetch: output target '{}' is a directory", dst.display()));
+        return Err(format!(
+            "fetch: output target '{}' is a directory",
+            dst.display()
+        ));
     }
     Ok(())
 }
@@ -1352,7 +1389,11 @@ fn validate_out_target_pre_request(dst: &Path, root: Option<&Path>) -> Result<()
 fn fail_fetch(start: Instant, err: String, exit_code: i32, web_tag: &str) -> FetchResult {
     FetchResult {
         stdout: String::new(),
-        stderr: if err.ends_with('\n') || err.is_empty() { err } else { format!("{err}\n") },
+        stderr: if err.ends_with('\n') || err.is_empty() {
+            err
+        } else {
+            format!("{err}\n")
+        },
         exit_code,
         web_tag: web_tag.to_string(),
         elapsed_ms: start.elapsed().as_millis(),
@@ -1362,11 +1403,7 @@ fn fail_fetch(start: Instant, err: String, exit_code: i32, web_tag: &str) -> Fet
     }
 }
 
-fn build_source_ref(
-    opts: &FetchOptions,
-    cache_path: PathBuf,
-    kind: &str,
-) -> Option<SourceRef> {
+fn build_source_ref(opts: &FetchOptions, cache_path: PathBuf, kind: &str) -> Option<SourceRef> {
     if opts.out_file.is_some() {
         return None;
     }
@@ -1440,7 +1477,10 @@ async fn fetch_url_internal(
     if !opts.url.starts_with("http://") && !opts.url.starts_with("https://") {
         return fail_fetch(
             start,
-            format!("fetch: invalid URL '{}' (expected http:// or https://)", opts.url),
+            format!(
+                "fetch: invalid URL '{}' (expected http:// or https://)",
+                opts.url
+            ),
             2,
             "web · invalid url",
         );
@@ -1498,7 +1538,8 @@ async fn fetch_url_internal(
         }
     }
 
-    let timeout = Duration::from_millis(opts.timeout_ms.unwrap_or(DEFAULT_TOTAL_TIMEOUT_MS).max(100));
+    let timeout =
+        Duration::from_millis(opts.timeout_ms.unwrap_or(DEFAULT_TOTAL_TIMEOUT_MS).max(100));
     let deadline = Instant::now() + timeout;
     let initial_is_loopback = allow_local_initial && is_loopback_origin(&initial_url);
     let mut cur_url = initial_url.clone();
@@ -1509,7 +1550,11 @@ async fn fetch_url_internal(
         if rem.is_zero() {
             return fail_fetch(
                 start,
-                format!("fetch: {}: timed out after {}ms", opts.url, timeout.as_millis()),
+                format!(
+                    "fetch: {}: timed out after {}ms",
+                    opts.url,
+                    timeout.as_millis()
+                ),
                 124,
                 "web · timed out",
             );
@@ -1543,7 +1588,11 @@ async fn fetch_url_internal(
                     start,
                     format!("fetch: {}: {reason}", opts.url),
                     if e.is_timeout() { 124 } else { 1 },
-                    if e.is_timeout() { "web · timed out" } else { "web · error" },
+                    if e.is_timeout() {
+                        "web · timed out"
+                    } else {
+                        "web · error"
+                    },
                 );
             }
         };
@@ -1655,7 +1704,13 @@ async fn fetch_url_internal(
         .map(str::to_string);
     let mime = content_type_raw
         .as_deref()
-        .map(|s| s.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
+        .map(|s| {
+            s.split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase()
+        })
         .unwrap_or_else(|| "application/octet-stream".to_string());
     let charset = content_type_raw
         .as_deref()
@@ -1690,7 +1745,11 @@ async fn fetch_url_internal(
                         ) {
                             Ok(out_body) => FetchResult {
                                 stdout: ensure_trailing_newline(out_body),
-                                stderr: format!("fetch: HTTP {} for {}\n", status.as_u16(), opts.url),
+                                stderr: format!(
+                                    "fetch: HTTP {} for {}\n",
+                                    status.as_u16(),
+                                    opts.url
+                                ),
                                 exit_code: 1,
                                 web_tag: format!("web · HTTP {} json", status.as_u16()),
                                 elapsed_ms: start.elapsed().as_millis(),
@@ -1789,14 +1848,24 @@ async fn fetch_url_internal(
                     }
                     if let Err(e) = atomic.write_all(&chunk) {
                         drop(atomic);
-                        return fail_fetch(start, format!("fetch: write error: {e}"), 1, "web · error");
+                        return fail_fetch(
+                            start,
+                            format!("fetch: write error: {e}"),
+                            1,
+                            "web · error",
+                        );
                     }
                     total_written += chunk.len();
                 }
                 Ok(None) => break,
                 Err(e) => {
                     drop(atomic);
-                    return fail_fetch(start, format!("fetch: stream error: {e}"), 1, "web · error");
+                    return fail_fetch(
+                        start,
+                        format!("fetch: stream error: {e}"),
+                        1,
+                        "web · error",
+                    );
                 }
             }
         }
@@ -1861,7 +1930,10 @@ async fn fetch_url_internal(
         let sz = format_bytes(original_bytes);
         let tip = arxiv_pdf_hint(&cur_url, &mime);
         return FetchResult {
-            stdout: format!("[binary: {mime}, {size_str} — pass -o <path> to save{tip}]\n", size_str = sz),
+            stdout: format!(
+                "[binary: {mime}, {size_str} — pass -o <path> to save{tip}]\n",
+                size_str = sz
+            ),
             stderr: String::new(),
             exit_code: 0,
             web_tag: format!("web · binary {sz}"),
@@ -1983,7 +2055,12 @@ async fn fetch_url_internal(
                     Err((code, msg)) => fail_fetch(start, msg, code, "web · filter error"),
                 }
             }
-            Err(e) => fail_fetch(start, format!("fetch: HTML conversion error: {e}"), 1, "web · error"),
+            Err(e) => fail_fetch(
+                start,
+                format!("fetch: HTML conversion error: {e}"),
+                1,
+                "web · error",
+            ),
         }
     } else {
         if !opts.raw && !is_json && looks_like_js_or_bot_wall(status, &raw_text, &raw_text) {
@@ -2058,7 +2135,9 @@ async fn fetch_url_internal(
     }
 }
 
-async fn read_bounded_text_body(resp: &mut reqwest::Response) -> Result<(Vec<u8>, bool), reqwest::Error> {
+async fn read_bounded_text_body(
+    resp: &mut reqwest::Response,
+) -> Result<(Vec<u8>, bool), reqwest::Error> {
     let mut raw_bytes = Vec::new();
     let mut truncated_stream = false;
     while let Some(chunk) = resp.chunk().await? {
@@ -2092,10 +2171,7 @@ fn is_json_payload(s: &str) -> bool {
 }
 
 fn is_block_status(status: StatusCode) -> bool {
-    matches!(
-        status.as_u16(),
-        401 | 403 | 429 | 503
-    )
+    matches!(status.as_u16(), 401 | 403 | 429 | 503)
 }
 
 fn extract_content_type_charset(content_type: &str) -> Option<String> {
@@ -2206,7 +2282,12 @@ impl ElementHandler for SkipHiddenAndChromeHandler {
             let low = role.trim().to_ascii_lowercase();
             if matches!(
                 low.as_str(),
-                "navigation" | "banner" | "contentinfo" | "complementary" | "dialog" | "alertdialog"
+                "navigation"
+                    | "banner"
+                    | "contentinfo"
+                    | "complementary"
+                    | "dialog"
+                    | "alertdialog"
             ) {
                 return None;
             }
@@ -2706,7 +2787,11 @@ fn distill_html_rich(html: &str) -> Result<DistilledHtml, String> {
                 let hdr = scan
                     .json_ld_headline
                     .as_deref()
-                    .or(if scan.title.is_empty() { None } else { Some(scan.title.as_str()) });
+                    .or(if scan.title.is_empty() {
+                        None
+                    } else {
+                        Some(scan.title.as_str())
+                    });
                 compact = match hdr {
                     Some(h) => format!("# {h}\n\n{article_body}"),
                     None => article_body.clone(),
@@ -2905,7 +2990,8 @@ fn hosts_same_site(u: &Url, base: &Url) -> bool {
 }
 
 fn is_bulky_action_url(u: &str) -> bool {
-    u.contains("play.rust-lang.org") || (u.len() > 160 && u.bytes().filter(|&b| b == b'%').count() >= 5)
+    u.contains("play.rust-lang.org")
+        || (u.len() > 160 && u.bytes().filter(|&b| b == b'%').count() >= 5)
 }
 
 fn strip_doc_links_for_display(
@@ -2948,9 +3034,7 @@ fn extract_section_md(md: &str, query: &str) -> Option<String> {
     let q_low = query.to_ascii_lowercase();
     let chunks = digest::parse_chunks(md, DocKind::Markdown);
     let idx = chunks.iter().position(|c| {
-        !c.heading.is_empty()
-            && c.level > 0
-            && c.heading.to_ascii_lowercase().contains(&q_low)
+        !c.heading.is_empty() && c.level > 0 && c.heading.to_ascii_lowercase().contains(&q_low)
     })?;
     let start_level = chunks[idx].level;
     let byte_start = chunks[idx].byte_start;
@@ -2992,7 +3076,10 @@ fn format_fetched_body_checked(
                 return Err((1, format!("fetch: section '{sec}' not found")));
             }
         } else {
-            return Err((1, "fetch: --section requires Markdown/HTML content (got non-Markdown)".to_string()));
+            return Err((
+                1,
+                "fetch: --section requires Markdown/HTML content (got non-Markdown)".to_string(),
+            ));
         }
     }
     if let Some(ref q) = opts.query {
@@ -3070,7 +3157,8 @@ pub fn apply_max_chars(text: String, max_chars: usize) -> String {
         .nth(max_chars)
         .map(|(idx, _)| idx)
         .unwrap_or(text.len());
-    let search_start = output::ceil_char_boundary(&text, cut_byte.saturating_sub(200)).min(cut_byte);
+    let search_start =
+        output::ceil_char_boundary(&text, cut_byte.saturating_sub(200)).min(cut_byte);
     let snap = text[search_start..cut_byte]
         .rfind('\n')
         .map(|rel| search_start + rel)
@@ -3131,7 +3219,9 @@ impl SearchProvider {
 const SEARCH_PROVIDER_VARS_HINT: &str =
     "BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY, SEARXNG_URL, or KEENABLE_API_KEY";
 
-pub fn detect_search_provider_with_env(env: &HashMap<OsString, OsString>) -> Option<SearchProvider> {
+pub fn detect_search_provider_with_env(
+    env: &HashMap<OsString, OsString>,
+) -> Option<SearchProvider> {
     pick_search_provider(&|var| search_env_value(env, var))
 }
 
@@ -3139,10 +3229,22 @@ pub fn detect_search_provider_with_env(env: &HashMap<OsString, OsString>) -> Opt
 /// explicit keyless Keenable opt-in last).
 fn pick_search_provider(lookup: &dyn Fn(&str) -> Option<String>) -> Option<SearchProvider> {
     for (var, ctor) in [
-        ("BRAVE_API_KEY", SearchProvider::Brave as fn(String) -> SearchProvider),
-        ("TAVILY_API_KEY", SearchProvider::Tavily as fn(String) -> SearchProvider),
-        ("EXA_API_KEY", SearchProvider::Exa as fn(String) -> SearchProvider),
-        ("SEARXNG_URL", SearchProvider::Searxng as fn(String) -> SearchProvider),
+        (
+            "BRAVE_API_KEY",
+            SearchProvider::Brave as fn(String) -> SearchProvider,
+        ),
+        (
+            "TAVILY_API_KEY",
+            SearchProvider::Tavily as fn(String) -> SearchProvider,
+        ),
+        (
+            "EXA_API_KEY",
+            SearchProvider::Exa as fn(String) -> SearchProvider,
+        ),
+        (
+            "SEARXNG_URL",
+            SearchProvider::Searxng as fn(String) -> SearchProvider,
+        ),
         (
             "KEENABLE_API_KEY",
             (|key| SearchProvider::Keenable(Some(key))) as fn(String) -> SearchProvider,
@@ -3215,7 +3317,10 @@ pub async fn run_websearch(opts: SearchOptions) -> SearchOutcome {
     run_websearch_with_env(opts, &HashMap::new()).await
 }
 
-pub(crate) fn websearch_per_page_budget(n_fetch: usize, override_max_chars: Option<usize>) -> usize {
+pub(crate) fn websearch_per_page_budget(
+    n_fetch: usize,
+    override_max_chars: Option<usize>,
+) -> usize {
     override_max_chars.unwrap_or_else(|| (12_000 / n_fetch.max(1)).clamp(800, 4_000))
 }
 
@@ -3226,7 +3331,9 @@ pub async fn run_websearch_with_env(
     let Some(provider) = detect_search_provider_with_env(env) else {
         return SearchOutcome {
             stdout: String::new(),
-            stderr: format!("websearch: no search provider configured — set {SEARCH_PROVIDER_VARS_HINT}\n"),
+            stderr: format!(
+                "websearch: no search provider configured — set {SEARCH_PROVIDER_VARS_HINT}\n"
+            ),
             exit_code: 1,
             web_tag: "web · unconfigured".to_string(),
             original_bytes: 0,
@@ -3251,7 +3358,8 @@ pub async fn run_websearch_with_env(
     };
 
     let limit = opts.limit.clamp(1, 20);
-    let timeout = Duration::from_millis(opts.timeout_ms.unwrap_or(DEFAULT_TOTAL_TIMEOUT_MS).max(200));
+    let timeout =
+        Duration::from_millis(opts.timeout_ms.unwrap_or(DEFAULT_TOTAL_TIMEOUT_MS).max(200));
 
     let hits = match query_provider(rt, &provider, &opts.query, limit, timeout, env).await {
         Ok(h) => h,
@@ -3285,7 +3393,13 @@ pub async fn run_websearch_with_env(
         for (idx, hit) in hits.iter().enumerate() {
             let title = collapse_whitespace_single_line(&hit.title);
             let snip = collapse_whitespace_single_line(&hit.snippet);
-            out.push_str(&format!("{}. {} | {} | {}\n", idx + 1, title, hit.url, snip));
+            out.push_str(&format!(
+                "{}. {} | {} | {}\n",
+                idx + 1,
+                title,
+                hit.url,
+                snip
+            ));
         }
         return SearchOutcome {
             stdout: out,
@@ -3334,7 +3448,10 @@ pub async fn run_websearch_with_env(
         let title = collapse_whitespace_single_line(&hit.title);
         out.push_str(&format!("## [{}] {}\n", idx + 1, title));
         out.push_str(&format!("URL: {}\n", hit.url));
-        out.push_str(&format!("Source: [{}ms · {}]\n\n", res.elapsed_ms, res.web_tag));
+        out.push_str(&format!(
+            "Source: [{}ms · {}]\n\n",
+            res.elapsed_ms, res.web_tag
+        ));
         total_original_bytes += res.original_bytes;
         if res.from_cache {
             cached_hits += 1;
@@ -3384,7 +3501,9 @@ async fn query_provider(
         let parsed = Url::parse(endpoint).map_err(|e| format!("invalid provider URL: {e}"))?;
         if let Some(p_uri) = proxy_cfg.proxy_for_url(&parsed) {
             if p_uri.to_ascii_lowercase().starts_with("socks") {
-                return Err(format!("SOCKS proxy '{p_uri}' is not supported; use an HTTP/HTTPS proxy"));
+                return Err(format!(
+                    "SOCKS proxy '{p_uri}' is not supported; use an HTTP/HTTPS proxy"
+                ));
             }
             return get_or_build_proxy_client(rt, p_uri);
         }
@@ -3395,14 +3514,14 @@ async fn query_provider(
             "https://api.search.brave.com/res/v1/web/search",
             SsrfPolicy::Strict,
         )?
-            .get("https://api.search.brave.com/res/v1/web/search")
-            .query(&[("q", query), ("count", &limit.to_string())])
-            .header("X-Subscription-Token", key)
-            .header(ACCEPT, "application/json")
-            .timeout(timeout)
-            .send()
-            .await
-            .map_err(|e| e.to_string())?,
+        .get("https://api.search.brave.com/res/v1/web/search")
+        .query(&[("q", query), ("count", &limit.to_string())])
+        .header("X-Subscription-Token", key)
+        .header(ACCEPT, "application/json")
+        .timeout(timeout)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?,
         SearchProvider::Tavily(key) => {
             client_for("https://api.tavily.com/search", SsrfPolicy::Strict)?
                 .post("https://api.tavily.com/search")
@@ -3417,26 +3536,26 @@ async fn query_provider(
                 .await
                 .map_err(|e| e.to_string())?
         }
-        SearchProvider::Exa(key) => {
-            client_for("https://api.exa.ai/search", SsrfPolicy::Strict)?
-                .post("https://api.exa.ai/search")
-                .header("x-api-key", key)
-                .json(&serde_json::json!({
-                    "query": query,
-                    "numResults": limit,
-                    "contents": { "highlights": { "numSentences": 2 } }
-                }))
-                .timeout(timeout)
-                .send()
-                .await
-                .map_err(|e| e.to_string())?
-        }
+        SearchProvider::Exa(key) => client_for("https://api.exa.ai/search", SsrfPolicy::Strict)?
+            .post("https://api.exa.ai/search")
+            .header("x-api-key", key)
+            .json(&serde_json::json!({
+                "query": query,
+                "numResults": limit,
+                "contents": { "highlights": { "numSentences": 2 } }
+            }))
+            .timeout(timeout)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?,
         SearchProvider::Searxng(base) => {
             let url = format!("{}/search", base.trim_end_matches('/'));
             let parsed = Url::parse(&url).map_err(|e| format!("invalid SearXNG URL: {e}"))?;
             let client = if let Some(p_uri) = proxy_cfg.proxy_for_url(&parsed) {
                 if p_uri.to_ascii_lowercase().starts_with("socks") {
-                    return Err(format!("SOCKS proxy '{p_uri}' is not supported; use an HTTP/HTTPS proxy"));
+                    return Err(format!(
+                        "SOCKS proxy '{p_uri}' is not supported; use an HTTP/HTTPS proxy"
+                    ));
                 }
                 get_or_build_proxy_client(rt, p_uri)?
             } else {
@@ -3487,7 +3606,11 @@ async fn query_provider(
     Ok(parse_provider_results(provider, &val, limit))
 }
 
-pub fn parse_provider_results(provider: &SearchProvider, val: &Value, limit: usize) -> Vec<SearchHit> {
+pub fn parse_provider_results(
+    provider: &SearchProvider,
+    val: &Value,
+    limit: usize,
+) -> Vec<SearchHit> {
     let arr = match provider {
         SearchProvider::Brave(_) => val
             .get("web")
@@ -3593,7 +3716,11 @@ mod tests {
 
     #[test]
     fn block_classifier_catches_403_and_js_challenge() {
-        assert!(looks_like_js_or_bot_wall(StatusCode::FORBIDDEN, "denied", "denied"));
+        assert!(looks_like_js_or_bot_wall(
+            StatusCode::FORBIDDEN,
+            "denied",
+            "denied"
+        ));
         assert!(looks_like_js_or_bot_wall(
             StatusCode::OK,
             "<html><body>Just a moment... Checking your browser</body></html>",
@@ -3653,7 +3780,11 @@ mod tests {
         });
         assert_eq!(
             parse_provider_results(&SearchProvider::Brave("k".into()), &brave, 5),
-            vec![SearchHit { title: "B1".into(), url: "https://b.test".into(), snippet: "desc b".into() }]
+            vec![SearchHit {
+                title: "B1".into(),
+                url: "https://b.test".into(),
+                snippet: "desc b".into()
+            }]
         );
 
         let tavily = serde_json::json!({
@@ -3661,7 +3792,11 @@ mod tests {
         });
         assert_eq!(
             parse_provider_results(&SearchProvider::Tavily("k".into()), &tavily, 5),
-            vec![SearchHit { title: "T1".into(), url: "https://t.test".into(), snippet: "desc t".into() }]
+            vec![SearchHit {
+                title: "T1".into(),
+                url: "https://t.test".into(),
+                snippet: "desc t".into()
+            }]
         );
 
         let exa = serde_json::json!({
@@ -3669,7 +3804,11 @@ mod tests {
         });
         assert_eq!(
             parse_provider_results(&SearchProvider::Exa("k".into()), &exa, 5),
-            vec![SearchHit { title: "E1".into(), url: "https://e.test".into(), snippet: "hl1 hl2".into() }]
+            vec![SearchHit {
+                title: "E1".into(),
+                url: "https://e.test".into(),
+                snippet: "hl1 hl2".into()
+            }]
         );
 
         let searx = serde_json::json!({
@@ -3677,7 +3816,11 @@ mod tests {
         });
         assert_eq!(
             parse_provider_results(&SearchProvider::Searxng("http://x".into()), &searx, 5),
-            vec![SearchHit { title: "S1".into(), url: "https://s.test".into(), snippet: "desc s".into() }]
+            vec![SearchHit {
+                title: "S1".into(),
+                url: "https://s.test".into(),
+                snippet: "desc s".into()
+            }]
         );
     }
 
@@ -3694,10 +3837,21 @@ mod tests {
             ]
         });
         let want = vec![
-            SearchHit { title: "K1".into(), url: "https://k.test".into(), snippet: "desc k".into() },
-            SearchHit { title: "https://k2.test".into(), url: "https://k2.test".into(), snippet: "".into() },
+            SearchHit {
+                title: "K1".into(),
+                url: "https://k.test".into(),
+                snippet: "desc k".into(),
+            },
+            SearchHit {
+                title: "https://k2.test".into(),
+                url: "https://k2.test".into(),
+                snippet: "".into(),
+            },
         ];
-        for provider in [SearchProvider::Keenable(Some("k".into())), SearchProvider::Keenable(None)] {
+        for provider in [
+            SearchProvider::Keenable(Some("k".into())),
+            SearchProvider::Keenable(None),
+        ] {
             assert_eq!(parse_provider_results(&provider, &keenable, 2), want);
         }
         assert_eq!(SearchProvider::Keenable(None).name(), "keenable");
@@ -3720,7 +3874,11 @@ mod tests {
             ("EXA_API_KEY", "exa"),
             ("SEARXNG_URL", "searxng"),
         ] {
-            let got = pick(&[("KEENABLE_API_KEY", "kk"), ("KEENABLE_KEYLESS", "1"), (var, "x")]);
+            let got = pick(&[
+                ("KEENABLE_API_KEY", "kk"),
+                ("KEENABLE_KEYLESS", "1"),
+                (var, "x"),
+            ]);
             assert_eq!(got.map(|p| p.name()), Some(want), "{var} must win");
         }
         assert_eq!(
@@ -3731,8 +3889,14 @@ mod tests {
         assert_eq!(pick(&[]), None);
         assert_eq!(pick(&[("KEENABLE_KEYLESS", "0")]), None);
         assert_eq!(pick(&[("KEENABLE_KEYLESS", "yes")]), None);
-        assert_eq!(pick(&[("KEENABLE_KEYLESS", "1")]), Some(SearchProvider::Keenable(None)));
-        assert_eq!(pick(&[("KEENABLE_KEYLESS", "TRUE")]), Some(SearchProvider::Keenable(None)));
+        assert_eq!(
+            pick(&[("KEENABLE_KEYLESS", "1")]),
+            Some(SearchProvider::Keenable(None))
+        );
+        assert_eq!(
+            pick(&[("KEENABLE_KEYLESS", "TRUE")]),
+            Some(SearchProvider::Keenable(None))
+        );
         assert_eq!(
             pick(&[("KEENABLE_KEYLESS", "1"), ("KEENABLE_API_KEY", "kk")]),
             Some(SearchProvider::Keenable(Some("kk".into())))
@@ -3771,12 +3935,24 @@ mod tests {
 
     #[tokio::test]
     async fn ssrf_guard_blocks_private_targets_on_redirect_and_allows_direct_loopback() {
-        assert!(validate_url_ssrf("http://127.0.0.1:8080/health", true).await.is_ok());
-        assert!(validate_url_ssrf("http://127.0.0.1:8080/health", false).await.is_err());
-        assert!(validate_url_ssrf("http://169.254.169.254/latest/meta-data/", false).await.is_err());
+        assert!(validate_url_ssrf("http://127.0.0.1:8080/health", true)
+            .await
+            .is_ok());
+        assert!(validate_url_ssrf("http://127.0.0.1:8080/health", false)
+            .await
+            .is_err());
+        assert!(
+            validate_url_ssrf("http://169.254.169.254/latest/meta-data/", false)
+                .await
+                .is_err()
+        );
         assert!(validate_url_ssrf("http://10.0.0.1/", false).await.is_err());
-        assert!(validate_url_ssrf("http://localhost:3000/", false).await.is_err());
-        assert!(validate_url_ssrf("http://[::1]:8080/", false).await.is_err());
+        assert!(validate_url_ssrf("http://localhost:3000/", false)
+            .await
+            .is_err());
+        assert!(validate_url_ssrf("http://[::1]:8080/", false)
+            .await
+            .is_err());
     }
 
     #[test]
@@ -3813,7 +3989,9 @@ mod tests {
 
     #[test]
     fn multi_article_thread_preserves_all_comments_and_closing_fix() {
-        let mut html = String::from("<html><head><title>Issue Thread #42</title></head><body><div id=\"comments\">");
+        let mut html = String::from(
+            "<html><head><title>Issue Thread #42</title></head><body><div id=\"comments\">",
+        );
         for i in 1..=40 {
             if i == 20 {
                 html.push_str("<article><p>Comment 20 code reproducer:</p><pre><code>fn repro() { panic!(\"boom\"); }</code></pre></article>");
@@ -3874,7 +4052,8 @@ mod tests {
         assert!(arxiv_pdf_hint(&u3, "application/pdf").is_empty());
         assert!(arxiv_pdf_hint(&u1, "text/html").is_empty());
 
-        let tmp = std::env::temp_dir().join(format!("fastsh-web-split-cache-{}", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("fastsh-web-split-cache-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
         let rt = WebRuntime {
@@ -3951,19 +4130,38 @@ mod tests {
             .map(|i| format!("- [Module Item {i}](mod_{i}/index.html)"))
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(is_link_hub("https://docs.example.test/api/", &html_dir_list));
+        assert!(is_link_hub(
+            "https://docs.example.test/api/",
+            &html_dir_list
+        ));
 
         let canonical = canonicalize_md_links(rustdoc, &base);
         assert!(canonical.contains("[`Vec`](https://doc.rust-lang.org/std/vec/struct.Vec.html)"));
-        assert!(canonical.contains("[`String`](https://doc.rust-lang.org/std/string/struct.String.html)"));
+        assert!(canonical
+            .contains("[`String`](https://doc.rust-lang.org/std/string/struct.String.html)"));
 
         let display = strip_doc_links_for_display(&canonical, Some(&base), false, false);
-        assert!(display.contains("See `Vec` and [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)."), "got:\n{display}");
+        assert!(
+            display.contains("See `Vec` and [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)."),
+            "got:\n{display}"
+        );
         assert!(display.contains("### impl `String`"), "got:\n{display}");
-        assert!(display.contains("Appends `&str` and Run."), "got:\n{display}");
-        assert!(!display.contains("https://doc.rust-lang.org/"), "same-origin link not stripped:\n{display}");
-        assert!(!display.contains("play.rust-lang.org"), "playground URL not stripped:\n{display}");
-        assert!(!display.contains('§'), "bare anchor glyph not dropped:\n{display}");
+        assert!(
+            display.contains("Appends `&str` and Run."),
+            "got:\n{display}"
+        );
+        assert!(
+            !display.contains("https://doc.rust-lang.org/"),
+            "same-origin link not stripped:\n{display}"
+        );
+        assert!(
+            !display.contains("play.rust-lang.org"),
+            "playground URL not stripped:\n{display}"
+        );
+        assert!(
+            !display.contains('§'),
+            "bare anchor glyph not dropped:\n{display}"
+        );
         assert_eq!(
             canonical.bytes().filter(|&b| b == b'\n').count(),
             display.bytes().filter(|&b| b == b'\n').count()
@@ -3979,7 +4177,8 @@ mod tests {
         let bare_dir = std::env::temp_dir().join(format!("fastsh_web_bare_{}", std::process::id()));
         let _ = fs::remove_dir_all(&bare_dir);
         fs::create_dir_all(&bare_dir).unwrap();
-        let mut bare_atomic = SafeAtomicFile::create(&bare_dir.join("bare_filename.md"), None, false).unwrap();
+        let mut bare_atomic =
+            SafeAtomicFile::create(&bare_dir.join("bare_filename.md"), None, false).unwrap();
         bare_atomic.write_all(b"ok").unwrap();
         bare_atomic.commit().unwrap();
         let _ = fs::remove_dir_all(&bare_dir);
@@ -4085,7 +4284,10 @@ mod tests {
         })
         .await;
         assert_ne!(res_bin.exit_code, 0);
-        assert!(!bin_out.exists(), "partial binary output must not be committed on error");
+        assert!(
+            !bin_out.exists(),
+            "partial binary output must not be committed on error"
+        );
         let leftover: Vec<_> = fs::read_dir(&bin_dir)
             .unwrap()
             .filter_map(|e| e.ok())
@@ -4182,10 +4384,7 @@ mod tests {
             policy: SsrfPolicy::LoopbackOnly,
             allow_cidrs: Arc::from(Vec::<IpCidr>::new()),
         };
-        assert!(loop_res
-            .resolve("metadata".parse().unwrap())
-            .await
-            .is_err());
+        assert!(loop_res.resolve("metadata".parse().unwrap()).await.is_err());
 
         // Loopback server redirect tests: same-origin allowed, cross-origin IMDS/other-port blocked
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -4233,15 +4432,27 @@ mod tests {
         };
 
         let r_imds = fetch_url(mk_opts(format!("http://{addr}/redir-imds"))).await;
-        assert_eq!(r_imds.exit_code, 2, "IMDS redirect not blocked: {:?}", r_imds);
+        assert_eq!(
+            r_imds.exit_code, 2,
+            "IMDS redirect not blocked: {:?}",
+            r_imds
+        );
         assert!(r_imds.stderr.contains("blocked by SSRF guard"));
 
         let r_port = fetch_url(mk_opts(format!("http://{addr}/redir-other-port"))).await;
-        assert_eq!(r_port.exit_code, 2, "cross-origin port redirect not blocked: {:?}", r_port);
+        assert_eq!(
+            r_port.exit_code, 2,
+            "cross-origin port redirect not blocked: {:?}",
+            r_port
+        );
         assert!(r_port.stderr.contains("blocked by SSRF guard"));
 
         let r_same = fetch_url(mk_opts(format!("http://{addr}/redir-same"))).await;
-        assert_eq!(r_same.exit_code, 0, "same-origin redirect failed: {:?}", r_same);
+        assert_eq!(
+            r_same.exit_code, 0,
+            "same-origin redirect failed: {:?}",
+            r_same
+        );
         assert!(r_same.stdout.contains("SAME_OK"));
 
         srv.abort();
@@ -4406,7 +4617,11 @@ mod tests {
         .await;
         assert_eq!(res_html.exit_code, 0, "stderr: {}", res_html.stderr);
         let saved = fs::read_to_string(&html_out).unwrap();
-        assert_eq!(saved.len(), big_html_len, "raw -o must not truncate at 2 MiB");
+        assert_eq!(
+            saved.len(),
+            big_html_len,
+            "raw -o must not truncate at 2 MiB"
+        );
         assert!(saved.starts_with("<!doctype html>"));
         assert!(!saved.contains("[stream capped at 2MB]"));
 
@@ -4429,7 +4644,10 @@ mod tests {
             Some(&root_dir),
         )
         .await;
-        assert_ne!(res_cap.exit_code, 0, "exceeding save cap must fail non-zero");
+        assert_ne!(
+            res_cap.exit_code, 0,
+            "exceeding save cap must fail non-zero"
+        );
         assert_eq!(
             fs::read(&cap_out).unwrap(),
             b"KEEP_ME_INTACT",
@@ -4463,8 +4681,14 @@ mod tests {
             out_file: None,
         };
         let sliced = format_fetched_body("L1\nL2\nL3\nL4\n".into(), &opts);
-        assert!(!sliced.contains("--lines 0"), "contradictory --lines 0 hint:\n{sliced}");
-        assert!(sliced.contains("omit --lines"), "expected omit --lines hint:\n{sliced}");
+        assert!(
+            !sliced.contains("--lines 0"),
+            "contradictory --lines 0 hint:\n{sliced}"
+        );
+        assert!(
+            sliced.contains("omit --lines"),
+            "expected omit --lines hint:\n{sliced}"
+        );
 
         let utf8_fenced = "αβγδε\n```rust\nlet 变量 = \"测试\";\nlet more = 42;\n```\n";
         let char_cut = apply_max_chars(utf8_fenced.to_string(), 22);
@@ -4474,7 +4698,11 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("```"))
             .count();
-        assert_eq!(fences % 2, 0, "unbalanced fence in utf8 char cut:\n{char_cut}");
+        assert_eq!(
+            fences % 2,
+            0,
+            "unbalanced fence in utf8 char cut:\n{char_cut}"
+        );
     }
 
     #[test]
@@ -4489,8 +4717,18 @@ mod tests {
             fs::write(&txt, body).unwrap();
             fs::write(&meta, r#"{"url":"https://x.test"}"#).unwrap();
             let t = UNIX_EPOCH + Duration::from_secs(base_now.saturating_sub(age_offset_secs));
-            fs::File::options().write(true).open(&txt).unwrap().set_modified(t).unwrap();
-            fs::File::options().write(true).open(&meta).unwrap().set_modified(t).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&txt)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&meta)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
         };
 
         let now = 2_000_000_000u64;
@@ -4509,7 +4747,12 @@ mod tests {
         let orphan = dir.join(format!("{orphan_key}.txt"));
         fs::write(&orphan, b"orphan").unwrap();
         let old_t = UNIX_EPOCH + Duration::from_secs(now - 120);
-        fs::File::options().write(true).open(&orphan).unwrap().set_modified(old_t).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&orphan)
+            .unwrap()
+            .set_modified(old_t)
+            .unwrap();
 
         // 3. Three fresh entries (~112B each = 336B total); max_total_bytes = 230B evicts oldest fresh entry first
         mk_entry(fresh_oldest, &"A".repeat(90), 200, now);
@@ -4532,7 +4775,8 @@ mod tests {
 
     #[test]
     fn web_cache_gc_preserves_unrelated_txt_and_meta_json() {
-        let dir = std::env::temp_dir().join(format!("fastsh_web_gc_unrelated_{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("fastsh_web_gc_unrelated_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
@@ -4548,7 +4792,12 @@ mod tests {
         fs::write(&unrelated_cache, b"keep-me").unwrap();
         fs::write(&unrelated_tmp, b"keep-tmp").unwrap();
         for p in [&notes, &unrelated_meta, &unrelated_cache, &unrelated_tmp] {
-            fs::File::options().write(true).open(p).unwrap().set_modified(old_t).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(p)
+                .unwrap()
+                .set_modified(old_t)
+                .unwrap();
         }
 
         // Also include an actual stale cache temp file and a valid cache pair exceeding byte cap
@@ -4569,20 +4818,51 @@ mod tests {
             fs::write(&txt, "X".repeat(100)).unwrap();
             fs::write(&meta, r#"{"url":"https://x.test"}"#).unwrap();
             let t = UNIX_EPOCH + Duration::from_secs(now - age);
-            fs::File::options().write(true).open(&txt).unwrap().set_modified(t).unwrap();
-            fs::File::options().write(true).open(&meta).unwrap().set_modified(t).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&txt)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&meta)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
         }
 
         // Run GC with tiny max_total_bytes=130 so byte-limit pass evicts k1 while preserving unrelated files
         gc_web_cache_with_limits(&dir, now, 300, 130, Some(k2));
 
-        assert!(notes.exists(), "unrelated notes.txt must survive orphan & byte-limit GC");
-        assert!(unrelated_meta.exists(), "unrelated.meta.json must survive orphan & byte-limit GC");
-        assert!(unrelated_cache.exists(), "unrelated .cache file must survive GC");
-        assert!(unrelated_tmp.exists(), "unrelated .tmp. file must survive GC");
-        assert!(!stale_cache_tmp.exists(), "stale 32-hex cache.tmp file should be removed");
-        assert!(!dir.join(format!("{k1}.txt")).exists(), "oldest valid cache entry should be evicted by byte limit");
-        assert!(dir.join(format!("{k2}.txt")).exists(), "skipped newest valid cache entry should remain");
+        assert!(
+            notes.exists(),
+            "unrelated notes.txt must survive orphan & byte-limit GC"
+        );
+        assert!(
+            unrelated_meta.exists(),
+            "unrelated.meta.json must survive orphan & byte-limit GC"
+        );
+        assert!(
+            unrelated_cache.exists(),
+            "unrelated .cache file must survive GC"
+        );
+        assert!(
+            unrelated_tmp.exists(),
+            "unrelated .tmp. file must survive GC"
+        );
+        assert!(
+            !stale_cache_tmp.exists(),
+            "stale 32-hex cache.tmp file should be removed"
+        );
+        assert!(
+            !dir.join(format!("{k1}.txt")).exists(),
+            "oldest valid cache entry should be evicted by byte limit"
+        );
+        assert!(
+            dir.join(format!("{k2}.txt")).exists(),
+            "skipped newest valid cache entry should remain"
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -4642,7 +4922,8 @@ mod tests {
                         format!("HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
                     }
                     _ => {
-                        let body = "<html><body>Just a moment... Checking your browser</body></html>";
+                        let body =
+                            "<html><body>Just a moment... Checking your browser</body></html>";
                         format!("HTTP/1.1 403 Forbidden\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
                     }
                 };
@@ -4674,9 +4955,20 @@ mod tests {
         ] {
             let res = fetch_url(mk_opts(path)).await;
             assert_eq!(res.exit_code, 1, "{path} should exit 1, got {:?}", res);
-            assert!(res.stdout.contains(expected_fragment), "{path} lost body: {}", res.stdout);
-            assert!(!res.stdout.contains("use a real browser"), "{path} misclassified as bot-wall");
-            assert!(res.stderr.contains(code_str), "{path} stderr missing status: {}", res.stderr);
+            assert!(
+                res.stdout.contains(expected_fragment),
+                "{path} lost body: {}",
+                res.stdout
+            );
+            assert!(
+                !res.stdout.contains("use a real browser"),
+                "{path} misclassified as bot-wall"
+            );
+            assert!(
+                res.stderr.contains(code_str),
+                "{path} stderr missing status: {}",
+                res.stderr
+            );
         }
 
         assert!(
@@ -4714,7 +5006,9 @@ mod tests {
     #[tokio::test]
     async fn route_first_proxy_ssrf_wininet_no_proxy_and_allow_cidrs() {
         // 1. WinINET per-scheme ProxyServer parser
-        let (h, hs, all) = parse_wininet_proxy_server("http=127.0.0.1:7890;https=localhost:7891;socks=127.0.0.1:1080");
+        let (h, hs, all) = parse_wininet_proxy_server(
+            "http=127.0.0.1:7890;https=localhost:7891;socks=127.0.0.1:1080",
+        );
         assert_eq!(h.as_deref(), Some("http://127.0.0.1:7890"));
         assert_eq!(hs.as_deref(), Some("http://localhost:7891"));
         assert_eq!(all.as_deref(), Some("socks5://127.0.0.1:1080"));
@@ -4727,9 +5021,24 @@ mod tests {
         // 2. NO_PROXY + WinINET <local> + CIDR + port matching
         assert!(matches_no_proxy_rule("<local>", "intranet", None, 80));
         assert!(!matches_no_proxy_rule("<local>", "example.com", None, 443));
-        assert!(matches_no_proxy_rule("*.corp.example", "api.corp.example", None, 443));
-        assert!(matches_no_proxy_rule("api.example:8443", "api.example", None, 8443));
-        assert!(!matches_no_proxy_rule("api.example:8443", "api.example", None, 443));
+        assert!(matches_no_proxy_rule(
+            "*.corp.example",
+            "api.corp.example",
+            None,
+            443
+        ));
+        assert!(matches_no_proxy_rule(
+            "api.example:8443",
+            "api.example",
+            None,
+            8443
+        ));
+        assert!(!matches_no_proxy_rule(
+            "api.example:8443",
+            "api.example",
+            None,
+            443
+        ));
         assert!(matches_no_proxy_rule(
             "10.0.0.0/8",
             "10.1.2.3",
@@ -4776,10 +5085,11 @@ mod tests {
             https_proxy: Some("socks5://127.0.0.1:1080".into()),
             ..Default::default()
         };
-        let socks_err = validate_hop_and_route("https://example.com/", SsrfPolicy::Strict, &socks_cfg)
-            .await
-            .err()
-            .unwrap();
+        let socks_err =
+            validate_hop_and_route("https://example.com/", SsrfPolicy::Strict, &socks_cfg)
+                .await
+                .err()
+                .unwrap();
         assert!(socks_err.contains("SOCKS proxy"), "got: {socks_err}");
 
         // 4. Explicit FASTSH_SSRF_ALLOW_CIDRS allows declared fake-IP CIDRs while blocking IMDS/RFC1918

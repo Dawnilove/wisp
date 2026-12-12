@@ -52,10 +52,25 @@ enum GrepNextArg {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CmdRole {
-    ExpectCmd { env_wrapper: bool },
-    Sed { need_script: bool, next_arg: SedNextArg, end_of_opts: bool, after_bare_i: bool },
-    Awk { need_prog: bool, next_arg: AwkNextArg, end_of_opts: bool },
-    Grep { need_pat: bool, next_arg: GrepNextArg, end_of_opts: bool },
+    ExpectCmd {
+        env_wrapper: bool,
+    },
+    Sed {
+        need_script: bool,
+        next_arg: SedNextArg,
+        end_of_opts: bool,
+        after_bare_i: bool,
+    },
+    Awk {
+        need_prog: bool,
+        next_arg: AwkNextArg,
+        end_of_opts: bool,
+    },
+    Grep {
+        need_pat: bool,
+        next_arg: GrepNextArg,
+        end_of_opts: bool,
+    },
     LiteralArgs,
     Other,
 }
@@ -76,7 +91,10 @@ impl Default for LexState {
 }
 
 fn is_shell_op_byte(b: u8) -> bool {
-    matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'|' | b'&' | b';' | b'>' | b'<' | b'(' | b')')
+    matches!(
+        b,
+        b' ' | b'\t' | b'\n' | b'\r' | b'|' | b'&' | b';' | b'>' | b'<' | b'(' | b')'
+    )
 }
 
 fn is_unc_server_char(b: u8) -> bool {
@@ -109,7 +127,21 @@ fn match_unc_start(bytes: &[u8], pos: usize, in_dq: bool) -> bool {
     };
     !matches!(
         share_ch,
-        b'\\' | b'/' | b'"' | b'\'' | b' ' | b'\t' | b'\n' | b'\r' | b';' | b'|' | b'&' | b'>' | b'<' | b'(' | b')'
+        b'\\'
+            | b'/'
+            | b'"'
+            | b'\''
+            | b' '
+            | b'\t'
+            | b'\n'
+            | b'\r'
+            | b';'
+            | b'|'
+            | b'&'
+            | b'>'
+            | b'<'
+            | b'('
+            | b')'
     )
 }
 
@@ -152,7 +184,12 @@ fn should_suppress_msys_path(state: &LexState, word_preview: Option<&str>) -> bo
     }
     let is_opt = word_preview.is_some_and(|w| w.starts_with('-') && w != "-" && w != "--");
     match state.role {
-        CmdRole::Sed { need_script, next_arg, end_of_opts, .. } => {
+        CmdRole::Sed {
+            need_script,
+            next_arg,
+            end_of_opts,
+            ..
+        } => {
             if next_arg == SedNextArg::Script {
                 true
             } else if next_arg == SedNextArg::File {
@@ -161,14 +198,22 @@ fn should_suppress_msys_path(state: &LexState, word_preview: Option<&str>) -> bo
                 need_script && (end_of_opts || !is_opt)
             }
         }
-        CmdRole::Awk { need_prog, next_arg, end_of_opts } => {
+        CmdRole::Awk {
+            need_prog,
+            next_arg,
+            end_of_opts,
+        } => {
             if next_arg != AwkNextArg::None {
                 false
             } else {
                 need_prog && (end_of_opts || !is_opt)
             }
         }
-        CmdRole::Grep { need_pat, next_arg, end_of_opts } => {
+        CmdRole::Grep {
+            need_pat,
+            next_arg,
+            end_of_opts,
+        } => {
             if next_arg == GrepNextArg::Pattern {
                 true
             } else if next_arg == GrepNextArg::OtherArg {
@@ -374,15 +419,26 @@ fn advance_lex_state(state: &mut LexState, raw_word: &str) {
                 if word == "--regexp" {
                     *next_arg = GrepNextArg::Pattern;
                     *need_pat = false;
-                } else if word.starts_with("--regexp=") || word == "--files" || word.starts_with("--file=") {
+                } else if word.starts_with("--regexp=")
+                    || word == "--files"
+                    || word.starts_with("--file=")
+                {
                     *need_pat = false;
                 } else if word == "--file" {
                     *next_arg = GrepNextArg::OtherArg;
                     *need_pat = false;
                 } else if matches!(
                     word.as_str(),
-                    "--glob" | "--type" | "--type-not" | "--encoding" | "--enc" | "--after-context"
-                        | "--before-context" | "--context" | "--max-count" | "--max-depth"
+                    "--glob"
+                        | "--type"
+                        | "--type-not"
+                        | "--encoding"
+                        | "--enc"
+                        | "--after-context"
+                        | "--before-context"
+                        | "--context"
+                        | "--max-count"
+                        | "--max-depth"
                 ) {
                     *next_arg = GrepNextArg::OtherArg;
                 }
@@ -536,7 +592,9 @@ pub fn preprocess_command(cmd: &str) -> String {
             if matches!(b, b';' | b'|' | b'&') {
                 out.push(b as char);
                 i += 1;
-                if i < bytes.len() && matches!((b, bytes[i]), (b'|', b'|') | (b'|', b'&') | (b'&', b'&')) {
+                if i < bytes.len()
+                    && matches!((b, bytes[i]), (b'|', b'|') | (b'|', b'&') | (b'&', b'&'))
+                {
                     out.push(bytes[i] as char);
                     i += 1;
                 }
@@ -737,7 +795,17 @@ pub fn preprocess_command(cmd: &str) -> String {
         let at_boundary = i == 0
             || matches!(
                 bytes[i - 1],
-                b' ' | b'\t' | b'\n' | b'\r' | b'=' | b'>' | b'<' | b'(' | b';' | b',' | b'|' | b'&'
+                b' ' | b'\t'
+                    | b'\n'
+                    | b'\r'
+                    | b'='
+                    | b'>'
+                    | b'<'
+                    | b'('
+                    | b';'
+                    | b','
+                    | b'|'
+                    | b'&'
             );
 
         if at_boundary && match_unc_start(bytes, i, false) {
@@ -1561,9 +1629,7 @@ fn mr_prefix_walk(body: &str) -> (usize, MrHeadKind) {
         }
         let tok = &body[i..e];
         if tok == "!"
-            || (!tok.starts_with('\'')
-                && !tok.starts_with('"')
-                && is_valid_var_assign_prefix(tok))
+            || (!tok.starts_with('\'') && !tok.starts_with('"') && is_valid_var_assign_prefix(tok))
         {
             i = e;
             prefix_end = e;
@@ -1686,7 +1752,11 @@ fn mr_at_comment_boundary(seg: &str) -> bool {
     seg.is_empty() || seg.ends_with(|c: char| c.is_whitespace() || matches!(c, '(' | ')'))
 }
 
-fn mr_flush_segment(out: &mut String, seg: &mut String, table: &RewriteTable) -> Result<(), String> {
+fn mr_flush_segment(
+    out: &mut String,
+    seg: &mut String,
+    table: &RewriteTable,
+) -> Result<(), String> {
     if !seg.is_empty() {
         out.push_str(&mr_process_segment(seg, table)?);
         seg.clear();
@@ -1929,7 +1999,8 @@ fn validate_shell_complexity_inner(
                 j += 1;
             }
             if let Some(end) = closed {
-                let inner = unescape_backtick_body(&cmd[start..end], scope == ShellScanScope::DoubleQuote);
+                let inner =
+                    unescape_backtick_body(&cmd[start..end], scope == ShellScanScope::DoubleQuote);
                 validate_shell_complexity_inner(&inner, nest_depth + 1, total_bool, total_pipe)?;
                 i = end + 1;
             } else {
@@ -1944,40 +2015,38 @@ fn validate_shell_complexity_inner(
             ShellScanScope::DoubleQuote => {
                 i += 1;
             }
-            ShellScanScope::Arith => {
-                match b {
-                    b'(' => {
-                        if let Some(f) = stack.last_mut() {
-                            f.arith_parens += 1;
+            ShellScanScope::Arith => match b {
+                b'(' => {
+                    if let Some(f) = stack.last_mut() {
+                        f.arith_parens += 1;
+                    }
+                    i += 1;
+                }
+                b')' => {
+                    let close_arith = stack
+                        .last_mut()
+                        .map(|f| {
+                            if f.arith_parens > 0 {
+                                f.arith_parens -= 1;
+                                false
+                            } else {
+                                bytes.get(i + 1) == Some(&b')')
+                            }
+                        })
+                        .unwrap_or(false);
+                    if close_arith {
+                        if let Some(popped) = stack.pop() {
+                            if popped.kind.counts_as_nest() {
+                                nest_depth = nest_depth.saturating_sub(1);
+                            }
                         }
+                        i += 2;
+                    } else {
                         i += 1;
                     }
-                    b')' => {
-                        let close_arith = stack
-                            .last_mut()
-                            .map(|f| {
-                                if f.arith_parens > 0 {
-                                    f.arith_parens -= 1;
-                                    false
-                                } else {
-                                    bytes.get(i + 1) == Some(&b')')
-                                }
-                            })
-                            .unwrap_or(false);
-                        if close_arith {
-                            if let Some(popped) = stack.pop() {
-                                if popped.kind.counts_as_nest() {
-                                    nest_depth = nest_depth.saturating_sub(1);
-                                }
-                            }
-                            i += 2;
-                        } else {
-                            i += 1;
-                        }
-                    }
-                    _ => i += 1,
                 }
-            }
+                _ => i += 1,
+            },
             ShellScanScope::Param => {
                 if b == b'}' {
                     if let Some(popped) = stack.pop() {
@@ -1996,7 +2065,10 @@ fn validate_shell_complexity_inner(
                 match b {
                     b' ' | b'\t' | b'\r' => {
                         // Word-embedded `{` cannot span whitespace; command-group `{ ...; }` stays open.
-                        while stack.last().is_some_and(|f| f.kind == ShellScanScope::BraceWord) {
+                        while stack
+                            .last()
+                            .is_some_and(|f| f.kind == ShellScanScope::BraceWord)
+                        {
                             if let Some(popped) = stack.pop() {
                                 nest_depth = nest_depth.saturating_sub(1);
                                 total_bool = total_bool.saturating_sub(popped.bool_chain);
@@ -2017,7 +2089,10 @@ fn validate_shell_complexity_inner(
                         }
                     }
                     b';' | b'\n' => {
-                        while stack.last().is_some_and(|f| f.kind == ShellScanScope::BraceWord) {
+                        while stack
+                            .last()
+                            .is_some_and(|f| f.kind == ShellScanScope::BraceWord)
+                        {
                             if let Some(popped) = stack.pop() {
                                 nest_depth = nest_depth.saturating_sub(1);
                                 total_bool = total_bool.saturating_sub(popped.bool_chain);
@@ -2034,7 +2109,9 @@ fn validate_shell_complexity_inner(
                         }
                         i += 1;
                         if b == b'\n' && !pending_heredocs.is_empty() {
-                            while let Some((delim, strip_tabs, is_quoted)) = pending_heredocs.pop_front() {
+                            while let Some((delim, strip_tabs, is_quoted)) =
+                                pending_heredocs.pop_front()
+                            {
                                 let body_start = i;
                                 let mut body_end = i;
                                 while i < bytes.len() {
@@ -2072,7 +2149,10 @@ fn validate_shell_complexity_inner(
                         }
                     }
                     b'&' => {
-                        while stack.last().is_some_and(|f| f.kind == ShellScanScope::BraceWord) {
+                        while stack
+                            .last()
+                            .is_some_and(|f| f.kind == ShellScanScope::BraceWord)
+                        {
                             if let Some(popped) = stack.pop() {
                                 nest_depth = nest_depth.saturating_sub(1);
                                 total_bool = total_bool.saturating_sub(popped.bool_chain);
@@ -2109,7 +2189,10 @@ fn validate_shell_complexity_inner(
                         }
                     }
                     b'|' => {
-                        while stack.last().is_some_and(|f| f.kind == ShellScanScope::BraceWord) {
+                        while stack
+                            .last()
+                            .is_some_and(|f| f.kind == ShellScanScope::BraceWord)
+                        {
                             if let Some(popped) = stack.pop() {
                                 nest_depth = nest_depth.saturating_sub(1);
                                 total_bool = total_bool.saturating_sub(popped.bool_chain);
@@ -2135,11 +2218,18 @@ fn validate_shell_complexity_inner(
                                 f.at_cmd_start = true;
                             }
                             check_limits(nest_depth, total_bool, total_pipe)?;
-                            i += if bytes.get(i + 1) == Some(&b'&') { 2 } else { 1 };
+                            i += if bytes.get(i + 1) == Some(&b'&') {
+                                2
+                            } else {
+                                1
+                            };
                         }
                     }
                     b'>' | b'<' => {
-                        while stack.last().is_some_and(|f| f.kind == ShellScanScope::BraceWord) {
+                        while stack
+                            .last()
+                            .is_some_and(|f| f.kind == ShellScanScope::BraceWord)
+                        {
                             if let Some(popped) = stack.pop() {
                                 nest_depth = nest_depth.saturating_sub(1);
                                 total_bool = total_bool.saturating_sub(popped.bool_chain);
@@ -2166,7 +2256,16 @@ fn validate_shell_complexity_inner(
                             while j < bytes.len()
                                 && !matches!(
                                     bytes[j],
-                                    b' ' | b'\t' | b'\r' | b'\n' | b';' | b'&' | b'|' | b'(' | b')' | b'<' | b'>'
+                                    b' ' | b'\t'
+                                        | b'\r'
+                                        | b'\n'
+                                        | b';'
+                                        | b'&'
+                                        | b'|'
+                                        | b'('
+                                        | b')'
+                                        | b'<'
+                                        | b'>'
                                 )
                             {
                                 match bytes[j] {
@@ -2211,10 +2310,7 @@ fn validate_shell_complexity_inner(
                                 pending_heredocs.push_back((delim, strip_tabs, is_quoted));
                             }
                             i = j;
-                        } else if matches!(
-                            two,
-                            Some(b">>" | b">|" | b">&" | b"<<" | b"<&")
-                        ) {
+                        } else if matches!(two, Some(b">>" | b">|" | b">&" | b"<<" | b"<&")) {
                             i += 2;
                         } else {
                             i += 1;
@@ -2243,13 +2339,12 @@ fn validate_shell_complexity_inner(
                         i += 1;
                     }
                     b'{' => {
-                        let is_cmd_group = stack
-                            .last()
-                            .is_some_and(|f| !f.in_word && f.at_cmd_start)
-                            && matches!(
-                                bytes.get(i + 1),
-                                Some(b' ' | b'\t' | b'\r' | b'\n' | b';')
-                            );
+                        let is_cmd_group =
+                            stack.last().is_some_and(|f| !f.in_word && f.at_cmd_start)
+                                && matches!(
+                                    bytes.get(i + 1),
+                                    Some(b' ' | b'\t' | b'\r' | b'\n' | b';')
+                                );
                         if !is_cmd_group {
                             if let Some(f) = stack.last_mut() {
                                 f.in_word = true;
@@ -2266,7 +2361,10 @@ fn validate_shell_complexity_inner(
                     }
                     b'}' => {
                         if stack.last().is_some_and(|f| {
-                            matches!(f.kind, ShellScanScope::BraceGroup | ShellScanScope::BraceWord)
+                            matches!(
+                                f.kind,
+                                ShellScanScope::BraceGroup | ShellScanScope::BraceWord
+                            )
                         }) {
                             if let Some(popped) = stack.pop() {
                                 nest_depth = nest_depth.saturating_sub(1);
@@ -2571,7 +2669,10 @@ fn tokenize_arith(expr: &str, allow_subst_placeholders: bool) -> Result<Vec<Arit
                 i += 2;
                 continue;
             }
-            if bytes.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') {
+            if bytes
+                .get(i + 1)
+                .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
+            {
                 let mut k = i + 2;
                 while k < bytes.len() && (bytes[k].is_ascii_alphanumeric() || bytes[k] == b'_') {
                     k += 1;
@@ -2617,15 +2718,51 @@ fn tokenize_arith(expr: &str, allow_subst_placeholders: bool) -> Result<Vec<Arit
         }
         let two = bytes.get(i..i + 2);
         match two {
-            Some(b"**") => { toks.push(ArithTok::Power); i += 2; continue; }
-            Some(b"<<") => { toks.push(ArithTok::Shl); i += 2; continue; }
-            Some(b">>") => { toks.push(ArithTok::Shr); i += 2; continue; }
-            Some(b"<=") => { toks.push(ArithTok::Le); i += 2; continue; }
-            Some(b">=") => { toks.push(ArithTok::Ge); i += 2; continue; }
-            Some(b"==") => { toks.push(ArithTok::EqEq); i += 2; continue; }
-            Some(b"!=") => { toks.push(ArithTok::NotEq); i += 2; continue; }
-            Some(b"&&") => { toks.push(ArithTok::LogAnd); i += 2; continue; }
-            Some(b"||") => { toks.push(ArithTok::LogOr); i += 2; continue; }
+            Some(b"**") => {
+                toks.push(ArithTok::Power);
+                i += 2;
+                continue;
+            }
+            Some(b"<<") => {
+                toks.push(ArithTok::Shl);
+                i += 2;
+                continue;
+            }
+            Some(b">>") => {
+                toks.push(ArithTok::Shr);
+                i += 2;
+                continue;
+            }
+            Some(b"<=") => {
+                toks.push(ArithTok::Le);
+                i += 2;
+                continue;
+            }
+            Some(b">=") => {
+                toks.push(ArithTok::Ge);
+                i += 2;
+                continue;
+            }
+            Some(b"==") => {
+                toks.push(ArithTok::EqEq);
+                i += 2;
+                continue;
+            }
+            Some(b"!=") => {
+                toks.push(ArithTok::NotEq);
+                i += 2;
+                continue;
+            }
+            Some(b"&&") => {
+                toks.push(ArithTok::LogAnd);
+                i += 2;
+                continue;
+            }
+            Some(b"||") => {
+                toks.push(ArithTok::LogOr);
+                i += 2;
+                continue;
+            }
             _ => {}
         }
         let tok = match b {
@@ -2647,7 +2784,9 @@ fn tokenize_arith(expr: &str, allow_subst_placeholders: bool) -> Result<Vec<Arit
             b':' => ArithTok::Colon,
             _ => {
                 let ch = expr[i..].chars().next().unwrap();
-                return Err(format!("unexpected character `{ch}` in arithmetic expression"));
+                return Err(format!(
+                    "unexpected character `{ch}` in arithmetic expression"
+                ));
             }
         };
         toks.push(tok);
@@ -2889,7 +3028,8 @@ impl<'a> ArithParser<'a> {
             }
             Some(ArithTok::Minus) => {
                 self.next();
-                if matches!(self.peek(), Some(ArithTok::Num(mag)) if *mag == (i64::MAX as u64) + 1) {
+                if matches!(self.peek(), Some(ArithTok::Num(mag)) if *mag == (i64::MAX as u64) + 1)
+                {
                     self.next();
                     Ok(i64::MIN)
                 } else if matches!(
@@ -2948,7 +3088,9 @@ impl<'a> ArithParser<'a> {
                 }
                 Ok(val)
             }
-            Some(other) => Err(format!("unexpected token `{other:?}` in arithmetic expression")),
+            Some(other) => Err(format!(
+                "unexpected token `{other:?}` in arithmetic expression"
+            )),
             None => Err("unexpected end of arithmetic expression".to_string()),
         }
     }
@@ -3075,7 +3217,10 @@ fn preprocess_arithmetic_depth(cmd: &str, depth: usize) -> Result<String, String
         if in_dq && bytes[i..].starts_with(b"$(") && !bytes[i..].starts_with(b"$((") {
             if let Some(end) = find_cmd_subst_close_depth(cmd, i + 1, depth) {
                 out.push_str("$(");
-                out.push_str(&preprocess_arithmetic_depth(&cmd[i + 2..end - 1], depth + 1)?);
+                out.push_str(&preprocess_arithmetic_depth(
+                    &cmd[i + 2..end - 1],
+                    depth + 1,
+                )?);
                 out.push(')');
                 i = end;
                 continue;
@@ -3412,19 +3557,26 @@ fn preprocess_param_expansions_depth(cmd: &str, depth: usize) -> Result<String, 
         if in_dq && bytes[i..].starts_with(b"$(") && !bytes[i..].starts_with(b"$((") {
             if let Some(end) = find_cmd_subst_close_depth(cmd, i + 1, depth) {
                 out.push_str("$(");
-                out.push_str(&preprocess_param_expansions_depth(&cmd[i + 2..end - 1], depth + 1)?);
+                out.push_str(&preprocess_param_expansions_depth(
+                    &cmd[i + 2..end - 1],
+                    depth + 1,
+                )?);
                 out.push(')');
                 i = end;
                 continue;
             }
         }
         if bytes[i..].starts_with(b"${") {
-            let close = find_param_close(cmd, i, in_dq)
-                .ok_or_else(|| "shell parse error: unclosed parameter expansion `${`".to_string())?;
+            let close = find_param_close(cmd, i, in_dq).ok_or_else(|| {
+                "shell parse error: unclosed parameter expansion `${`".to_string()
+            })?;
             let body = &cmd[i + 2..close - 1];
             let _spec = parse_param_spec(body)?;
             let prefix = if in_dq { "q" } else { "" };
-            out.push_str(&format!("$({PARAM_EXEC_INTERNAL} {prefix}{})", encode_hex(body)));
+            out.push_str(&format!(
+                "$({PARAM_EXEC_INTERNAL} {prefix}{})",
+                encode_hex(body)
+            ));
             i = close;
             continue;
         }
@@ -3575,12 +3727,7 @@ fn param_glob_matches(toks: &[GlobTok], text: &str) -> bool {
     dp[m]
 }
 
-pub(super) fn param_glob_strip(
-    val: &str,
-    pat: &str,
-    from_prefix: bool,
-    longest: bool,
-) -> String {
+pub(super) fn param_glob_strip(val: &str, pat: &str, from_prefix: bool, longest: bool) -> String {
     let toks = compile_param_glob(pat);
     let mut bounds: Vec<usize> = val.char_indices().map(|(i, _)| i).collect();
     bounds.push(val.len());
@@ -3623,7 +3770,12 @@ pub(super) fn parse_head_limit_from_pipeline(inner: &PipelineInner) -> Option<us
                 .and_then(literal_word_text)
                 .map(|v| v.to_ascii_lowercase());
             if first.as_deref() == Some("head") {
-                let rest: Vec<String> = s.args.iter().skip(1).filter_map(literal_word_text).collect();
+                let rest: Vec<String> = s
+                    .args
+                    .iter()
+                    .skip(1)
+                    .filter_map(literal_word_text)
+                    .collect();
                 let parsed = PosixArgParser::parse(
                     "head",
                     HEAD_PIPE_FLAGS,
@@ -3733,22 +3885,20 @@ fn check_redirect_word_within_root(
     };
     if literal_argv_word(w).is_none() {
         return Err(
-            "[blocked by --root: glob shell redirection is not allowed under --root]"
-                .to_string(),
+            "[blocked by --root: glob shell redirection is not allowed under --root]".to_string(),
         );
     }
     if raw.is_empty() {
         return Err(
-            "[blocked by --root: empty shell redirection is not allowed under --root]"
-                .to_string(),
+            "[blocked by --root: empty shell redirection is not allowed under --root]".to_string(),
         );
     }
     if raw.eq_ignore_ascii_case("NUL") || raw == "/dev/null" {
         return Ok(());
     }
     let p = normalize_windows_path(&raw);
-    let is_abs = p.is_absolute()
-        || matches!(p.components().next(), Some(std::path::Component::Prefix(_)));
+    let is_abs =
+        p.is_absolute() || matches!(p.components().next(), Some(std::path::Component::Prefix(_)));
     let cand = if is_abs {
         p
     } else if let Some(cur) = sim_cwd {
@@ -4114,10 +4264,9 @@ fn simulate_cd_arg(info: &mut AstWalkInfo, root: Option<&Path>, args: &[parser::
     } else if args.len() == 2 {
         if let Some(raw) = literal_argv_word(&args[1]) {
             let p = normalize_windows_path(&raw);
-            let is_drive_relative = matches!(
-                p.components().next(),
-                Some(std::path::Component::Prefix(_))
-            ) && !p.has_root();
+            let is_drive_relative =
+                matches!(p.components().next(), Some(std::path::Component::Prefix(_)))
+                    && !p.has_root();
             if raw == "-" || is_drive_relative {
                 info.sim_cwd = None;
             } else if let Some(ref cur) = info.sim_cwd {
@@ -4177,8 +4326,8 @@ fn multiredir_target_openable(raw: &str, is_input: bool, sim_cwd: Option<&Path>)
         return true;
     }
     let p = normalize_windows_path(raw);
-    let is_abs = p.is_absolute()
-        || matches!(p.components().next(), Some(std::path::Component::Prefix(_)));
+    let is_abs =
+        p.is_absolute() || matches!(p.components().next(), Some(std::path::Component::Prefix(_)));
     let cand = if is_abs {
         p
     } else if let Some(cur) = sim_cwd {
@@ -4243,10 +4392,12 @@ fn collect_multiredir_inner(
             check_export_pwd_under_root(info, inner)?;
         } else if lower == "cd" {
             let dispatch_plausible = specs.iter().all(|s| match (&s.op, &s.target) {
-                (MultiRedirOp::Input, Some(w)) => literal_word_text(w)
-                    .is_some_and(|raw| multiredir_target_openable(&raw, true, info.sim_cwd.as_deref())),
-                (MultiRedirOp::Output { .. }, Some(w)) => literal_word_text(w)
-                    .is_some_and(|raw| multiredir_target_openable(&raw, false, info.sim_cwd.as_deref())),
+                (MultiRedirOp::Input, Some(w)) => literal_word_text(w).is_some_and(|raw| {
+                    multiredir_target_openable(&raw, true, info.sim_cwd.as_deref())
+                }),
+                (MultiRedirOp::Output { .. }, Some(w)) => literal_word_text(w).is_some_and(|raw| {
+                    multiredir_target_openable(&raw, false, info.sim_cwd.as_deref())
+                }),
                 _ => true,
             });
             if dispatch_plausible {
@@ -4284,11 +4435,7 @@ fn collect_command(
                 }
                 collect_word_subcommands(&ev.value, cwd, root, table, info)?;
             }
-            let is_multiredir = simple
-                .args
-                .first()
-                .and_then(literal_word_text)
-                .as_deref()
+            let is_multiredir = simple.args.first().and_then(literal_word_text).as_deref()
                 == Some(MULTI_REDIR_INTERNAL);
             for (idx, w) in simple.args.iter().enumerate() {
                 if let Some(r) = root {
@@ -4322,9 +4469,7 @@ fn collect_command(
                         }
                     } else if name == PARAM_EXEC_INTERNAL {
                         info.has_dynamic_command = true;
-                    } else if name != ARITH_EXEC_INTERNAL
-                        && !info.externals.contains(&name)
-                    {
+                    } else if name != ARITH_EXEC_INTERNAL && !info.externals.contains(&name) {
                         info.externals.push(name);
                     }
                 } else {
@@ -4420,7 +4565,9 @@ fn uppercase_pipeline(inner: &mut PipelineInner) {
 }
 
 fn list_has_lowercase_shell_var(list: &SequentialList) -> bool {
-    list.items.iter().any(|item| seq_has_lowercase_shell_var(&item.sequence))
+    list.items
+        .iter()
+        .any(|item| seq_has_lowercase_shell_var(&item.sequence))
 }
 
 fn seq_has_lowercase_shell_var(seq: &Sequence) -> bool {
@@ -4538,11 +4685,7 @@ pub(super) fn is_arith_subst_list(list: &SequentialList) -> bool {
         return false;
     };
     s.env_vars.is_empty()
-        && s.args
-            .first()
-            .and_then(literal_word_text)
-            .as_deref()
-            == Some(ARITH_EXEC_INTERNAL)
+        && s.args.first().and_then(literal_word_text).as_deref() == Some(ARITH_EXEC_INTERNAL)
 }
 
 fn parts_contain_expansion(parts: &[WordPart]) -> bool {
@@ -4566,9 +4709,8 @@ fn parts_have_nested_bash_rewrite(parts: &[WordPart]) -> bool {
 }
 
 fn text_has_dot_glob(s: &str) -> bool {
-    s.split(['/', '\\']).any(|seg| {
-        seg.starts_with('.') && seg.chars().any(|c| matches!(c, '?' | '*' | '['))
-    })
+    s.split(['/', '\\'])
+        .any(|seg| seg.starts_with('.') && seg.chars().any(|c| matches!(c, '?' | '*' | '[')))
 }
 
 fn word_needs_bash_eval(w: &parser::Word) -> bool {
@@ -4596,9 +4738,7 @@ fn redirect_needs_bash_eval(redir: &parser::Redirect) -> bool {
         }
         if matches!(redir.op, parser::RedirectOp::Output(_)) {
             let is_null = match w.parts().as_slice() {
-                [parser::WordPart::Text(s)] => {
-                    s == "/dev/null" || s.eq_ignore_ascii_case("NUL")
-                }
+                [parser::WordPart::Text(s)] => s == "/dev/null" || s.eq_ignore_ascii_case("NUL"),
                 _ => false,
             };
             return !is_null;
@@ -4608,7 +4748,9 @@ fn redirect_needs_bash_eval(redir: &parser::Redirect) -> bool {
 }
 
 fn list_needs_bash_rewrite(list: &SequentialList) -> bool {
-    list.items.iter().any(|item| seq_needs_bash_rewrite(&item.sequence))
+    list.items
+        .iter()
+        .any(|item| seq_needs_bash_rewrite(&item.sequence))
 }
 
 fn seq_needs_bash_rewrite(seq: &Sequence) -> bool {
@@ -4637,7 +4779,9 @@ fn cmd_needs_bash_rewrite(cmd: &parser::Command) -> bool {
     match &cmd.inner {
         CommandInner::Simple(s) => {
             s.args.iter().any(word_needs_bash_eval)
-                || s.env_vars.iter().any(|ev| word_needs_assign_eval(&ev.value))
+                || s.env_vars
+                    .iter()
+                    .any(|ev| word_needs_assign_eval(&ev.value))
         }
         CommandInner::Subshell(sub) => list_needs_bash_rewrite(sub),
     }
@@ -4687,7 +4831,10 @@ fn rewrite_words_command(cmd: &mut parser::Command, table: &RewriteTable) {
         CommandInner::Simple(simple) => {
             let redir_needs = cmd.redirect.as_ref().is_some_and(redirect_needs_bash_eval);
             let cmd_needs = simple.args.iter().any(word_needs_bash_eval)
-                || simple.env_vars.iter().any(|ev| word_needs_assign_eval(&ev.value))
+                || simple
+                    .env_vars
+                    .iter()
+                    .any(|ev| word_needs_assign_eval(&ev.value))
                 || redir_needs;
             if cmd_needs {
                 let saved_redir = if redir_needs {
@@ -4744,7 +4891,9 @@ fn rewrite_dyn_command(inner: &mut CommandInner) {
         CommandInner::Simple(simple) => {
             if let Some(first) = simple.args.first() {
                 if literal_word_text(first).is_none() {
-                    simple.args.insert(0, parser::Word::new_word(DYN_EXEC_INTERNAL));
+                    simple
+                        .args
+                        .insert(0, parser::Word::new_word(DYN_EXEC_INTERNAL));
                 }
             }
         }

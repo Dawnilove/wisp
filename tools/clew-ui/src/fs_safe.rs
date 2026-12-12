@@ -74,10 +74,40 @@ pub fn backup(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+struct WriteLock {
+    path: PathBuf,
+}
+
+impl WriteLock {
+    fn acquire(target: &Path) -> Result<Self, String> {
+        let lock_path = suffixed(target, ".clew-ui-lock");
+        refuse_link(&lock_path)?;
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock_path)
+            .map_err(|e| {
+                if e.kind() == ErrorKind::AlreadyExists {
+                    format!("{}: 다른 쓰기 작업이 진행 중이다", target.display())
+                } else {
+                    io_error(&lock_path)(e)
+                }
+            })?;
+        Ok(Self { path: lock_path })
+    }
+}
+
+impl Drop for WriteLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
 /// 백업 뒤 임시 파일을 rename으로 교체한다. `original`은 호출자가 읽은 내용이다.
 pub fn atomic_write(path: &Path, original: Option<&str>, content: &str) -> Result<(), String> {
     refuse_link(path)?;
-    // 에이전트가 읽은 뒤에 같은 파일을 다시 썼으면 그 변경을 덮지 않는다.
+    let _lock = WriteLock::acquire(path)?;
+    // 잠금 획득 뒤 다시 확인해 다른 프로세스의 쓰기를 덮지 않는다.
     if read_original(path)?.as_deref() != original {
         return Err(format!("{}: 읽은 뒤에 파일이 바뀌었다", path.display()));
     }

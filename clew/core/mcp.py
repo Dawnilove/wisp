@@ -357,6 +357,28 @@ def build_remove_commands(
     return commands
 
 
+_PLACEHOLDER = re.compile(r"<[A-Z][A-Z0-9_]*>")
+
+
+def _check_placeholders(name: str, spec: dict[str, Any]) -> None:
+    """`<CLEW_SH_EXE>` 같은 미치환 자리표시자가 있으면 적용을 거부한다."""
+    values: list[str] = []
+    for field in ("command", "url", "cwd"):
+        val = spec.get(field)
+        if isinstance(val, str):
+            values.append(val)
+    raw_args = spec.get("args")
+    if isinstance(raw_args, list):
+        values.extend(a for a in raw_args if isinstance(a, str))
+    for val in values:
+        hit = _PLACEHOLDER.search(val)
+        if hit:
+            raise McpError(
+                f"서버 '{name}'에 미치환 자리표시자 '{hit.group(0)}'가 남아 있어 적용할 수 없다. "
+                "실제 경로·값으로 바꾼 뒤 다시 실행한다."
+            )
+
+
 def build_apply_commands(
     catalog: dict[str, Any],
     agent: str | None = None,
@@ -377,6 +399,7 @@ def build_apply_commands(
             if not isinstance(spec, dict):
                 warn.append(f"서버 '{name}'({target})의 정의가 객체가 아니어서 건너뛴다.")
                 continue
+            _check_placeholders(name, spec)
             has_command = isinstance(spec.get("command"), str) and bool(spec["command"].strip())
             has_url = isinstance(spec.get("url"), str) and bool(spec["url"].strip())
 

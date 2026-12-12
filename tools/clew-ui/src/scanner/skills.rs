@@ -29,8 +29,9 @@ pub(super) fn scan(context: &mut ScanContext) {
                     continue;
                 };
                 let managed = child.path.join(".clew-pack.json").exists() || child.name == "evolve";
+                let state = if enabled { "on" } else { "off" };
                 context.report.items.push(HarnessItem {
-                    id: format!("skill:{agent:?}:{}", child.name),
+                    id: format!("skill:{agent:?}:{state}:{}", child.name),
                     name: child.name.clone(),
                     agent,
                     origin: origin(managed),

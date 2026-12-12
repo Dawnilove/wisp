@@ -22,17 +22,20 @@ fn mcp_item(
     let managed = name.contains("clew-sh");
     let (summary, mut detail) = mask::mcp(server);
     if managed {
-        detail.push_str("\nclew 선택 기능 `clew-sh`에서 제어한다");
+        detail.push_str(
+            "\n개별 에이전트 MCP만 켜고 끌 수 있다 (`clew init --without clew-sh`는 규칙 제거)",
+        );
     }
     let file = path.file_name().unwrap_or_default().to_string_lossy();
+    let state = if enabled { "on" } else { "off" };
     HarnessItem {
-        id: format!("mcp:{agent:?}:{file}:{name}"),
+        id: format!("mcp:{agent:?}:{file}:{state}:{name}"),
         name: name.into(),
         agent,
         origin: origin(managed),
         category: Category::McpServer,
         enabled,
-        toggleable: !managed,
+        toggleable: true,
         source_path: path.to_path_buf(),
         summary,
         detail: detail.trim().into(),

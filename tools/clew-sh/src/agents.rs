@@ -88,9 +88,11 @@ fn runtime_marker(key: &str, val: &str) -> Option<&'static str> {
 fn is_agy_runtime(key: &str) -> bool {
     let upper = key.to_ascii_uppercase();
     upper.starts_with("AGY_")
-        && !["_HOME", "_DIR", "_CONFIG", "_API_KEY", "_MODEL", "_PATH", "_BYTES"]
-            .iter()
-            .any(|suffix| upper.ends_with(suffix))
+        && ![
+            "_HOME", "_DIR", "_CONFIG", "_API_KEY", "_MODEL", "_PATH", "_BYTES",
+        ]
+        .iter()
+        .any(|suffix| upper.ends_with(suffix))
 }
 
 pub fn display_name(id: &str) -> &'static str {
