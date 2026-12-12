@@ -163,7 +163,15 @@ fn filters_and_counts() {
 
 #[test]
 fn embedded_screen_files_are_present_and_navigation_stays_local() {
-    let screen = ["/index.html", "/styles.css", "/panel.js", "/app.js"];
+    let screen = [
+        "/index.html",
+        "/styles.css",
+        "/descriptions.js",
+        "/shaders.js",
+        "/graph.js",
+        "/panel.js",
+        "/app.js",
+    ];
     for path in screen.into_iter().chain(["/mascot.jpg"]) {
         let (_, body) = asset(path).unwrap_or_else(|| panic!("없다: {path}"));
         assert!(!body.is_empty(), "{path}");

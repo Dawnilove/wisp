@@ -92,19 +92,19 @@ def _run_extra(agent: str, kind: str, stdin: BinaryIO | None, out: TextIO | None
     stream = out or io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", newline="")
     try:
         if kind == "reply_guard":
-            from clew.core import reply_guard
+            from clew.core.hooks import reply_guard
 
             reply_guard.main(raw, stream, enabled=True, language=language)
         elif kind == "token_gate":
-            from clew.core import token_gate
+            from clew.core.hooks import token_gate
 
             token_gate.main(agent, raw, stream)
         elif kind == "session_length":
-            from clew.core import session_length
+            from clew.core.hooks import session_length
 
             session_length.main(raw, stream)
         elif kind == "verify_gate":
-            from clew.core import verify_gate
+            from clew.core.hooks import verify_gate
 
             verify_gate.main(raw, stream, enabled=True, cwd=os.getcwd())
         elif kind == "project_rules":
@@ -114,7 +114,7 @@ def _run_extra(agent: str, kind: str, stdin: BinaryIO | None, out: TextIO | None
             if output:
                 stream.write(output)
         else:
-            from clew.core import compact_handoff
+            from clew.core.hooks import compact_handoff
 
             compact_handoff.main(raw, stream, os.getcwd(), enabled=True)
         stream.flush()

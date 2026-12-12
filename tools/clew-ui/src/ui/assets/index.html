@@ -1,31 +1,37 @@
 <!DOCTYPE html>
-<html lang="ko" data-theme="light">
+<html lang="ko" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <title>clew (실타래) · 하네스 제어판</title>
   <link rel="icon" href="mascot.jpg">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="graph-mode">
   <header class="top">
     <div class="brand">
-      <img src="mascot.jpg" width="76" height="76" alt="">
-      <div>
+      <img src="mascot.jpg" width="40" height="40" alt="clew 실타래 마스코트">
+      <div class="brand-text">
         <h1>clew<span class="dot">.</span> <span class="version">v1.2</span></h1>
-        <p>실타래 · 하네스 제어판</p>
+        <p class="brand-sub">실타래 · 하네스 공방</p>
       </div>
     </div>
     <div class="scale">
-      <div class="scale-head"><span id="total"></span><span id="states"></span></div>
+      <div class="scale-head"><span id="total">불러오는 중</span><span id="states"></span></div>
       <div class="bar" role="group" aria-label="출처 필터">
         <button type="button" class="segment managed" data-origin="ClewManaged" aria-pressed="false"></button>
         <button type="button" class="segment user" data-origin="UserAdded" aria-pressed="false"></button>
       </div>
     </div>
-    <button type="button" class="ghost" id="refresh">새로고침</button>
-    <div class="pills" role="group" aria-label="테마">
-      <button type="button" data-theme-choice="light">라이트</button>
-      <button type="button" data-theme-choice="dark">다크</button>
+    <div class="top-actions">
+      <div class="pills" role="group" aria-label="화면 전환">
+        <button type="button" data-mode="graph" aria-pressed="true">관계도</button>
+        <button type="button" data-mode="list" aria-pressed="false">목록</button>
+      </div>
+      <button type="button" class="ghost" id="refresh">새로고침</button>
+      <div class="pills" role="group" aria-label="테마">
+        <button type="button" data-theme-choice="light">낮</button>
+        <button type="button" data-theme-choice="dark">밤</button>
+      </div>
     </div>
   </header>
 
@@ -41,13 +47,55 @@
     <button type="button" class="ghost warn" id="warning-button" aria-expanded="false" aria-controls="warnings"></button>
   </div>
 
-  <main>
-    <section class="sheet" aria-labelledby="list-title">
-      <div class="sheet-head"><h2 id="list-title">관리 항목</h2><span id="shown"></span></div>
-      <div class="warnings" id="warnings" hidden></div>
-      <ul id="list"></ul>
+  <main id="workspace">
+    <section class="sheet" id="sheet" aria-label="실타래 관계도">
+      <div class="graph-stage" id="graph-stage">
+        <div class="graph-canvas-wrap" id="graph-wrap">
+          <canvas id="graph-gl" aria-hidden="true"></canvas>
+          <canvas id="graph-overlay" tabindex="0" role="application" aria-label="실타래 하네스 관계도. 방향키로 매듭 이동, Enter로 열기, 플러스 마이너스로 확대 축소"></canvas>
+          <div class="hud hud-tl">
+            <svg class="orbit-mark" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="20" cy="20" r="13"/>
+              <ellipse cx="20" cy="20" rx="20" ry="6" transform="rotate(-36 20 20)"/>
+              <ellipse cx="20" cy="20" rx="13" ry="6" transform="rotate(48 20 20)"/>
+              <circle cx="34" cy="8" r="2" fill="currentColor"/>
+            </svg>
+            <b>clew<span>.</span></b> v1.2
+            <span id="graph-legend" aria-live="polite">불러오는 중</span>
+            <button type="button" class="hud-back" id="graph-back" hidden>← 전체 행성계</button>
+          </div>
+          <div class="hud hud-tr">
+            <button type="button" class="hud-btn" id="graph-to-list">목록 · 관리</button>
+            <button type="button" class="hud-btn" id="graph-refresh">새로고침</button>
+            <button type="button" class="hud-btn" id="graph-labels" aria-pressed="true">이름표 숨김</button>
+            <button type="button" class="hud-btn" id="graph-pause">회전 멈춤</button>
+            <button type="button" class="hud-btn" id="graph-reset">시점 초기화</button>
+          </div>
+          <div class="hud hud-bl" aria-label="상태 범례">
+            <span class="leg"><i class="leg-dot on"></i>켜짐</span>
+            <span class="leg"><i class="leg-dot off"></i>꺼짐</span>
+            <span class="leg"><i class="leg-dot user"></i>사용자 추가</span>
+            <span class="hud-focus" id="graph-focus"></span>
+          </div>
+          <div class="hud hud-bc" id="graph-bundles" role="group" aria-label="행성계 묶음 켜고 끄기"></div>
+          <div class="hud hud-br" id="graph-zoom" aria-label="확대율">100%</div>
+          <div class="graph-tooltip" id="graph-tooltip" hidden></div>
+          <div class="graph-empty" id="graph-empty" hidden>
+            <p id="graph-empty-msg">조건에 맞는 항목이 없습니다.</p>
+            <button type="button" class="ghost" id="graph-empty-action">필터 초기화</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="list-wrap" id="list-wrap" hidden>
+        <div class="sheet-head"><h2 id="list-title">관리 항목</h2><span id="shown"></span></div>
+        <div class="warnings" id="warnings" tabindex="-1" hidden></div>
+        <ul id="list"></ul>
+      </div>
     </section>
-    <aside class="rail" id="rail" aria-label="조작 패널"></aside>
+
+    <div class="scrim" id="scrim" hidden></div>
+    <aside class="rail" id="rail" aria-label="조작 패널" hidden></aside>
   </main>
 
   <dialog id="confirm" aria-labelledby="confirm-title">
@@ -70,6 +118,9 @@
   </div>
 
   <script src="panel.js"></script>
+  <script src="descriptions.js"></script>
+  <script src="shaders.js"></script>
+  <script src="graph.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

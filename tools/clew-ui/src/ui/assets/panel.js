@@ -3,14 +3,14 @@
 
 const AGENTS = { All: "전체", Claude: "Claude", Codex: "Codex", Antigravity: "Antigravity", Shared: "공유" };
 const CATEGORIES = {
-  All: "전체", ClewExtra: "clew 선택 기능", Skill: "스킬", Plugin: "플러그인",
-  McpServer: "MCP 서버", Hook: "훅", Privacy: "수집",
+  All: "전체", ClewExtra: "선택 기능", Skill: "스킬", Plugin: "플러그인",
+  McpServer: "MCP", Hook: "훅", Privacy: "수집",
 };
 const ORIGINS = { ClewManaged: "clew 관리", UserAdded: "사용자 추가" };
 
 const $ = (id) => document.getElementById(id);
 const send = (type, fields = {}) => window.ipc.postMessage(JSON.stringify({ type, ...fields }));
-const stateLabel = (enabled) => (enabled ? "ON" : "OFF");
+const stateLabel = (enabled) => (enabled ? "켜짐" : "꺼짐");
 
 function el(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
@@ -19,26 +19,34 @@ function el(tag, attributes = {}, ...children) {
   return node;
 }
 
-// clew가 설치한 훅은 "선택 기능"에서 끈다. 나머지는 이유를 단정하지 않는다.
 const managedByExtras = (item) =>
   !item.toggleable && item.origin === "ClewManaged" && item.category === "Hook";
 const lockedReason = (item) =>
   managedByExtras(item) ? "clew 선택 기능에서 켜고 끕니다." : "이 항목은 여기서 바꿀 수 없습니다.";
 
-function renderRail(item, onOpenExtras) {
+function renderRail(item, onOpenExtras, onClose) {
   const rail = $("rail");
   if (!item) {
-    rail.replaceChildren(
-      el("h2", {}, "조작 패널"),
-      el("p", { class: "muted" }, "목록에서 항목을 선택하면 전환을 미리 볼 수 있습니다."),
-    );
+    rail.hidden = true;
+    rail.replaceChildren();
     return;
   }
+  rail.hidden = false;
+
+  const closeBtn = el("button", { type: "button", class: "rail-close", "aria-label": "조작 패널 닫기" }, "닫기");
+  closeBtn.addEventListener("click", onClose);
+  const head = el("div", { class: "rail-head" },
+    el("span", { class: "rail-meta" }, `${AGENTS[item.agent]} · ${ORIGINS[item.origin]} · ${CATEGORIES[item.category]}`),
+    closeBtn);
+
   const next = item.toggleable ? !item.enabled : item.enabled;
+  const descWrap = el("div", { class: "desc-box" }, el("p", {}, describeItem(item)));
+  const orig = originalSkillSummary(item);
+  if (orig) descWrap.append(el("p", { class: "orig-desc" }, orig));
+
   const body = el("div", { class: "rail-body" },
-    el("p", { class: "muted" }, `${AGENTS[item.agent]} · ${ORIGINS[item.origin]} · ${CATEGORIES[item.category]}`),
     el("h2", {}, item.name),
-    el("p", { class: "muted" }, item.summary),
+    descWrap,
     el("div", { class: item.toggleable ? "transition" : "transition locked" },
       stateBox("현재", item.enabled),
       el("span", { class: "arrow", "aria-hidden": "true" }, "→"),
@@ -47,28 +55,116 @@ function renderRail(item, onOpenExtras) {
     el("code", {}, item.source_path),
   );
   if (item.detail) {
-    // 비밀값은 스캐너가 이미 `***`로 가린 뒤에 넘긴다.
     const title = item.category === "McpServer" ? "상세 (비밀값은 ***)" : "상세";
     body.append(el("h3", {}, title), el("code", {}, item.detail));
   }
+
   const foot = el("div", { class: "rail-foot" });
   if (item.toggleable) {
-    const button = el("button", { type: "button", class: "primary" }, item.enabled ? "끄기 ↗" : "켜기 ↗");
+    const label = item.enabled ? "끄기 미리보기" : "켜기 미리보기";
+    const button = el("button", { type: "button", class: "primary" }, label);
     button.addEventListener("click", () => send("PreviewToggle", { id: item.id }));
     foot.append(button);
   } else {
     foot.append(el("p", { class: "muted" }, lockedReason(item)));
     if (managedByExtras(item)) {
-      const button = el("button", { type: "button", class: "primary" }, "clew 선택 기능 탭으로 이동 →");
+      const button = el("button", { type: "button", class: "primary" }, "선택 기능 탭으로 이동 →");
       button.addEventListener("click", onOpenExtras);
       foot.append(button);
     }
   }
-  rail.replaceChildren(body, foot);
+  rail.replaceChildren(head, body, foot);
 }
 
 function stateBox(caption, enabled) {
   return el("div", { class: "state" }, el("span", {}, caption), el("strong", {}, stateLabel(enabled)));
+}
+
+function renderCoreArchitecture(items, onOpenFilter, onResetView, onClose) {
+  const rail = $("rail");
+  rail.hidden = false;
+
+  const list = items || [];
+  const countOf = (pred) => {
+    const matched = list.filter(pred);
+    const on = matched.filter((i) => i.enabled).length;
+    return `${on} / ${matched.length}`;
+  };
+
+  const closeBtn = el("button", { type: "button", class: "rail-close", "aria-label": "구조 패널 닫기" }, "닫기");
+  closeBtn.addEventListener("click", onClose);
+  const head = el("div", { class: "rail-head" },
+    el("span", { class: "rail-meta" }, "clew v1.2 · 5계층 모듈 아키텍처"),
+    closeBtn);
+
+  const layers = [
+    {
+      tier: "L0", title: "코어 규칙 · 보안 계약",
+      modules: "rules/ · BLUEPRINT.md · pre_commit.py",
+      stat: `수집 ${countOf((i) => i.category === "Privacy")}`,
+      desc: "전역 협업·안전 규칙과 비밀값 마스킹 불변식을 보관하는 최하위 기준 계층입니다.",
+      filter: { category: "Privacy" },
+    },
+    {
+      tier: "L1", title: "CLI · 동기화 · 선택 기능 엔진",
+      modules: "clew/cli.py · core/install.py · core/extras.py",
+      stat: `선택 기능 ${countOf((i) => i.category === "ClewExtra")}`,
+      desc: "도구별 설정 배포(sync)와 12종 선택 기능 토글을 담당하는 엔진 계층입니다.",
+      filter: { category: "ClewExtra" },
+    },
+    {
+      tier: "L2", title: "훅 · 가드 모듈 (5종)",
+      modules: "core/hook.py · core/hooks/{token_gate, session_length, verify_gate, reply_guard, compact_handoff}",
+      stat: `훅 ${countOf((i) => i.category === "Hook")}`,
+      desc: "토큰 절감, 세션 길이 감시, 완료 전 검증, 압축 인계를 담당하는 독립 훅 모듈입니다.",
+      filter: { category: "Hook" },
+    },
+    {
+      tier: "L3", title: "에이전트 행성계 · 성좌 자산",
+      modules: "Claude · Codex · Antigravity · 공유 (스킬 · MCP · 플러그인)",
+      stat: `스킬 ${countOf((i) => i.category === "Skill")} · MCP ${countOf((i) => i.category === "McpServer")} · 플러그인 ${countOf((i) => i.category === "Plugin")}`,
+      desc: "각 AI 에이전트에 배포된 위성 묶음과 외곽에서 기운을 주는 독립 사용자 성좌입니다.",
+      filter: { category: "All" },
+    },
+    {
+      tier: "L4", title: "네이티브 GUI · WebGL2 시각화",
+      modules: "tools/clew-ui (scanner · toggle · bridge) · shaders.js · graph.js · panel.js",
+      stat: `전체 ${countOf(() => true)}`,
+      desc: "읽기 전용 디스크 스캔, 가역 토글 브리지, 3D 털실 행성계 렌더러로 분리된 UI 계층입니다.",
+      filter: null,
+    },
+  ];
+
+  const cards = layers.map((layer) => {
+    const card = el("div", { class: "arch-card" },
+      el("div", { class: "arch-head" },
+        el("span", { class: "arch-tier" }, layer.tier),
+        el("strong", {}, layer.title),
+        el("span", { class: "arch-stat" }, layer.stat)),
+      el("p", { class: "arch-desc" }, layer.desc),
+      el("code", { class: "arch-mod" }, layer.modules));
+    if (layer.filter) {
+      const btn = el("button", { type: "button", class: "arch-go" }, "항목 목록 보기 →");
+      btn.addEventListener("click", () => onOpenFilter(layer.filter));
+      card.append(btn);
+    }
+    return card;
+  });
+
+  const body = el("div", { class: "rail-body" },
+    el("h2", {}, "clew 항성 · 계층 모듈 구조"),
+    el("div", { class: "desc-box" },
+      el("p", {}, "clew는 규칙·동기화·훅 가드·에이전트 자산·GUI를 5개 계층으로 분리해 서로 독립적으로 교체·검증할 수 있습니다.")),
+    el("div", { class: "arch-layers" }, ...cards),
+  );
+
+  const resetBtn = el("button", { type: "button", class: "primary" }, "행성계 시점 초기화");
+  resetBtn.addEventListener("click", () => {
+    onResetView();
+    onClose();
+  });
+  const foot = el("div", { class: "rail-foot" }, resetBtn);
+  rail.replaceChildren(head, body, foot);
 }
 
 function openConfirm(item, preview) {
@@ -86,7 +182,7 @@ function setRunning(running) {
   dialog.classList.toggle("running", running);
   $("confirm-run").disabled = running;
   $("confirm-cancel").disabled = running;
-  $("confirm-run").textContent = running ? "적용 중" : "변경 실행";
+  $("confirm-run").textContent = running ? "확인 중" : "변경 실행";
 }
 
 let toastTimer;
@@ -95,7 +191,6 @@ function toast(ok, text) {
   $("toast-text").textContent = text;
   $("toast").classList.toggle("error", !ok);
   $("toast").hidden = false;
-  // 실패 문구는 읽고 닫을 때까지 남긴다.
   if (ok) toastTimer = setTimeout(() => { $("toast").hidden = true; }, 6000);
 }
 
@@ -108,7 +203,6 @@ $("confirm-cancel").addEventListener("click", () => {
   $("confirm").close();
   send("CancelToggle");
 });
-// Esc도 취소와 같다. 적용 중에는 닫지 않는다.
 $("confirm").addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   event.preventDefault();
