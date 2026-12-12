@@ -190,5 +190,28 @@ class PrepareTest(EvolveHome):
             self.assertEqual(self.call(*argv)[0], 2)
 
 
+class AutoProposeTest(EvolveHome):
+    def test_auto_propose_from_repeated_errors_and_deduplicates(self):
+        from clew.core import signal_store
+
+        ts = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+        records = [
+            {"v": 1, "ts": ts, "agent": "claude", "kind": "error", "proj": "p1", "error_class": "rate_limit"}
+            for _ in range(4)
+        ]
+        signal_store.append("claude", records)
+
+        code, out = self.call("evolve", "--auto", "--agent", "claude")
+        self.assertEqual(code, 0, out)
+        self.assertIn("저장:", out)
+        self.assertEqual(pending.count_queue(), 1)
+
+        # 같은 신호로 다시 실행하면 중복 생성하지 않는다.
+        code2, out2 = self.call("evolve", "--auto", "--agent", "claude")
+        self.assertEqual(code2, 0, out2)
+        self.assertIn("새 제안 없음", out2)
+        self.assertEqual(pending.count_queue(), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

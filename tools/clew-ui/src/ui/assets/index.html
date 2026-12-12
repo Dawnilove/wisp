@@ -11,7 +11,7 @@
     <div class="brand">
       <img src="mascot.jpg" width="40" height="40" alt="clew 실타래 마스코트">
       <div class="brand-text">
-        <h1>clew<span class="dot">.</span> <span class="version">v1.2</span></h1>
+        <h1>clew<span class="dot">.</span> <span class="version">v1.3</span></h1>
         <p class="brand-sub">실타래 · 하네스 공방</p>
       </div>
     </div>
@@ -27,6 +27,7 @@
         <button type="button" data-mode="graph" aria-pressed="true">관계도</button>
         <button type="button" data-mode="list" aria-pressed="false">목록</button>
       </div>
+      <button type="button" class="ghost" id="open-evolve">진화 관제소</button>
       <button type="button" class="ghost" id="refresh">새로고침</button>
       <div class="pills" role="group" aria-label="테마">
         <button type="button" data-theme-choice="light">낮</button>
@@ -60,11 +61,12 @@
               <ellipse cx="20" cy="20" rx="13" ry="6" transform="rotate(48 20 20)"/>
               <circle cx="34" cy="8" r="2" fill="currentColor"/>
             </svg>
-            <b>clew<span>.</span></b> v1.2
+            <b>clew<span>.</span></b> v1.3
             <span id="graph-legend" aria-live="polite">불러오는 중</span>
             <button type="button" class="hud-back" id="graph-back" hidden>← 전체 행성계</button>
           </div>
           <div class="hud hud-tr">
+            <button type="button" class="hud-btn" id="graph-evolve">진화 관제소</button>
             <button type="button" class="hud-btn" id="graph-to-list">목록 · 관리</button>
             <button type="button" class="hud-btn" id="graph-refresh">새로고침</button>
             <button type="button" class="hud-btn" id="graph-labels" aria-pressed="true">이름표 숨김</button>

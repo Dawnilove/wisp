@@ -370,6 +370,64 @@ body.graph-mode main { padding: 0; gap: 0; background: #090b16; }
 #graph-wrap .hud-btn:hover { background: var(--quiet); color: #FFDBA6; }
 #graph-wrap #graph-to-list { background: #F4C47C; color: #1A130D; font-weight: 700; }
 #graph-wrap #graph-to-list:hover { background: #FFD996; }
+#graph-wrap #graph-evolve.has-pending, #open-evolve.has-pending {
+  background: rgba(255, 185, 105, 0.22);
+  color: #FFD996;
+  border: 1px solid rgba(255, 185, 105, 0.55);
+  font-weight: 700;
+}
+.evo-scan-btn { width: 100%; margin-top: 10px; }
+.evo-list { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.evo-empty {
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.evo-empty strong { display: block; color: var(--ink); margin-bottom: 4px; }
+.evo-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--quiet);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.evo-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.evo-kind {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 11px;
+  background: rgba(158, 197, 255, 0.16);
+  color: #b9ddff;
+}
+.evo-kind.kind-append { background: rgba(134, 212, 148, 0.18); color: #9ee6a9; }
+.evo-kind.kind-remove { background: rgba(235, 118, 118, 0.18); color: #f6a1a1; }
+.evo-agent { font-family: var(--mono); color: var(--ink); }
+.evo-date { margin-left: auto; font-variant-numeric: tabular-nums; }
+.evo-summary { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink); }
+.evo-diff {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(5, 8, 18, 0.55);
+  border: 1px solid var(--line);
+  font: 12px/1.45 var(--mono);
+  overflow-x: auto;
+  max-height: 180px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.evo-diff .diff-add { color: #8be09a; }
+.evo-diff .diff-del { color: #f59494; }
+.evo-diff .diff-warn { color: #ffd17a; font-weight: 700; }
+.evo-actions { display: flex; gap: 6px; margin-top: 2px; }
+.evo-btn { flex: 1; min-height: 32px; font-size: 12px; }
+.evo-btn.danger:hover { color: #f6a1a1; border-color: rgba(246, 161, 161, 0.5); }
 #graph-wrap .hud-bl { bottom: 16px; left: 18px; max-width: calc(50% - 378px); }
 #graph-wrap .hud-br { bottom: 16px; right: 18px; }
 .hud-focus { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

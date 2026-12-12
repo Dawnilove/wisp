@@ -1,4 +1,4 @@
-"""`clew evolve --prepare | --submit <파일>`: `/evolve` 스킬이 부르는 보조 명령."""
+"""`clew evolve --prepare | --submit <파일> | --auto`: 규칙 진화 보조·자동 제안 명령."""
 
 import argparse
 import sys
@@ -15,14 +15,20 @@ def run(argv: list[str]) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--prepare", action="store_true", help="지시문과 입력을 출력한다")
     mode.add_argument("--submit", metavar="파일", help="pending/inbox/의 제출 파일을 저장한다")
-    parser.add_argument("--agent", required=True, choices=AGENTS)
+    mode.add_argument("--auto", action="store_true", help="최근 14일 로컬 신호에서 규칙 제안을 자동 생성한다")
+    parser.add_argument("--agent", choices=AGENTS)
     args = parser.parse_args(argv)
+    if not args.auto and not args.agent:
+        parser.error("--prepare / --submit에는 --agent가 필요하다.")
     if not start():
         return 1
     prune_signals()
     try:
         pending.cleanup()
-        if args.prepare:
+        if args.auto:
+            agents = [args.agent] if args.agent else None
+            print("\n".join(evolve.auto_propose(agents=agents)))
+        elif args.prepare:
             print(evolve.prepare(args.agent))
         else:
             print("\n".join(evolve.submit(Path(args.submit), args.agent)))

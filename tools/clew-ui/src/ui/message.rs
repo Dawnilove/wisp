@@ -59,6 +59,17 @@ pub(super) enum Request {
     ApplyToggle {
         id: String,
     },
+    EvolveAuto,
+    ApproveProposal {
+        id: String,
+    },
+    RejectProposal {
+        id: String,
+    },
+    SnoozeProposal {
+        id: String,
+        days: u8,
+    },
 }
 
 #[derive(Serialize)]

@@ -9,7 +9,10 @@ mod plugins;
 mod skills;
 
 use crate::fs_safe;
-use crate::model::{Agent, AgentTokenCost, Category, Origin, ScanReport, ScanWarning};
+use crate::mask;
+use crate::model::{
+    Agent, AgentTokenCost, Category, Origin, PendingProposal, ScanReport, ScanWarning,
+};
 use serde_json::Value;
 use std::fs;
 use std::io::{ErrorKind, Read};
@@ -17,6 +20,7 @@ use std::path::{Path, PathBuf};
 
 const SUMMARY_CHARS: usize = 120;
 const COST_READ_LIMIT: u64 = 1024 * 1024;
+const PENDING_READ_LIMIT: u64 = 64 * 1024;
 
 /// `clew/core/cost.py`의 `estimate_tokens`와 같은 근사 공식 (ASCII 4자 = 1토큰, 그 밖 1자 = 1토큰).
 pub(crate) fn estimate_tokens(text: &str) -> u64 {
@@ -46,23 +50,70 @@ pub fn scan_home(home: &Path, local_app_data: Option<&Path>) -> ScanReport {
     mcp::scan(&mut context);
     hooks::scan(&mut context);
     scan_token_costs(&mut context);
-    scan_pending_count(&mut context);
+    scan_pending(&mut context);
     context.report
 }
 
-fn scan_pending_count(context: &mut ScanContext) {
+fn scan_pending(context: &mut ScanContext) {
     let dir = context.home.join(".clew").join("pending");
     let Ok(entries) = fs::read_dir(&dir) else {
         return;
     };
-    context.report.pending_count = entries
+    let mut paths: Vec<PathBuf> = entries
         .flatten()
-        .filter(|e| {
-            e.path().is_file()
-                && e.path().extension().and_then(|s| s.to_str()) == Some("json")
-                && !e.file_name().to_string_lossy().starts_with('.')
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file()
+                && !fs_safe::is_link(p)
+                && p.extension().and_then(|s| s.to_str()) == Some("json")
+                && !p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().starts_with('.'))
+                    .unwrap_or(true)
         })
-        .count();
+        .collect();
+    paths.sort();
+
+    let mut proposals = Vec::new();
+    for path in &paths {
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let mut bytes = Vec::new();
+        let Ok(_) =
+            fs::File::open(path).and_then(|f| f.take(PENDING_READ_LIMIT).read_to_end(&mut bytes))
+        else {
+            continue;
+        };
+        let text = fs_safe::strip_bom(&String::from_utf8_lossy(&bytes)).to_string();
+        let Ok(val) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        if val.get("v").and_then(Value::as_i64) != Some(1) {
+            continue;
+        }
+        let Some(id) = val.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        if id != stem {
+            continue;
+        }
+        let get_str = |k: &str| val.get(k).and_then(Value::as_str).unwrap_or_default();
+        proposals.push(PendingProposal {
+            id: id.to_string(),
+            kind: get_str("kind").to_string(),
+            agent: get_str("agent").to_string(),
+            created: get_str("created").to_string(),
+            summary: mask::text(get_str("summary")),
+            preview: mask::text(get_str("preview")),
+            snoozed_until: val
+                .get("snoozed_until")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        });
+    }
+    context.report.pending_count = proposals.len();
+    context.report.pending_proposals = proposals;
 }
 
 fn scan_token_costs(context: &mut ScanContext) {

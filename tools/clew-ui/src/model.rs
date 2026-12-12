@@ -92,12 +92,24 @@ pub struct ScanWarning {
     pub message: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct PendingProposal {
+    pub id: String,
+    pub kind: String,
+    pub agent: String,
+    pub created: String,
+    pub summary: String,
+    pub preview: String,
+    pub snoozed_until: Option<String>,
+}
+
 #[derive(Debug, Default, Serialize)]
 pub struct ScanReport {
     pub items: Vec<HarnessItem>,
     pub warnings: Vec<ScanWarning>,
     pub token_costs: Vec<AgentTokenCost>,
     pub pending_count: usize,
+    pub pending_proposals: Vec<PendingProposal>,
 }
 
 /// 비활성 사용자 훅 1개. `~/.clew/ui-disabled/hooks.json`의 원소다.

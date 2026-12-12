@@ -28,10 +28,8 @@ impl SystemCliRunner {
             shim: home.join(".clew/bin").join(name),
         }
     }
-}
 
-impl CliRunner for SystemCliRunner {
-    fn run(&self, args: &[&str]) -> Result {
+    pub fn run_capture(&self, args: &[&str]) -> Result<String> {
         let mut command = Command::new(&self.shim);
         command.args(args).env("PYTHONUTF8", "1");
         #[cfg(windows)]
@@ -40,14 +38,19 @@ impl CliRunner for SystemCliRunner {
             .output()
             .map_err(|e| format!("clew 실행 실패 ({}): {e}", self.shim.display()))?;
         if output.status.success() {
-            Ok(())
+            Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
         } else {
-            Err(format!(
-                "clew {} 실패: {}",
-                args.join(" "),
-                String::from_utf8_lossy(&output.stderr).trim()
-            ))
+            let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            let detail = if !err.is_empty() { err } else { out };
+            Err(format!("clew {} 실패: {detail}", args.join(" ")))
         }
+    }
+}
+
+impl CliRunner for SystemCliRunner {
+    fn run(&self, args: &[&str]) -> Result {
+        self.run_capture(args).map(|_| ())
     }
 }
 

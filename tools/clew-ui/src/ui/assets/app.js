@@ -1,19 +1,21 @@
 // 필터 조작 · 목록 · 모드 전환 · 패널 겹침 및 초점 복귀. 필터 규칙은 Rust(`ui_state`)가 가진다.
 "use strict";
 
-let report = { items: [], warnings: [], token_costs: [], pending_count: 0 };
+let report = { items: [], warnings: [], token_costs: [], pending_count: 0, pending_proposals: [] };
 let counts = null;
 let filter = { agent: "All", category: "All", search: "", only_disabled: false };
 let visible = null;
 let selectedId = null;
 let corePanelOpen = false;
+let evolvePanelOpen = false;
+let evolveBusy = false;
 let viewMode = "graph";
 let lastFocusEl = null;
 
 const itemOf = (id) => report.items.find((item) => item.id === id);
 
 function updatePanelLayout() {
-  const open = corePanelOpen || Boolean(selectedId && itemOf(selectedId));
+  const open = corePanelOpen || evolvePanelOpen || Boolean(selectedId && itemOf(selectedId));
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const sheetW = $("sheet").getBoundingClientRect().width;
@@ -58,9 +60,10 @@ function openExtras() {
 }
 
 function closePanel() {
-  if (!selectedId && !corePanelOpen) return;
+  if (!selectedId && !corePanelOpen && !evolvePanelOpen) return;
   selectedId = null;
   corePanelOpen = false;
+  evolvePanelOpen = false;
   for (const row of $("list").children) row.classList.remove("selected");
   renderRail(null, openExtras, closePanel);
   updatePanelLayout();
@@ -72,9 +75,29 @@ function closePanel() {
   }
 }
 
+function handleEvolutionAction(type, fields) {
+  if (evolveBusy) return;
+  evolveBusy = true;
+  if (evolvePanelOpen) {
+    renderEvolutionHub(report.pending_proposals, true, handleEvolutionAction, closePanel);
+  }
+  send(type, fields);
+}
+
+function openEvolutionHub(triggerEl) {
+  if (triggerEl) lastFocusEl = triggerEl;
+  selectedId = null;
+  corePanelOpen = false;
+  evolvePanelOpen = true;
+  for (const row of $("list").children) row.classList.remove("selected");
+  renderEvolutionHub(report.pending_proposals, evolveBusy, handleEvolutionAction, closePanel);
+  updatePanelLayout();
+}
+
 function openCoreArchitecture(triggerEl) {
   if (triggerEl) lastFocusEl = triggerEl;
   selectedId = null;
+  evolvePanelOpen = false;
   corePanelOpen = true;
   for (const row of $("list").children) row.classList.remove("selected");
   renderCoreArchitecture(
@@ -93,6 +116,7 @@ function openCoreArchitecture(triggerEl) {
 function select(id, triggerEl) {
   if (triggerEl) lastFocusEl = triggerEl;
   corePanelOpen = false;
+  evolvePanelOpen = false;
   selectedId = id && itemOf(id) ? id : null;
   for (const row of $("list").children) row.classList.toggle("selected", row.dataset.id === selectedId);
   renderRail(itemOf(selectedId), openExtras, closePanel);
@@ -180,12 +204,23 @@ function renderCounts() {
   const lines = report.warnings.map((warning) =>
     el("p", {}, warning.message, el("code", {}, warning.source_path)));
   $("warnings").replaceChildren(...(lines.length ? lines : [el("p", {}, "경고가 없습니다.")]));
+
+  const pendingN = report.pending_count || 0;
+  const label = pendingN > 0 ? `진화 관제소 · ${pendingN}` : "진화 관제소";
+  for (const id of ["graph-evolve", "open-evolve"]) {
+    const btn = $(id);
+    if (btn) {
+      btn.textContent = label;
+      btn.classList.toggle("has-pending", pendingN > 0);
+    }
+  }
 }
 
 const handlers = {
   Report(message) {
     const first = counts === null;
     ({ report, counts } = message);
+    evolveBusy = false;
     renderCounts();
     if (first) $("search").value = message.view.search;
     visible = null;
@@ -193,6 +228,9 @@ const handlers = {
     renderView(message.view);
     $("list").scrollTop = top;
     if (selectedId) select(selectedId);
+    else if (evolvePanelOpen) {
+      renderEvolutionHub(report.pending_proposals, false, handleEvolutionAction, closePanel);
+    }
     if (message.notice) {
       $("confirm").close();
       toast(...message.notice);
@@ -203,9 +241,19 @@ const handlers = {
     const item = itemOf(message.id);
     if (item) openConfirm(item, message.preview);
   },
-  Applying: () => setRunning(true),
+  Applying() {
+    setRunning(true);
+    if (evolvePanelOpen) {
+      evolveBusy = true;
+      renderEvolutionHub(report.pending_proposals, true, handleEvolutionAction, closePanel);
+    }
+  },
   Cancelled() {},
   Error(message) {
+    evolveBusy = false;
+    if (evolvePanelOpen) {
+      renderEvolutionHub(report.pending_proposals, false, handleEvolutionAction, closePanel);
+    }
     $("confirm").close();
     toast(false, message.message);
   },
@@ -289,6 +337,8 @@ $("graph-pause").addEventListener("click", () => {
 $("graph-reset").addEventListener("click", () => ClewGraph.resetView());
 $("graph-back").addEventListener("click", () => ClewGraph.exitFocus());
 $("graph-to-list").addEventListener("click", () => setMode("list"));
+$("graph-evolve").addEventListener("click", () => openEvolutionHub($("graph-evolve")));
+$("open-evolve").addEventListener("click", () => openEvolutionHub($("open-evolve")));
 
 window.addEventListener("resize", updatePanelLayout);
 document.addEventListener("keydown", (event) => {
@@ -297,7 +347,7 @@ document.addEventListener("keydown", (event) => {
     setMode("list");
     $("search").focus();
   } else if (event.key === "Escape" && !$("confirm").open) {
-    if (selectedId || corePanelOpen) {
+    if (selectedId || corePanelOpen || evolvePanelOpen) {
       event.preventDefault();
       closePanel();
     } else if (ClewGraph.isFocused()) {
