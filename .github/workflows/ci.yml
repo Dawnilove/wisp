@@ -30,6 +30,8 @@ jobs:
         with:
           python-version: "3.11"
       - name: Run unittest suite
+        env:
+          PYTHONUTF8: "1"
         run: python -B -m unittest discover -s tests -p "test_*.py"
 
   rust-clew-ui:

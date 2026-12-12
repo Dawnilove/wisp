@@ -1,11 +1,15 @@
 """`~/.clew/clew.lock` OS 잠금. 큐 · profile을 바꾸는 사람 명령끼리 겹치지 않게 한다."""
 
-# shortcut: Windows만 (msvcrt). POSIX 지원 때 fcntl.flock 분기를 넣는다.
 import contextlib
-import msvcrt
 import os
+import sys
 from collections.abc import Iterator
 from pathlib import Path
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 from clew.core.atomic import is_link
 from clew.core.paths import lock_file
@@ -48,14 +52,20 @@ def held(path: Path | None = None) -> Iterator[None]:
         if os.fstat(handle).st_nlink > 1:
             raise _linked(path)
         try:
-            msvcrt.locking(handle, msvcrt.LK_NBLCK, 1)
-        except PermissionError:
+            if sys.platform == "win32":
+                msvcrt.locking(handle, msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (PermissionError, BlockingIOError):
             raise Busy() from None
         try:
             yield
         finally:
-            # 닫기만 하면 OS가 늦게 풀 수 있다. locking은 현재 위치부터 풀므로 0으로 돌린다.
-            os.lseek(handle, 0, os.SEEK_SET)
-            msvcrt.locking(handle, msvcrt.LK_UNLCK, 1)
+            if sys.platform == "win32":
+                # 닫기만 하면 OS가 늦게 풀 수 있다. locking은 현재 위치부터 풀므로 0으로 돌린다.
+                os.lseek(handle, 0, os.SEEK_SET)
+                msvcrt.locking(handle, msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle, fcntl.LOCK_UN)
     finally:
         os.close(handle)
