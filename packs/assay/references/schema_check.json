@@ -1,0 +1,21 @@
+{
+  "schema_version": "1",
+  "title": "check",
+  "required": [
+    "check_id",
+    "claim_id",
+    "tier",
+    "tool",
+    "input",
+    "result"
+  ],
+  "properties": {
+    "check_id": {"type": "string", "pattern": "^C-[A-Za-z0-9_-]+$"},
+    "claim_id": {"type": "string", "pattern": "^CL-[A-Za-z0-9_-]+$"},
+    "tier": {"type": "integer", "enum": [0, 1, 2]},
+    "tool": {"type": "string", "min_length": 1},
+    "input": {"type": "string", "min_length": 1},
+    "result": {"type": "string", "enum": ["pass", "fail", "sanity_checked"]},
+    "counterexample": {"type": "string"}
+  }
+}

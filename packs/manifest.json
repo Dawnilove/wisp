@@ -165,5 +165,21 @@
     "source": "local",
     "license": "MIT",
     "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "assay",
+    "kind": "skill",
+    "description": "논문 출처 결속·철회 대조·결정론 CLI 게이트(H1~H7)·사전식 집계로 근거 기반 검증 보고를 만든다.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
+  },
+  {
+    "name": "stem",
+    "kind": "skill",
+    "description": "공학·물리·수학 주장의 SI 차원(Tier 0)과 Pint·SymPy 단위·기호(Tier 1)를 결정론으로 검증한다.",
+    "source": "local",
+    "license": "MIT",
+    "agents": ["claude", "codex", "antigravity"]
   }
 ]}

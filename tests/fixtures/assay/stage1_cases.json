@@ -1,0 +1,49 @@
+{
+  "base_evidence": {
+    "evidence_id": "E-001",
+    "identifiers": {
+      "doi": "10.0000/fixture.001",
+      "arxiv_id": "",
+      "arxiv_version": "",
+      "openalex_id": "W0000000001",
+      "url": "https://example.invalid/paper/001"
+    },
+    "title": "Sample Thermal Transfer Study",
+    "year": 2024,
+    "venue": "Journal of Example Physics",
+    "venue_type": "journal",
+    "authors": ["Kim, J."],
+    "existence_status": "verified",
+    "checked_apis": ["crossref", "openalex"],
+    "raw_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "fetch_refs": ["F-001"],
+    "retraction_status": "clear",
+    "retraction_checked_at": "2026-12-12T00:00:00Z",
+    "update_notices": [],
+    "peer_review_tier": "direct_verified",
+    "read_scope": "abstract",
+    "verbatim_quote": "Heat flux scales linearly with temperature gradient.",
+    "location_anchor": "abstract:L1",
+    "stance": "supports",
+    "linked_claims": ["CL-001"]
+  },
+  "base_claim": {
+    "claim_id": "CL-001",
+    "text": "열전달 메커니즘은 격자 진동을 통해 전달된다.",
+    "claim_type": "qualitative_mechanism",
+    "risk_tier": "T1",
+    "assumptions": "정상 상태, 균질 고체",
+    "validity_regime": "실온 부근 저전력 조건",
+    "rel_tol": 0.05,
+    "evidence_ids": ["E-001"],
+    "check_ids": []
+  },
+  "base_check": {
+    "check_id": "C-001",
+    "claim_id": "CL-001",
+    "tier": 0,
+    "tool": "si_dim/1.0",
+    "input": "q = -k * dT/dx",
+    "result": "sanity_checked"
+  }
+}

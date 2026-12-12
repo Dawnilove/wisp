@@ -288,7 +288,7 @@ def _is_pristine(folder: Path) -> bool:
             if is_link(path):
                 return False
             rel = path.relative_to(folder)
-            if rel == Path(MARK):
+            if rel == Path(MARK) or "__pycache__" in rel.parts:
                 continue
             scanned[rel.as_posix()] = path
     if set(scanned) != set(recorded):
@@ -390,7 +390,7 @@ def _source_files(repo: Path, origin: Path) -> tuple[Path, list[Path]]:
     size = 0
     for current, names, found in os.walk(folder):
         # os.walk는 정션을 따라간다. 여기서 뺀다.
-        names[:] = [n for n in names if n.lower() != ".git" and not is_link(Path(current, n))]
+        names[:] = [n for n in names if n.lower() != ".git" and n != "__pycache__" and not is_link(Path(current, n))]
         for name in found:
             path = Path(current, name)
             if name.lower() == ".git" or is_link(path):

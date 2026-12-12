@@ -1,0 +1,68 @@
+{
+  "schema_version": "1",
+  "claim_type_rules": [
+    {
+      "claim_type": "unit_conversion",
+      "patterns": [
+        "\\b[0-9]+(?:\\.[0-9]+)?\\s*(?:mV|kV|V|mA|kA|A|mW|kW|MW|W|kN|N|kPa|MPa|GPa|Pa|K|°C|C|kHz|MHz|GHz|Hz|rad/s|mm|cm|km|m|mg|g|kg|ms|us|s)\\b\\s*(?:=|==|->|→|is|equals)\\s*[0-9]+(?:\\.[0-9]+)?\\s*(?:mV|kV|V|mA|kA|A|mW|kW|MW|W|kN|N|kPa|MPa|GPa|Pa|K|°C|C|kHz|MHz|GHz|Hz|rad/s|mm|cm|km|m|mg|g|kg|ms|s)\\b",
+        "\\b(?:to|->|→|변환|환산)\\b.*\\b(?:mV|kV|V|mA|kA|A|mW|kW|MW|W|kN|N|kPa|MPa|GPa|Pa|K|°C|C|kHz|MHz|GHz|Hz|rad/s|mm|cm|km|m|mg|g|kg|ms|s)\\b"
+      ]
+    },
+    {
+      "claim_type": "equation_identity",
+      "patterns": [
+        "(?<![<>!=])=(?![=])",
+        "==",
+        "≡",
+        "\\\\equiv"
+      ]
+    },
+    {
+      "claim_type": "numeric_measurement",
+      "patterns": [
+        "[0-9]+(?:\\.[0-9]+)?\\s*(?:mV|kV|V|mA|kA|A|mW|kW|MW|W|kN|N|kPa|MPa|GPa|Pa|K|°C|kHz|MHz|GHz|Hz|rad/s|mm|cm|km|m|mg|g|kg|ms|s|%)",
+        "(?:±|\\+/-)\\s*[0-9]+"
+      ]
+    },
+    {
+      "claim_type": "existence",
+      "patterns": [
+        "(?:존재한다|출판되었다|발표되었다|published in|exists in|reported by|doi\\s*:)"
+      ]
+    }
+  ],
+  "default_claim_type": "qualitative_mechanism",
+  "t2_unit_pattern": "[0-9]+(?:\\.[0-9]+)?\\s*(?:mV|kV|V|mA|kA|A|mW|kW|MW|W|kN|N|kPa|MPa|GPa|Pa|K|°C|kHz|MHz|GHz|Hz|rad/s|mm|cm|km|m|mg|g|kg|ms|s)",
+  "t3_strict_safety_terms": [
+    "과전류",
+    "열폭주",
+    "절연파괴",
+    "단락",
+    "파단",
+    "좌굴",
+    "overcurrent",
+    "thermal runaway",
+    "buckling",
+    "short circuit",
+    "dielectric breakdown"
+  ],
+  "t3_safety_terms": [
+    "전압",
+    "전류",
+    "하중",
+    "온도",
+    "voltage",
+    "current",
+    "thermal",
+    "load"
+  ],
+  "t3_unit_safety_pattern": "[0-9]+(?:\\.[0-9]+)?\\s*(?:mV|kV|V|mA|kA|A|°C|K|kN|N|MPa|GPa|Pa)\\b",
+  "t3_non_safety_contexts": [
+    "비유",
+    "은유",
+    "비유적",
+    "metaphor",
+    "analogy",
+    "figurative"
+  ]
+}

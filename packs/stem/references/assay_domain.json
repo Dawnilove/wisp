@@ -1,0 +1,26 @@
+{
+  "domain_id": "stem",
+  "schema_version": "1",
+  "claim_types": {
+    "equation_identity": "(=|==|≡|\\\\equiv)",
+    "unit_conversion": "\\b[0-9]+(?:\\.[0-9]+)?\\s*(?:mV|kV|V|mA|kA|A|mW|kW|MW|W|kN|N|kPa|MPa|GPa|Pa|K|°C|kHz|MHz|GHz|Hz|rad/s|mm|cm|km|m|mg|g|kg|ms|s)\\b"
+  },
+  "checkers": [
+    {"tier": 0, "script": "scripts/si_dim.py", "required": true},
+    {"tier": 1, "script": "scripts/tier1.py", "required": true}
+  ],
+  "risk_words": [
+    "전압",
+    "전류",
+    "하중",
+    "온도",
+    "과전류",
+    "열폭주",
+    "절연파괴",
+    "voltage",
+    "current",
+    "thermal",
+    "load",
+    "buckling"
+  ]
+}

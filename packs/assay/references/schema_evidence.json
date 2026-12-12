@@ -1,0 +1,55 @@
+{
+  "schema_version": "1",
+  "title": "evidence",
+  "required": [
+    "evidence_id",
+    "identifiers",
+    "title",
+    "year",
+    "venue",
+    "venue_type",
+    "authors",
+    "existence_status",
+    "checked_apis",
+    "raw_sha256",
+    "fetch_refs",
+    "retraction_status",
+    "retraction_checked_at",
+    "update_notices",
+    "peer_review_tier",
+    "read_scope",
+    "verbatim_quote",
+    "location_anchor",
+    "stance",
+    "linked_claims"
+  ],
+  "properties": {
+    "evidence_id": {"type": "string", "pattern": "^E-[A-Za-z0-9_-]+$"},
+    "identifiers": {"type": "object"},
+    "title": {"type": "string", "min_length": 1},
+    "year": {"type": "integer"},
+    "venue": {"type": "string"},
+    "venue_type": {"type": "string", "enum": ["journal", "conference", "preprint", "other"]},
+    "authors": {"type": "array", "item_type": "string"},
+    "existence_status": {"type": "string", "enum": ["verified", "not_found", "unknown"]},
+    "checked_apis": {"type": "array", "item_type": "string"},
+    "raw_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "fetch_refs": {"type": "array", "item_type": "string"},
+    "retraction_status": {
+      "type": "string",
+      "enum": ["clear", "retracted", "pulled", "correction", "concern", "reinstated", "unknown_no_doi"]
+    },
+    "retraction_checked_at": {"type": "string", "min_length": 10},
+    "update_notices": {"type": "array", "item_type": "object"},
+    "peer_review_tier": {
+      "type": "string",
+      "enum": ["direct_verified", "venue_inferred", "preprint_or_unverified"]
+    },
+    "read_scope": {"type": "string", "enum": ["fulltext", "abstract", "metadata_only"]},
+    "verbatim_quote": {"type": "string"},
+    "location_anchor": {"type": "string"},
+    "stance": {"type": "string", "enum": ["supports", "refutes", "neutral"]},
+    "linked_claims": {"type": "array", "item_type": "string"},
+    "version_links": {"type": "array", "item_type": "object"}
+  }
+}

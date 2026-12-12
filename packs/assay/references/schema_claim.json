@@ -1,0 +1,38 @@
+{
+  "schema_version": "1",
+  "title": "claim",
+  "required": [
+    "claim_id",
+    "text",
+    "claim_type",
+    "risk_tier",
+    "assumptions",
+    "validity_regime",
+    "rel_tol",
+    "evidence_ids",
+    "check_ids"
+  ],
+  "properties": {
+    "claim_id": {"type": "string", "pattern": "^CL-[A-Za-z0-9_-]+$"},
+    "text": {"type": "string", "min_length": 1},
+    "claim_type": {
+      "type": "string",
+      "enum": [
+        "equation_identity",
+        "unit_conversion",
+        "numeric_measurement",
+        "existence",
+        "qualitative_mechanism"
+      ]
+    },
+    "risk_tier": {"type": "string", "enum": ["T1", "T2", "T3"]},
+    "assumptions": {"type": "string"},
+    "validity_regime": {"type": "string"},
+    "regime_mismatch": {"type": "boolean"},
+    "rel_tol": {"type": "number"},
+    "abs_tol": {"type": "number"},
+    "evidence_ids": {"type": "array", "item_type": "string"},
+    "check_ids": {"type": "array", "item_type": "string"},
+    "reviews": {"type": "array", "item_type": "object"}
+  }
+}

@@ -68,7 +68,8 @@ class ManifestTest(PackHome):
         items = {p["name"]: p for p in packs.load_manifest()}
         self.assertLessEqual({"humanizer", "improve", "nothing-design", "stageshow", "harvest", "clash",
                               "comb", "refresh", "handoff", "ship", "draft", "tone",
-                              "spec", "anvil", "recall", "maestro", "folio", "blueprint", "wire", "graphify"}, items.keys())
+                              "spec", "anvil", "recall", "maestro", "folio", "blueprint", "wire", "graphify",
+                              "assay", "stem"}, items.keys())
         repo = adapters.repo_root()
         for name in (n for n, p in items.items() if p["source"] == "local"):
             with self.subTest(name=name):
@@ -895,6 +896,33 @@ class GitHubPackTest(PackHome):
         code, listed = self.call("packs")
         self.assertEqual(code, 0, listed)
         self.assertIn(f"demo  external  {self.commit[:7]}  -  설치됨 (외부)", listed)
+
+
+class PycacheIgnoreTest(PackHome):
+    def test_source_files_ignores_pycache(self):
+        origin = self.tmp / "local-pack"
+        (origin / "scripts" / "__pycache__").mkdir(parents=True)
+        (origin / "SKILL.md").write_text("# demo\n", encoding="utf-8")
+        (origin / "scripts" / "tool.py").write_text("x = 1\n", encoding="utf-8")
+        (origin / "scripts" / "__pycache__" / "tool.cpython-311.pyc").write_bytes(b"\x00\x01")
+        _, files = packs._source_files(self.tmp, origin)
+        rels = {p.as_posix() for p in files}
+        self.assertEqual(rels, {"SKILL.md", "scripts/tool.py"})
+
+    def test_is_pristine_ignores_pycache(self):
+        origin = self.tmp / "local-pack"
+        (origin / "scripts").mkdir(parents=True)
+        (origin / "SKILL.md").write_text("# demo\n", encoding="utf-8")
+        (origin / "scripts" / "tool.py").write_text("x = 1\n", encoding="utf-8")
+        _, files = packs._source_files(self.tmp, origin)
+        hashes = {p.as_posix(): packs._sha256(origin / p) for p in files}
+        target = self.skills / "demo"
+        packs._replace_folder(self.pack(), origin, files, hashes, target, [])
+        self.assertTrue(packs._is_pristine(target))
+        cache_dir = target / "scripts" / "__pycache__"
+        cache_dir.mkdir(parents=True)
+        (cache_dir / "tool.cpython-311.pyc").write_bytes(b"\x00\x01")
+        self.assertTrue(packs._is_pristine(target))
 
 
 if __name__ == "__main__":
