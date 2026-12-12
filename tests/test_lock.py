@@ -214,7 +214,7 @@ class LockTest(LockCase):
         done = subprocess.run(
             [sys.executable, "-X", "utf8", str(ROOT / "clew-hook.py"), "claude", "turn_start"],
             input=json.dumps({"session_id": "s", "cwd": "x"}).encode(), capture_output=True, timeout=30,
-            creationflags=subprocess.CREATE_NO_WINDOW,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         self.assertEqual(done.returncode, 0)
         self.assertEqual(len(list(signal_store.read("claude"))), 1)
@@ -264,7 +264,7 @@ class NoClewDirTest(LockCase):
         outside = self.tmp / "outside"
         outside.mkdir()
         subprocess.run(["cmd", "/c", "mklink", "/J", str(clew_dir()), str(outside)],
-                       check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                       check=True, capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.addCleanup(os.rmdir, clew_dir())
         with self.assertRaisesRegex(OSError, "링크 · 정션"), lock.held():
             pass
