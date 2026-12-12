@@ -1,0 +1,8 @@
+This pack is adapted from anatomy (https://github.com/wheresryan22/anatomy)
+Upstream commit: 1482e8469b0a9e0d8cc18ea2740a01423d29ae80
+License: MIT (see LICENSE in this directory)
+
+Adaptations made for clew:
+- Excluded large prebuilt examples/, evals/, tests/fixtures/, and gallery publish scripts to keep the pack lightweight (< 2 MB).
+- Extended SKILL.md with a mode router (Mode 1: Physical Machine / Exploded View, Mode 2: Software Architecture & Data Flow without forced physical machine metaphors, Mode 3: Measured Spatial / Trajectory Replay) and Korean trigger keywords.
+- Added references/architecture.md covering Mode 2/3 primitives, outer callout lane + leader-line rules, and strict-CSP browser integration.

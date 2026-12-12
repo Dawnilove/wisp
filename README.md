@@ -166,7 +166,7 @@ clew packs remove <name>
 | Group | Packs | What they do |
 |---|---|---|
 | Verify & STEM | `assay` · `stem` · `anvil` · `ship` · `wire` | Paper source & retraction checks (H1–H7), SI dimension/unit verification, failing-test-first TDD, pre-push gate, STM32 breadboard checks |
-| Design & Visual | `blueprint` · `spec` · `clash` · `draft` · `folio` · `stageshow` | Architecture contracts, pre-code specs, 3-draft design competition, isometric SVG plates, academic PDF typesetting, product UI demos |
+| Design & Visual | `blueprint` · `spec` · `clash` · `anatomy` · `folio` · `stageshow` | Architecture contracts, pre-code specs, 3-draft design competition, isometric SVG/WebGL/3D figures, academic PDF typesetting, product UI demos |
 | Multi-agent Ops | `maestro` · `handoff` · `refresh` | Multi-agent lead coordination, evidence-backed `HANDOFF.md`, roadmap refresh and parallel resume |
 | Vault & Prose | `recall` · `harvest` · `graphify` · `comb` · `tone` | 3-tier Obsidian vault lookup & harvest, knowledge graphs, instruction-file lint, Korean prose polish |
 | External (pinned SHA) | `humanizer` · `improve` · `nothing-design` | De-AI English prose, codebase audit plans, Nothing-style UI |

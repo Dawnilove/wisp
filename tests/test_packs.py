@@ -67,7 +67,7 @@ class ManifestTest(PackHome):
     def test_shipped_manifest_loads(self):
         items = {p["name"]: p for p in packs.load_manifest()}
         self.assertLessEqual({"humanizer", "improve", "nothing-design", "stageshow", "harvest", "clash",
-                              "comb", "refresh", "handoff", "ship", "draft", "tone",
+                              "comb", "refresh", "handoff", "ship", "anatomy", "tone",
                               "spec", "anvil", "recall", "maestro", "folio", "blueprint", "wire", "graphify",
                               "assay", "stem"}, items.keys())
         repo = adapters.repo_root()

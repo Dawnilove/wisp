@@ -195,7 +195,7 @@ clew packs remove <이름>
 | 구분 | 팩 이름 | 하는 일 |
 |---|---|---|
 | 검증 · 공학 | `assay` · `stem` · `anvil` · `ship` · `wire` | 논문 출처 · 철회 대조(H1~H7), SI 차원 · 단위 검증, 실패 테스트 우선 TDD, 푸시 전 점검, STM32 배선 검사 |
-| 설계 · 시각 | `blueprint` · `spec` · `clash` · `draft` · `folio` · `stageshow` | 4대 지배력 아키텍처 계약, 구현 전 스펙, 3시안 경쟁, 등각 SVG 도면, 학술 PDF 조판, 제품 UI 데모 |
+| 설계 · 시각 | `blueprint` · `spec` · `clash` · `anatomy` · `folio` · `stageshow` | 4대 지배력 아키텍처 계약, 구현 전 스펙, 3시안 경쟁, 등각 SVG·WebGL·3D 기술 도면, 학술 PDF 조판, 제품 UI 데모 |
 | 협업 · 인계 | `maestro` · `handoff` · `refresh` | 멀티 에이전트 총괄 조율, 증거 기반 인계(`HANDOFF.md`), 로드맵 갱신 · 병렬 재개 |
 | 지식 · 문체 | `recall` · `harvest` · `graphify` · `comb` · `tone` | Obsidian 볼트 3단계 조회 · 수확, 지식 그래프, 지시 파일 문구 점검, 한국어 글투 다듬기 |
 | 외부 팩 | `humanizer` · `improve` · `nothing-design` | 영어 글투 다듬기, 코드베이스 감사 계획, Nothing 스타일 UI (고정 커밋 설치) |

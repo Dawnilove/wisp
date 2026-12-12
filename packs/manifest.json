@@ -79,9 +79,9 @@
     "agents": ["claude", "codex", "antigravity"]
   },
   {
-    "name": "draft",
+    "name": "anatomy",
     "kind": "skill",
-    "description": "Draws measured data (robot paths, sensor logs, floor plans) as true-to-scale isometric SVG figures with an optional time slider.",
+    "description": "Builds isometric SVG/WebGL/3D technical figures for machines, exploded views, software architectures, and spatial replays. Adapted from wheresryan22/anatomy.",
     "source": "local",
     "license": "MIT",
     "agents": ["claude", "codex", "antigravity"]
