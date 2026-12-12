@@ -12,6 +12,12 @@ English | [한국어](README.ko.md) | [Website](https://dotorilab.github.io/clew
 </p>
 
 <p align="center">
+  <a href="https://github.com/DotoriLab/clew/actions/workflows/ci.yml"><img src="https://github.com/DotoriLab/clew/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/DotoriLab/clew/actions/workflows/pages.yml"><img src="https://github.com/DotoriLab/clew/actions/workflows/pages.yml/badge.svg" alt="Pages" /></a>
+  <a href="https://github.com/DotoriLab/clew/releases/latest"><img src="https://img.shields.io/github/v/release/DotoriLab/clew?color=e8b54a" alt="Release" /></a>
+</p>
+
+<p align="center">
   <a href="https://dotorilab.github.io/clew/"><b>Official Site (Cyanotype Atlas)</b></a> ·
   <a href="https://github.com/DotoriLab/clew/releases/latest/download/clew.exe"><b>Download clew.exe (Windows)</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a>

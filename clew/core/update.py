@@ -30,14 +30,17 @@ def check() -> dict:
             f"git 저장소가 아니다: {root} "
             "(패키지로 설치했다면 `uv tool upgrade clew` 또는 `pipx upgrade clew`로 갱신한다)"
         )
-    _require("브랜치에 있지 않다 (detached HEAD)", root, "symbolic-ref", "-q", "HEAD")
+    branch = _require("브랜치에 있지 않다 (detached HEAD)", root, "symbolic-ref", "-q", "HEAD")
     if _require("작업 폴더 상태를 읽지 못했다", root, "status", "--porcelain", "--untracked-files=no"):
         raise UpdateError(f"추적 파일에 커밋하지 않은 변경이 있다: {root}")
     _require("업스트림이 없다", root, "rev-parse", "--verify", "-q", "@{u}")
     _require("fetch 실패", root, "fetch", "--quiet", timeout=_FETCH_TIMEOUT)
     old = _require("HEAD를 읽지 못했다", root, "rev-parse", "HEAD")
     new = _require("업스트림을 읽지 못했다", root, "rev-parse", "@{u}")
-    info = {"root": root, "old": old, "new": new, "log": [], "stat": "", "fragments": False, "skills": False}
+    info = {
+        "root": root, "branch": branch, "old": old, "new": new,
+        "log": [], "stat": "", "fragments": False, "skills": False,
+    }
     if old == new:
         return info
     _require("fast-forward가 아니다 (로컬 커밋이 있다)", root, "merge-base", "--is-ancestor", old, new)
@@ -53,7 +56,9 @@ def check() -> dict:
 
 def apply(info: dict) -> None:
     root = info["root"]
-    # 확인을 기다리는 동안 브랜치가 바뀌었으면 미리보기와 다른 곳에 합치게 된다.
+    # 확인을 기다리는 동안 브랜치나 HEAD가 바뀌었으면 미리보기와 다른 곳에 합치게 된다.
+    if "branch" in info and _require("브랜치에 있지 않다 (detached HEAD)", root, "symbolic-ref", "-q", "HEAD") != info["branch"]:
+        raise UpdateError("미리보기 뒤에 브랜치가 바뀌었다. `clew update`를 다시 실행한다")
     if _require("HEAD를 읽지 못했다", root, "rev-parse", "HEAD") != info["old"]:
         raise UpdateError("미리보기 뒤에 HEAD가 바뀌었다. `clew update`를 다시 실행한다")
     # `@{u}`가 아니라 미리보기에서 보인 커밋을 합친다. 무시 파일 덮어쓰기를 막는다.

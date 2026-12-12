@@ -279,11 +279,23 @@ def _is_pristine(folder: Path) -> bool:
     recorded = _mark_files(mark)
     if recorded is None:
         return False
+    recorded_dirs: set[str] = set()
+    for key in recorded:
+        parent = Path(key).parent
+        while parent != Path("."):
+            recorded_dirs.add(parent.as_posix())
+            parent = parent.parent
     scanned: dict[str, Path] = {}
     for current, names, found in os.walk(folder):
         for name in names:
-            if is_link(Path(current, name)):
+            sub = Path(current, name)
+            if is_link(sub):
                 return False  # 하위 정션 · 링크가 있으면 절대 지우지 않는다.
+            rel_dir = sub.relative_to(folder)
+            if "__pycache__" in rel_dir.parts:
+                continue
+            if rel_dir.as_posix() not in recorded_dirs:
+                return False  # 기록에 없는 하위 폴더(빈 폴더 포함)도 사용자 변경으로 본다.
         for name in found:
             path = Path(current, name)
             if is_link(path):

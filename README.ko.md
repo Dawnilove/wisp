@@ -12,6 +12,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/DotoriLab/clew/actions/workflows/ci.yml"><img src="https://github.com/DotoriLab/clew/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/DotoriLab/clew/actions/workflows/pages.yml"><img src="https://github.com/DotoriLab/clew/actions/workflows/pages.yml/badge.svg" alt="Pages" /></a>
+  <a href="https://github.com/DotoriLab/clew/releases/latest"><img src="https://img.shields.io/github/v/release/DotoriLab/clew?color=e8b54a" alt="Release" /></a>
+</p>
+
+<p align="center">
   <a href="https://dotorilab.github.io/clew/"><b>공식 사이트 (청사진 도감)</b></a> ·
   <a href="https://github.com/DotoriLab/clew/releases/latest/download/clew.exe"><b>clew.exe 내려받기 (Windows)</b></a> ·
   <a href="#빠른-시작"><b>빠른 시작</b></a>

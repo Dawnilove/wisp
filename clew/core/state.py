@@ -109,8 +109,10 @@ def collection() -> tuple[bool, str | None]:
     data = _load_or_empty()  # 못 읽거나 깨졌으면 {} → 동의 없음 → 수집하지 않는다
     consent = _consent_in(data)
     on = consent is not None and consent["value"] == "yes" and data.get("pause", False) is False
+    if not on:
+        return False, None
     salt = data.get("salt")
-    return on, salt if _valid(salt) else None
+    return True, salt if _valid(salt) else None
 
 
 def collecting() -> bool:
