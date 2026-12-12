@@ -130,6 +130,9 @@ pub fn atomic_write(path: &Path, original: Option<&str>, content: &str) -> Resul
         .and_then(|()| fs::rename(&temp, path));
     if written.is_err() {
         let _ = fs::remove_file(&temp); // 우리가 만든 임시 파일만 치운다.
+    } else if original.is_some() {
+        // 원자적 교체가 성공하면 평문 비밀값이 남지 않도록 직전 백업을 즉시 치운다.
+        let _ = fs::remove_file(suffixed(path, ".clew-ui-bak"));
     }
     written.map_err(io_error(path))
 }

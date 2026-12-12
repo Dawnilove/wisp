@@ -38,7 +38,7 @@ fn print_scan(home: &std::path::Path, local: Option<PathBuf>) -> ExitCode {
 }
 
 fn open_window(home: PathBuf, local: Option<PathBuf>) -> ExitCode {
-    match clew_ui::app::run(home, local, detach_console) {
+    match clew_ui::ui::run(home, local, detach_console) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("창을 열지 못했다: {error}");

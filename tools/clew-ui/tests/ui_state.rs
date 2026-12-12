@@ -1,8 +1,8 @@
 mod common;
 
-use clew_ui::app::{asset, is_app_url, App};
 use clew_ui::model::{Agent, Category, Origin};
 use clew_ui::toggler::CliRunner;
+use clew_ui::ui::{asset, is_app_url, App};
 use clew_ui::ui_state::{AgentFilter, CategoryFilter, OriginFilter, UiState};
 use common::*;
 use serde_json::{json, Value};

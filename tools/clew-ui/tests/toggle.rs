@@ -82,10 +82,10 @@ fn claude_plugin_round_trip_is_byte_identical() {
     assert_eq!(json(&once), json(&before));
     round_trip(home.path(), Category::Plugin, "ponytail@ponytail");
     assert_eq!(read(home.path(), ".claude/settings.json"), once);
-    assert!(home
+    assert!(!home
         .path()
         .join(".claude/settings.json.clew-ui-bak")
-        .is_file());
+        .exists());
 }
 
 #[test]
@@ -94,6 +94,7 @@ fn json_mcp_round_trip_keeps_every_value() {
     let before = read(home.path(), ".claude.json");
     let item = find(home.path(), Category::McpServer, "mine");
     toggle(home.path(), &item).unwrap();
+    assert!(!home.path().join(".claude.json.clew-ui-bak").exists());
     let off = json(&read(home.path(), ".claude.json"));
     assert!(off["mcpServers"].get("mine").is_none());
     assert_eq!(
