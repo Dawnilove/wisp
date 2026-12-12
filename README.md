@@ -133,6 +133,16 @@ clew init --main-agent antigravity --role "화면 검증=Codex"
 - `--main-agent <claude|antigravity|codex>` implies `--orca` and previews a 5-role assignment table (`orca.roles`) centered on your main agent.
 - Override specific roles with repeatable `--role "<role>=<value>"`. Role names are stored in Korean.
 
+Table for `--main-agent claude` with all 3 agents installed:
+
+| Role (stored name) | Assigned to |
+|---|---|
+| Lead (`총괄`) | Claude |
+| Design and research (`설계 · 조사`) | Claude → Antigravity |
+| Implementation (`구현`) | Claude → Codex |
+| Review and integration check (`리뷰 · 통합 검증`) | Antigravity or Codex (not the implementer) |
+| Screen check (`화면 검증`) | Antigravity |
+
 ### 3. Token visibility and control gates
 
 ```powershell
@@ -237,6 +247,8 @@ sh install.sh
 ```
 
 - Lists every planned file change and writes only after you answer `y`.
+- Creates `~/.clew`, registers hooks and the `evolve` skill, and adds `~/.clew/bin` to your user PATH.
+- Asks for signal collection consent at the end; without consent, nothing is collected.
 - With the clone install, do not move or delete the cloned folder because hooks and `clew` execute from it.
 - Refuses paths containing `` % $ " ` ! `` or curly double quotes.
 
@@ -270,6 +282,7 @@ clew update       # clone install: previews incoming commits, fast-forwards and 
 clew uninstall
 ```
 
+- For `uv` / `pipx` updates, run `uv tool upgrade clew` (or `pipx upgrade clew`), then `clew sync` (or `clew init`).
 - For `uv` / `pipx` installs, run `clew uninstall` first to clean up agent hooks and managed blocks before running `uv tool uninstall clew` or `pipx uninstall clew`.
 - Your profile (`~/.clew/profile`), collected data, and backups (`~/.clew/backup/`) remain; run `clew privacy wipe` first if you want collected data removed.
 

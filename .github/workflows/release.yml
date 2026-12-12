@@ -1,0 +1,49 @@
+name: Release clew.exe
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach clew.exe (e.g. v1.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Windows clew.exe and attach to Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust tests
+        run: cargo test --manifest-path tools/clew-ui/Cargo.toml
+      - name: Build release binary
+        run: cargo build --manifest-path tools/clew-ui/Cargo.toml --release
+      - name: Package clew.exe and SHA-256 checksum
+        shell: pwsh
+        run: |
+          Copy-Item "tools/clew-ui/target/release/clew-ui.exe" "clew.exe" -Force
+          $hash = (Get-FileHash "clew.exe" -Algorithm SHA256).Hash.ToLower()
+          "$hash  clew.exe" | Set-Content -Path "clew.exe.sha256" -Encoding ascii
+      - name: Upload to GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $tag = if ($env:INPUT_TAG) { $env:INPUT_TAG } else { $env:REF_NAME }
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag clew.exe clew.exe.sha256 --clobber
+          } else {
+            gh release create $tag clew.exe clew.exe.sha256 --generate-notes
+          }

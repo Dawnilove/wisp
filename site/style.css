@@ -308,7 +308,12 @@ html[lang="en"] .colophon h2 { font-family: var(--serif-lat); font-weight: 500; 
   .colophon-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .toc { display: none; }
+  .mast { flex-wrap: wrap; row-gap: .45rem; }
+  .toc {
+    order: 3; flex: 1 0 100%; margin-left: 0;
+    padding-top: .35rem; border-top: 1px solid var(--rule);
+    gap: .85rem; font-size: .84rem;
+  }
   #thread path { stroke-width: 1.6; opacity: .55; }
   .mast-actions { margin-left: auto; }
   .film-strip { grid-template-columns: 1fr 1fr; }
