@@ -39,6 +39,7 @@ fn mcp_item(
         source_path: path.to_path_buf(),
         summary,
         detail: detail.trim().into(),
+        tokens: 0,
         action,
     }
 }

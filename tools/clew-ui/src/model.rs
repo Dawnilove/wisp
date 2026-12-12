@@ -74,7 +74,16 @@ pub struct HarnessItem {
     pub source_path: PathBuf,
     pub summary: String,
     pub detail: String,
+    pub tokens: u64,
     pub action: ToggleAction,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AgentTokenCost {
+    pub agent: Agent,
+    pub file_tokens: u64,
+    pub skill_tokens: u64,
+    pub total_tokens: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -87,6 +96,7 @@ pub struct ScanWarning {
 pub struct ScanReport {
     pub items: Vec<HarnessItem>,
     pub warnings: Vec<ScanWarning>,
+    pub token_costs: Vec<AgentTokenCost>,
 }
 
 /// 비활성 사용자 훅 1개. `~/.clew/ui-disabled/hooks.json`의 원소다.

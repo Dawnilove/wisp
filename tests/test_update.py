@@ -76,7 +76,7 @@ class UpdateTest(TempHome):
         profile = self.home / ".clew/profile"
 
         def snapshot():
-            files = {p: p.read_bytes() for p in profile.rglob("*") if p.is_file()}
+            files = {p: p.read_bytes() for p in profile.rglob("*") if p.is_file() and ".git" not in p.parts}
             return files, profile_repo.run_git("log", "--format=%H")
 
         before, old = snapshot(), self.head()

@@ -54,6 +54,12 @@ function renderRail(item, onOpenExtras, onClose) {
     el("h3", {}, "대상 경로"),
     el("code", {}, item.source_path),
   );
+  if (item.tokens > 0) {
+    body.append(
+      el("h3", {}, "턴당 고정 비용 (근사)"),
+      el("code", {}, `약 ${item.tokens.toLocaleString()} tok / 턴 (SKILL.md description)`),
+    );
+  }
   if (item.detail) {
     const title = item.category === "McpServer" ? "상세 (비밀값은 ***)" : "상세";
     body.append(el("h3", {}, title), el("code", {}, item.detail));

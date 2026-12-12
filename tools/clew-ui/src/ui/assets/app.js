@@ -1,7 +1,7 @@
 // 필터 조작 · 목록 · 모드 전환 · 패널 겹침 및 초점 복귀. 필터 규칙은 Rust(`ui_state`)가 가진다.
 "use strict";
 
-let report = { items: [], warnings: [] };
+let report = { items: [], warnings: [], token_costs: [] };
 let counts = null;
 let filter = { agent: "All", category: "All", search: "", only_disabled: false };
 let visible = null;
@@ -43,7 +43,7 @@ function setMode(mode) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === viewMode));
   }
   ClewGraph.setActive(isGraph);
-  if (isGraph) ClewGraph.setData(report.items, report.items.length, selectedId, false);
+  if (isGraph) ClewGraph.setData(report.items, report.items.length, selectedId, false, report.token_costs);
 }
 
 function setFilter(change) {
@@ -64,7 +64,7 @@ function closePanel() {
   for (const row of $("list").children) row.classList.remove("selected");
   renderRail(null, openExtras, closePanel);
   updatePanelLayout();
-  ClewGraph.setData(report.items, report.items.length, null, true);
+  ClewGraph.setData(report.items, report.items.length, null, true, report.token_costs);
   if (lastFocusEl && document.contains(lastFocusEl) && !lastFocusEl.closest("[hidden]")) {
     lastFocusEl.focus();
   } else if (viewMode === "graph") {
@@ -97,18 +97,19 @@ function select(id, triggerEl) {
   for (const row of $("list").children) row.classList.toggle("selected", row.dataset.id === selectedId);
   renderRail(itemOf(selectedId), openExtras, closePanel);
   updatePanelLayout();
-  ClewGraph.setData(report.items, report.items.length, selectedId, true);
+  ClewGraph.setData(report.items, report.items.length, selectedId, true, report.token_costs);
 }
 
 function row(item) {
   const desc = describeItem(item);
+  const tokSuffix = item.tokens > 0 ? ` · 약 ${item.tokens.toLocaleString()} tok` : "";
   const pick = el("button", { type: "button", class: "pick" },
     el("span", { class: "title" },
       el("strong", {}, item.name),
       el("small", {}, desc),
-      el("span", { class: "meta-inline" }, `${AGENTS[item.agent]} · ${ORIGINS[item.origin]}`)),
+      el("span", { class: "meta-inline" }, `${AGENTS[item.agent]} · ${ORIGINS[item.origin]}${tokSuffix}`)),
     el("span", { class: "meta-col" }, AGENTS[item.agent]),
-    el("span", { class: "meta-col" }, ORIGINS[item.origin]));
+    el("span", { class: "meta-col" }, item.tokens > 0 ? `약 ${item.tokens.toLocaleString()} tok` : ORIGINS[item.origin]));
   pick.addEventListener("click", () => select(item.id, pick));
 
   const state = el("div", { class: item.enabled ? "status on" : "status" },
@@ -160,7 +161,7 @@ function renderView(view) {
   }
   $("list").classList.toggle("empty", visible.length === 0);
   $("shown").textContent = `${visible.length}개 표시`;
-  ClewGraph.setData(report.items, report.items.length, selectedId, false);
+  ClewGraph.setData(report.items, report.items.length, selectedId, false, report.token_costs);
 }
 
 function renderCounts() {

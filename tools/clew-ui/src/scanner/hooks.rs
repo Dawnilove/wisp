@@ -156,6 +156,7 @@ fn hook_item(place: &Place, entry: &Value, enabled: bool, seen: &mut Seen) -> Ha
         source_path: file.path.clone(),
         summary: summary.chars().take(SUMMARY_CHARS).collect(),
         detail: detail.unwrap_or_default(),
+        tokens: 0,
         action: ToggleAction::Hook {
             group: group.map(str::to_string),
             event: event.into(),

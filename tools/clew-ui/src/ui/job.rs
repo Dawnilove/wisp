@@ -52,6 +52,7 @@ mod tests {
                 source_path: "x".into(),
                 summary: String::new(),
                 detail: String::new(),
+                tokens: 0,
                 action: ToggleAction::None,
             },
             preview: String::new(),

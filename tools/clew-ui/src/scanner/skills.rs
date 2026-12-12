@@ -1,6 +1,6 @@
 //! 세 에이전트의 스킬 폴더와 비활성 보관 폴더.
 
-use super::{origin, ScanContext, SUMMARY_CHARS};
+use super::{estimate_tokens, origin, ScanContext, SUMMARY_CHARS};
 use crate::model::*;
 use crate::{fs_safe, mask};
 use std::fs;
@@ -25,7 +25,7 @@ pub(super) fn scan(context: &mut ScanContext) {
         }
         for (dir, enabled) in [(root.clone(), true), (root.join(DISABLED_SKILLS), false)] {
             for child in context.child_dirs(&dir) {
-                let Some(description) = skill_description(context, &child.path) else {
+                let Some((description, tokens)) = skill_description(context, &child.path) else {
                     continue;
                 };
                 let managed = child.path.join(".clew-pack.json").exists() || child.name == "evolve";
@@ -45,6 +45,7 @@ pub(super) fn scan(context: &mut ScanContext) {
                     } else {
                         String::new()
                     },
+                    tokens,
                     action: ToggleAction::Folder {
                         parent: root.clone(),
                         name: child.name,
@@ -57,7 +58,7 @@ pub(super) fn scan(context: &mut ScanContext) {
 }
 
 /// `SKILL.md`가 없으면 None (스킬이 아니다). 폴더 밖을 가리키는 링크는 읽지 않는다.
-fn skill_description(context: &mut ScanContext, skill_dir: &Path) -> Option<String> {
+fn skill_description(context: &mut ScanContext, skill_dir: &Path) -> Option<(String, u64)> {
     let file = skill_dir.join("SKILL.md");
     fs::symlink_metadata(&file).ok()?;
     if !fs_safe::is_inside(&file, skill_dir) {
@@ -71,12 +72,12 @@ fn skill_description(context: &mut ScanContext, skill_dir: &Path) -> Option<Stri
         context.warn(&file, format!("읽기 실패: {}", error.kind()));
     }
     let description = frontmatter_description(&String::from_utf8_lossy(&bytes));
-    Some(
-        mask::text(&description)
-            .chars()
-            .take(SUMMARY_CHARS)
-            .collect(),
-    )
+    let tokens = estimate_tokens(&description);
+    let summary = mask::text(&description)
+        .chars()
+        .take(SUMMARY_CHARS)
+        .collect();
+    Some((summary, tokens))
 }
 
 fn frontmatter_description(text: &str) -> String {

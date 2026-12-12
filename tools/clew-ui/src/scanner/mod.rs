@@ -9,13 +9,28 @@ mod plugins;
 mod skills;
 
 use crate::fs_safe;
-use crate::model::{Origin, ScanReport, ScanWarning};
+use crate::model::{Agent, AgentTokenCost, Category, Origin, ScanReport, ScanWarning};
 use serde_json::Value;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 const SUMMARY_CHARS: usize = 120;
+const COST_READ_LIMIT: u64 = 1024 * 1024;
+
+/// `clew/core/cost.py`의 `estimate_tokens`와 같은 근사 공식 (ASCII 4자 = 1토큰, 그 밖 1자 = 1토큰).
+pub(crate) fn estimate_tokens(text: &str) -> u64 {
+    let mut ascii: u64 = 0;
+    let mut non_ascii: u64 = 0;
+    for ch in text.chars() {
+        if ch.is_ascii() {
+            ascii += 1;
+        } else {
+            non_ascii += 1;
+        }
+    }
+    ascii.div_ceil(4) + non_ascii
+}
 
 pub fn scan_home(home: &Path, local_app_data: Option<&Path>) -> ScanReport {
     let mut context = ScanContext {
@@ -30,7 +45,43 @@ pub fn scan_home(home: &Path, local_app_data: Option<&Path>) -> ScanReport {
     plugins::scan(&mut context);
     mcp::scan(&mut context);
     hooks::scan(&mut context);
+    scan_token_costs(&mut context);
     context.report
+}
+
+fn scan_token_costs(context: &mut ScanContext) {
+    let targets = [
+        (Agent::Claude, ".claude/CLAUDE.md"),
+        (Agent::Codex, ".codex/AGENTS.md"),
+        (Agent::Antigravity, ".gemini/config/GEMINI.md"),
+    ];
+    for (agent, rel) in targets {
+        let path = context.home.join(rel);
+        let file_tokens = if path.is_file() && !fs_safe::is_link(&path) {
+            let mut bytes = Vec::new();
+            match fs::File::open(&path)
+                .and_then(|f| f.take(COST_READ_LIMIT).read_to_end(&mut bytes))
+            {
+                Ok(_) => estimate_tokens(fs_safe::strip_bom(&String::from_utf8_lossy(&bytes))),
+                Err(_) => 0,
+            }
+        } else {
+            0
+        };
+        let skill_tokens: u64 = context
+            .report
+            .items
+            .iter()
+            .filter(|it| it.agent == agent && it.category == Category::Skill && it.enabled)
+            .map(|it| it.tokens)
+            .sum();
+        context.report.token_costs.push(AgentTokenCost {
+            agent,
+            file_tokens,
+            skill_tokens,
+            total_tokens: file_tokens + skill_tokens,
+        });
+    }
 }
 
 /// 자산 스캐너가 공유하는 입력(HOME)과 출력(보고서).

@@ -79,6 +79,7 @@ const ClewGraph = (() => {
   let hudBoxes = [];
 
   let visibleItems = [];
+  let tokenCosts = [];
   let totalItemsCount = 0;
   let selectedId = null;
   let kbdFocusId = null;
@@ -278,6 +279,13 @@ const ClewGraph = (() => {
       const isFocusedPlanet = focusedPlanetId === pId;
       const pTheta = prevTheta.has(pId) ? prevTheta.get(pId) : (INIT_ANGLES[agent] ?? (ai / Math.max(1, agents.length)) * TAU);
 
+      const costEntry = tokenCosts.find((c) => c.agent === agent);
+      const costLine = costEntry && costEntry.total_tokens > 0
+        ? ` · 약 ${costEntry.total_tokens.toLocaleString()} tok/턴`
+        : "";
+      const costDetail = costEntry && costEntry.total_tokens > 0
+        ? ` [지시 파일 ${costEntry.file_tokens.toLocaleString()} + 활성 스킬 ${costEntry.skill_tokens.toLocaleString()} tok]`
+        : "";
       activePlanets.push({ id: pId, agent, cfg, enabled: onCount > 0 });
       nodes.push({
         id: pId,
@@ -285,10 +293,10 @@ const ClewGraph = (() => {
         agent,
         cfg,
         label: AGENTS[agent] || agent,
-        sub: `행성 · 켜짐 ${onCount} / ${list.length}`,
+        sub: `행성 · 켜짐 ${onCount} / ${list.length}${costLine}`,
         desc: isFocusedPlanet
-          ? `${cfg.desc}. 다시 클릭하면 ${AGENTS[agent] || agent} 목록으로 이동합니다.`
-          : `${cfg.desc}. 클릭하면 이 행성계로 줌인해 위성을 자세히 봅니다.`,
+          ? `${cfg.desc}.${costDetail} 다시 클릭하면 ${AGENTS[agent] || agent} 목록으로 이동합니다.`
+          : `${cfg.desc}.${costDetail} 클릭하면 이 행성계로 줌인해 위성을 자세히 봅니다.`,
         ratio: list.length ? onCount / list.length : 0,
         enabled: onCount > 0,
         baseR: cfg.baseR,
@@ -484,7 +492,9 @@ const ClewGraph = (() => {
   function updateLegend(shownItems) {
     if (legendEl) {
       const enabledCount = visibleItems.filter((i) => i.enabled).length;
-      legendEl.textContent = `행성계 ${activePlanets.length} · 표시 ${shownItems} / 전체 ${visibleItems.length} · 켜짐 ${enabledCount}`;
+      const totalTok = tokenCosts.reduce((acc, c) => acc + (c.total_tokens || 0), 0);
+      const tokPart = totalTok > 0 ? ` · 약 ${totalTok.toLocaleString()} tok/턴` : "";
+      legendEl.textContent = `행성계 ${activePlanets.length} · 표시 ${shownItems} / 전체 ${visibleItems.length} · 켜짐 ${enabledCount}${tokPart}`;
     }
     if (emptyEl) {
       const noNodes = topoNodes.length <= 1;
@@ -1741,8 +1751,9 @@ const ClewGraph = (() => {
     ensureRunning();
   }
 
-  function setData(nextVisible, totalCount, nextSelectedId, selectionOnly) {
+  function setData(nextVisible, totalCount, nextSelectedId, selectionOnly, nextTokenCosts) {
     visibleItems = nextVisible || [];
+    if (Array.isArray(nextTokenCosts)) tokenCosts = nextTokenCosts;
     totalItemsCount = totalCount || 0;
     selectedId = nextSelectedId;
     if (selectionOnly) {

@@ -3,7 +3,7 @@
 import argparse
 import re
 
-from clew.core import doctor
+from clew.core import doctor, signal_store, state
 from clew.core.i18n import is_en
 
 _HOOK_STATUS_RE = re.compile(r"^(?P<agent>\S+): 훅 (?P<inst>설치됨|없음) · (?P<ver>검증됨|미검증)$")
@@ -127,8 +127,45 @@ def print_other_hooks() -> None:
             print(f"  - {agent} {event}: {command}")
 
 
+def _safe_fix_plan(problems: list[tuple[str, str]], warnings: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """자동 복구가 안전한 항목만 골라 (action_key, 설명) 목록을 돌려준다."""
+    plan: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for reason, fix in problems + warnings:
+        if fix == "clew sync" and "sync" not in seen:
+            seen.add("sync")
+            plan.append(("sync", "관리 구간 동기화 (`clew sync`)"))
+        elif fix.startswith("clew pending") and "prune" not in seen:
+            seen.add("prune")
+            plan.append(("prune", "60일 지난 신호 정리"))
+        elif "salt가 없다" in reason and "salt" not in seen:
+            seen.add("salt")
+            plan.append(("salt", "누락된 salt 생성 (`state.ensure_salt`)"))
+    return plan
+
+
+def _apply_safe_fixes(plan: list[tuple[str, str]]) -> int:
+    from clew.commands import sync as sync_command
+
+    failed = 0
+    for key, label in plan:
+        if key == "sync":
+            if sync_command.run(["--yes"]) != 0:
+                failed += 1
+        elif key == "prune":
+            signal_store.prune()
+            print(f"복구함: {label}")
+        elif key == "salt":
+            state.ensure_salt()
+            print(f"복구함: {label}")
+    return failed
+
+
 def run(argv: list[str]) -> int:
-    argparse.ArgumentParser(prog="clew doctor").parse_args(argv)
+    parser = argparse.ArgumentParser(prog="clew doctor")
+    parser.add_argument("--fix", action="store_true", help="안전한 항목(sync · 만료 신호 · salt)을 미리보고 일괄 복구한다")
+    parser.add_argument("--yes", action="store_true", help="--fix 확인을 묻지 않고 진행한다")
+    args = parser.parse_args(argv)
     en = is_en()
     problems, warnings = doctor.diagnose()
     if en:
@@ -156,4 +193,22 @@ def run(argv: list[str]) -> int:
         for line in doctor.orca_profile_notices():
             print(line)
     print_other_hooks()
+    if args.fix:
+        from clew.commands.init import confirm
+
+        plan = _safe_fix_plan(problems, warnings)
+        if not plan:
+            print("No safe auto-fix items." if en else "자동 복구할 안전 항목이 없다.")
+            return 1 if problems else 0
+        print("Auto-fix plan:" if en else "자동 복구 예정:")
+        for _, label in plan:
+            print(f"  - {label}")
+        if not confirm(args.yes):
+            print("Cancelled." if en else "취소했다. 바꾼 것이 없다.")
+            return 1
+        failed = _apply_safe_fixes(plan)
+        if failed:
+            return 1
+        problems_after, _ = doctor.diagnose()
+        return 1 if problems_after else 0
     return 1 if problems else 0

@@ -29,6 +29,7 @@ fn scan_claude(context: &mut ScanContext) {
             source_path: path.clone(),
             summary: "Claude 플러그인".into(),
             detail: String::new(),
+            tokens: 0,
             action: ToggleAction::ClaudePlugin { id: id.clone() },
         });
     }
@@ -51,6 +52,7 @@ fn scan_antigravity(context: &mut ScanContext) {
                 source_path: child.path,
                 summary: "Antigravity 플러그인".into(),
                 detail: String::new(),
+                tokens: 0,
                 action: ToggleAction::Folder {
                     parent: root.clone(),
                     name: child.name,

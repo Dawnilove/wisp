@@ -45,6 +45,7 @@ pub(super) fn scan_extras(context: &mut ScanContext) {
             }
             .into(),
             detail: String::new(),
+            tokens: 0,
             action: if known {
                 ToggleAction::ClewExtra { name: name.into() }
             } else {
@@ -82,6 +83,7 @@ pub(super) fn scan_privacy(context: &mut ScanContext, path: &Path) {
         } else {
             "터미널에서 `clew privacy consent`를 실행한다".into()
         },
+        tokens: 0,
         action: ToggleAction::Privacy { consented },
     });
 }
