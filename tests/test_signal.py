@@ -23,7 +23,7 @@ class TempEnv(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.tmp = Path(temp.name).resolve()
         isolate_home(self, self.tmp / "home", self.tmp / "local")
-        assert paths.local_dir() == self.tmp / "local" / "clew"
+        assert paths.local_dir().is_relative_to(self.tmp)
 
 
 def record(ts: datetime, kind: str = "turn_start", proj: str = "ab12cd34", **extra) -> dict:

@@ -226,7 +226,8 @@ def state(pack: dict, folder: Path) -> str:
 
 
 def _writable_and_retry(function, path, _) -> None:
-    os.chmod(path, stat.S_IWRITE)  # git 객체는 읽기 전용이라 Windows에서 지워지지 않는다.
+    mode = stat.S_IRUSR | stat.S_IWUSR | (stat.S_IXUSR if os.path.isdir(path) else 0)
+    os.chmod(path, mode)  # git 객체는 읽기 전용이라 Windows에서 지워지지 않는다. POSIX에서는 읽기 권한을 유지한다.
     function(path)
 
 
@@ -238,7 +239,7 @@ def _unlink_writable(path: Path) -> None:
     try:
         os.unlink(path)
     except OSError:
-        os.chmod(path, stat.S_IWRITE)
+        os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
         os.unlink(path)
 
 

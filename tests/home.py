@@ -11,7 +11,7 @@ def isolate_home(case: unittest.TestCase, home: Path, local: Path) -> None:
     """환경 변수를 임시 폴더로 바꾼다. 시험이 끝나면 patch.dict가 원래 값을 되살린다."""
     env = mock.patch.dict(os.environ, {
         "HOME": str(home), "USERPROFILE": str(home),
-        "XDG_CONFIG_HOME": str(home), "LOCALAPPDATA": str(local),
+        "XDG_CONFIG_HOME": str(home), "XDG_DATA_HOME": str(local), "LOCALAPPDATA": str(local),
         "APPDATA": str(home / "AppData" / "Roaming"),  # 실제 Orca 프로필을 읽거나 쓰지 않게 한다.
         "CLEW_NO_WINDOW": "1",  # 시험이 진짜 확인 창을 띄우지 않게 한다 (하위 프로세스도 물려받는다).
     })

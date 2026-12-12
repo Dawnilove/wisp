@@ -161,7 +161,7 @@ class NoWindowSwitchTest(unittest.TestCase):
     def test_approve_button_starts_disabled_and_is_enabled_after_delay(self):
         fake = mock.MagicMock()
         fake.TclError = type("TclError", (Exception,), {})
-        with mock.patch.dict(os.environ, {"CLEW_NO_WINDOW": "0"}), mock.patch.dict("sys.modules", {"tkinter": fake}):
+        with mock.patch.dict(os.environ, {"CLEW_NO_WINDOW": "0", "DISPLAY": ":0"}), mock.patch.dict("sys.modules", {"tkinter": fake}):
             self.assertFalse(confirm_window.ask_in_window("t", "b"))
         approve_call = next(c for c in fake.Button.call_args_list if c.kwargs["text"] == "승인")
         self.assertEqual(approve_call.kwargs["state"], "disabled")

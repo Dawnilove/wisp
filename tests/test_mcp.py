@@ -3,6 +3,7 @@
 import io
 import json
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -469,6 +470,7 @@ class McpApplyTest(unittest.TestCase):
         mock_confirm.assert_not_called()
         mock_run.assert_not_called()
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows .cmd/.bat shim 전용 테스트")
     def test_apply_catalog_blocks_windows_cmd_bat_shims_and_missing_executable(self):
         argv = ["codex", "mcp", "add", "qmd", "--", "qmd", "mcp"]
         manual = mcp.format_command(argv)
@@ -556,6 +558,7 @@ class McpApplyTest(unittest.TestCase):
         self.assertIn("codex mcp remove qmd", stdout)
         self.assertNotIn(plain, stdout)
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows .cmd/.bat shim 전용 테스트")
     def test_remove_windows_cmd_shim_is_not_run_and_prints_manual_command(self):
         catalog = self._write_catalog({"mcpServers": {"qmd": {"command": "qmd"}}})
         with (

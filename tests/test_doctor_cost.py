@@ -10,7 +10,7 @@ from tests.test_install import TempHome
 from clew.commands import cost as cost_command
 from clew.commands import doctor as doctor_command
 from clew.commands import init
-from clew.core import cost, doctor, profile_repo, project_rules, signal_store, state
+from clew.core import cost, doctor, paths, profile_repo, project_rules, signal_store, state
 from clew.core.region import RegionError, region_body
 
 _CLEAN = {"judged": True, "evolve_days": 3, "unused": [], "duplicates": []}
@@ -81,7 +81,7 @@ class DoctorProblemTest(Installed):
         self.assertGreaterEqual(atomic.call_count, 1)
 
     def test_salt_missing(self):
-        (self.tmp / "local/clew/state.json").write_text("{}", encoding="utf-8")
+        paths.state_file().write_text("{}", encoding="utf-8")
         self.assert_problem("salt가 없다", "clew init")
 
     def test_hook_missing(self):
@@ -126,7 +126,7 @@ class DoctorWarningTest(Installed):
         self.assert_warning("수집이 멈춰 있다", "clew privacy resume")
 
     def forget_consent(self) -> None:
-        path = self.tmp / "local/clew/state.json"
+        path = paths.state_file()
         data = json.loads(path.read_text(encoding="utf-8"))
         del data["consent"]
         path.write_text(json.dumps(data), encoding="utf-8")

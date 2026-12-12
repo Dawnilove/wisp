@@ -208,7 +208,7 @@ class CommandTest(QueueHome):
                     [sys.executable, "-X", "utf8", "-c",
                      f"import sys; from clew.commands.init import confirm_human, ask_consent; sys.exit(0 if {call} else 1)"],
                     cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    creationflags=subprocess.CREATE_NO_WINDOW,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
                 try:
                     child.wait(timeout=10)  # communicate()는 stdin을 닫아 버려서 쓰지 않는다. 멈추면 timeout

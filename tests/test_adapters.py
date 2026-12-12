@@ -81,6 +81,7 @@ class HookTableTest(AgentHome):
                     mock.patch.object(adapters, "py_works", return_value=probe_passes):
                 self.assertEqual(adapters.hook_command("claude", "turn_end"), f'"{sys.executable}" {script}')
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows py 런처 shim 전용 테스트")
     def test_shim_uses_absolute_python_only_without_py(self):  # py 실행기가 없을 때만 shim이 절대 경로를 쓴다
         with mock.patch.object(adapters, "py_works", return_value=False):
             self.assertIn(f'"{sys.executable}"', install._shim_files()[0].decode("ascii"))
@@ -189,6 +190,7 @@ def _claude_rows() -> list[tuple[str, str]]:
     return [(event, adapters.hook_command("claude", kind)) for event, kind in adapters.HOOKS["claude"]]
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows Orca 프로필 경로·정션 전용 테스트")
 class OrcaProfileTest(AgentHome):
     """B′: init은 `~/.claude`만 쓴다. uninstall이 Orca 프로필의 clew 훅을 지운다. doctor는 읽기만 한다."""
 

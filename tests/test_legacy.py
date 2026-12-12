@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -74,6 +75,7 @@ class LegacyDetectionTest(_IsolatedHomeCase):
         self.assertIn("settings.json", err)
         self.assertFalse(paths.clew_dir().exists())
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows Orca 프로필 경로 전용 테스트")
     def test_legacy_module_hook_and_orca_profile_detected(self) -> None:
         orca_settings = (
             self.home / "AppData" / "Roaming" / "orca" / "claude-profiles" / "p1" / "home" / "settings.json"

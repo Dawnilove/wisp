@@ -31,7 +31,8 @@ class LockCase(QueueHome):
         """잠금을 잡은 자식 프로세스. 임시 HOME은 환경 변수로 물려받는다."""
         child = subprocess.Popen(
             [sys.executable, "-X", "utf8", "-c", HOLDER], cwd=ROOT,
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         self.addCleanup(self.end, child)
         self.assertEqual(child.stdout.readline().strip(), b"held")

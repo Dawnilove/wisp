@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -235,6 +236,7 @@ class VaultSyncTest(OrcaCase):
 
 
 class VaultRecheckTest(OrcaCase):
+    @unittest.skipUnless(sys.platform == "win32", "Windows 정션(mklink /J) 전용 테스트")
     def test_vault_turned_into_junction_is_skipped(self):  # 보안 L1 · L2
         self.init_orca()
         other = self.tmp / "other"

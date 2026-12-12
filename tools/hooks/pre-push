@@ -1,3 +1,10 @@
 #!/bin/sh
 # 병합 · cherry-pick · `commit --no-verify`로 들어온 값을 보내기 직전에 막는다.
-exec py -3 "$(dirname "$0")/../pre_commit.py" --push "$1"
+SCRIPT="$(dirname "$0")/../pre_commit.py"
+if command -v py >/dev/null 2>&1; then
+  exec py -3 "$SCRIPT" --push "$1"
+elif command -v python3 >/dev/null 2>&1; then
+  exec python3 "$SCRIPT" --push "$1"
+else
+  exec python "$SCRIPT" --push "$1"
+fi

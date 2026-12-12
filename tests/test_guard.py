@@ -1,6 +1,7 @@
 """개인정보 가드 시험. 가짜 샘플은 이 파일이 가드에 걸리지 않도록 조각을 이어 만든다."""
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -298,7 +299,7 @@ class HookTest(RepoCase):
         (self.repo / "u.txt").write_bytes(EMAIL.encode("utf-16-le"))
         self.ok("add", "u.txt")
         result = subprocess.run(
-            ["py", "-3", str(HOOKS.parent / "pre_commit.py"), "--all"], cwd=self.repo, env=self.env,
+            [sys.executable, str(HOOKS.parent / "pre_commit.py"), "--all"], cwd=self.repo, env=self.env,
             capture_output=True, encoding="utf-8", errors="replace",
         )
         self.assert_blocked(result, "u.txt:1: 이메일")

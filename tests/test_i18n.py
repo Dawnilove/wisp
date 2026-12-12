@@ -16,7 +16,7 @@ from clew.commands import (
     pending as pending_command,
     status as status_command,
 )
-from clew.core import doctor, i18n, pending, profile_repo, state
+from clew.core import doctor, i18n, paths, pending, profile_repo, state
 
 
 def _run_cmd(command, *argv) -> tuple[int, str, str]:
@@ -149,7 +149,7 @@ class EnglishCommandsTest(TempHome):
             self.assertIn("Fix: clew privacy resume", out)
 
             # 미승인 프로젝트 규칙 경고 영문 번역 확인
-            rules_dir = self.tmp / "local/clew/projects/abcdef012345/rules"
+            rules_dir = paths.local_dir() / "projects/abcdef012345/rules"
             rules_dir.mkdir(parents=True)
             (rules_dir / "legacy.md").write_text("unapproved rule\n", encoding="utf-8")
             code, out, _ = _run_cmd(doctor_command)

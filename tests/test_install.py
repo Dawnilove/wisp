@@ -65,6 +65,7 @@ def add_clew_hook(path: Path, agent: str, event: str = "Stop") -> None:
     path.write_bytes(settings_edit.plan_install(path, agent, [(event, CLEW_CMD)]))
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows shim·레지스트리 PATH 전용 테스트")
 class InitUninstallTest(TempHome):
     def test_init_then_uninstall(self):
         claude_md = self.write(".claude/CLAUDE.md", "# 내 규칙\r\n".encode())
@@ -129,6 +130,7 @@ class InitUninstallTest(TempHome):
         self.assertTrue(install.shim_file().exists())
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows shim·레지스트리 PATH 전용 테스트")
 class UninstallFixTest(TempHome):
     """uninstall: 한 파일의 실패 · clew가 만든 파일 · 사용자 PATH · 재설치 기록."""
 
@@ -278,6 +280,7 @@ class UninstallFixTest(TempHome):
         self.assertIn('"orca"', profile_repo.run_git("show", "HEAD:profile.json"))
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows shim·레지스트리 PATH 전용 테스트")
 class LockedRunPyTest(TempHome):
     @unittest.skipUnless(WINDOWS, "열린 파일 삭제 실패는 Windows 동작")
     def test_locked_run_py_keeps_entry_point_for_retry(self):  # S20 높음 4
@@ -365,6 +368,7 @@ class UserEditBackupTest(TempHome):
         self.assertIn("my memo", kept)
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows py 런처·shim 전용 테스트")
 class InitPrecheckTest(TempHome):
     """init 사전 검사: 검사에 실패하면 아무것도 쓰지 않는다."""
 
@@ -603,6 +607,7 @@ class DoctorTest(TempHome):
         self.assertEqual(doctor.other_hooks(), [("claude", "Stop", "a"), ("antigravity", "PreInvocation", "b")])
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows PATH·clew.cmd shim 전용 테스트")
 class PathValueTest(unittest.TestCase):
     def test_add_remove_roundtrip(self):
         for value in ("", "a", "a;b;", ";", r"%X%\bin;c"):
