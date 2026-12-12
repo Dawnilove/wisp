@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clew"
-version = "0.1.0"
+version = "1.2.0"
 description = "Manage Claude Code, Codex, and Antigravity global instructions, hooks, and skills from one place."
 readme = "README.md"
 license = { text = "MIT" }
@@ -15,7 +15,7 @@ dependencies = []
 clew = "clew.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/DotoriLab/clew"
+Homepage = "https://dotorilab.github.io/clew/"
 Repository = "https://github.com/DotoriLab/clew"
 
 [tool.setuptools]
